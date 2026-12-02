@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CSharpParser } from './csharp.js'
 
@@ -312,5 +313,171 @@ describe('CSharpParser', () => {
         assert.equal(graph.edges.filter((e) => e.from === loop.id && e.label === 'done').length, 1)
       }
     })
+  })
+})
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<CSharpParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+describe('CSharpParser parallel and map branches', () => {
+  const fixturePath = resolve(fixturesDir, 'CSharpBranchResolution.cs')
+  const graph = parser.parseFile(fixturePath)
+  const sourceLines = readFileSync(fixturePath, 'utf-8').split('\n')
+  const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+
+  it('resolves a method group and an inline lambda into their own steps', () => {
+    assert.ok(parallel?.branches)
+    assert.deepEqual(parallel.branches.map((b) => b.name), ['customs', 'carrier', 'audit'])
+    assert.deepEqual(parallel.branches[0].nodes.map((n) => n.label), ['load-tariffs', 'check-customs'])
+    assert.deepEqual(parallel.branches[1].nodes.map((n) => n.label), ['quote-carrier', 'book-carrier'])
+  })
+
+  it('takes the label from the call name, not from a step inside a branch', () => {
+    assert.equal(parallel?.label, 'run-checks')
+    assert.equal(graph.nodes.find((n) => n.kind === 'map')?.label, 'label-parcels')
+  })
+
+  it('does not repeat branch steps at the top level', () => {
+    const top = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['plan', 'dispatch'])
+  })
+
+  it('ignores brackets and parentheses in comments', () => {
+    assert.equal(parallel?.branches?.length, 3)
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').length, 2)
+  })
+
+  it('gives branch nodes the line of their step, or of the definition for an unresolved branch', () => {
+    const [customs, carrier, audit] = parallel?.branches ?? []
+    for (const node of [...customs.nodes, ...carrier.nodes]) {
+      assert.ok(sourceLines[(node.sourceLine ?? 1) - 1].includes('StepAsync'), node.label)
+    }
+    assert.deepEqual(audit.nodes.map((n) => n.label), ['audit'])
+    assert.ok(sourceLines[(audit.nodes[0].sourceLine ?? 1) - 1].includes('Task<bool> AuditBranch('))
+  })
+
+  it('reads a MapAsync lambda as one dynamic branch', () => {
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.equal(map?.branches?.length, 1)
+    assert.equal(map?.branches?.[0].dynamic, true)
+    assert.deepEqual(map?.branches?.[0].nodes.map((n) => n.label), ['print-label'])
+  })
+
+  it('chains the steps in a branch and joins every branch at the next step', () => {
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('load-tariffs -> check-customs'))
+    assert.ok(edges.includes('check-customs -> label-parcels'))
+    assert.ok(edges.includes('book-carrier -> label-parcels'))
+    assert.ok(edges.includes('audit -> label-parcels'))
+  })
+
+  it('points End at the start of the final return statement', () => {
+    const end = graph.nodes.find((n) => n.kind === 'end')
+    assert.equal(sourceLines[(end?.sourceLine ?? 1) - 1].trim(), 'return new ShipmentResult(')
+  })
+
+  it('gives inline lambda branches in the shipped examples a source line', () => {
+    const example = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const exampleParallel = example.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(exampleParallel?.branches?.map((b) => b.nodes[0].label), ['check-inventory', 'reserve-payment'])
+    for (const branch of exampleParallel?.branches ?? []) assert.ok(branch.nodes[0].sourceLine)
+  })
+
+  it('gives incremental parallel branches a source line', () => {
+    const incremental = parser.parseFile(resolve(fixturesDir, 'DurableIncrementalParallel.cs'))
+    const incrementalParallel = incremental.nodes.find((n) => n.kind === 'parallel')
+    for (const branch of incrementalParallel?.branches ?? []) assert.ok(branch.nodes[0].sourceLine)
+  })
+})
+
+describe('CSharpParser if/else if/else and try/catch', () => {
+  const fixturePath = resolve(fixturesDir, 'CSharpClauseChains.cs')
+  const graph = parser.parseFile(fixturePath)
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'on PaymentException',
+      'order.Vip',
+      'order.Total > 100',
+      'on NotifyException',
+      'on QueueException',
+      'not (order.Items.Count == 0)',
+    ])
+  })
+
+  it('sends a catch block that returns to End', () => {
+    assert.ok(edges.includes('on PaymentException -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('on PaymentException -> order.Vip [no]'))
+  })
+
+  it('lets each if/else if body skip the later branches and rejoin at the next step', () => {
+    assert.ok(edges.includes('order.Vip -> vip-perk [yes]'))
+    assert.ok(edges.includes('order.Vip -> order.Total > 100 [no]'))
+    assert.ok(edges.includes('order.Total > 100 -> discount [yes]'))
+    assert.ok(edges.includes('order.Total > 100 -> standard [no]'))
+    // The join point is the condition that follows the chain.
+    const join = 'not (order.Items.Count == 0)'
+    assert.ok(edges.includes(`vip-perk -> ${join}`))
+    assert.ok(edges.includes(`standard -> ${join}`))
+  })
+
+  it('rejoins correctly from a nested catch chain inside an else if body', () => {
+    const join = 'not (order.Items.Count == 0)'
+    assert.ok(edges.includes('notify -> on NotifyException'))
+    assert.ok(edges.includes('on NotifyException -> log-failure [yes]'))
+    assert.ok(edges.includes('on NotifyException -> on QueueException [no]'))
+    assert.ok(edges.includes(`log-failure -> ${join}`))
+    assert.ok(edges.includes('on QueueException -> log-other [yes]'))
+    assert.ok(edges.includes(`on QueueException -> ${join} [no]`))
+    assert.ok(edges.includes(`log-other -> ${join}`))
+    assert.ok(!edges.includes('log-failure -> log-other'))
+    assert.ok(!edges.includes('log-failure -> standard'))
+  })
+
+  it('wraps an else in a not() condition when only the else has durable calls', () => {
+    assert.ok(edges.includes('not (order.Items.Count == 0) -> pack [yes]'))
+    assert.ok(edges.includes('not (order.Items.Count == 0) -> finish [no]'))
+    assert.ok(edges.includes('pack -> finish'))
+  })
+
+  it('does not chain a catch body into the main flow', () => {
+    assert.ok(!edges.includes('charge -> refund'))
+    assert.ok(!edges.includes('refund -> order.Vip'))
+  })
+
+  it('marks skip counts on conditions followed by later clauses', () => {
+    const byLabel = Object.fromEntries(graph.nodes.map((n) => [n.label, n]))
+    assert.equal(byLabel['on PaymentException'].thenReturns, true)
+    assert.equal(byLabel['order.Vip'].thenSkip, 8)
+    assert.equal(byLabel['on NotifyException'].thenSkip, 2)
+  })
+
+  it('points End at the start of a multi-line return', () => {
+    const lines = readFileSync(fixturePath, 'utf-8').split('\n')
+    const end = graph.nodes.find((n) => n.kind === 'end')
+    assert.equal(lines[(end?.sourceLine ?? 1) - 1].trim(), 'return new OrderResult(')
+  })
+
+  it('gives each condition the line of its clause header', () => {
+    const conditionLines = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.sourceLine)
+    const lines = readFileSync(fixturePath, 'utf-8').split('\n')
+    const headers = conditionLines.map((line) => lines[(line ?? 1) - 1].trim())
+    assert.ok(headers[0].startsWith('catch (PaymentException)'))
+    assert.ok(headers[2].startsWith('else if (order.Total > 100)'))
   })
 })

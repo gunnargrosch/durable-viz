@@ -137,87 +137,445 @@ function findAnnotatedWorkflowFunction(source: string): string | null {
   return null
 }
 
-/**
- * Find and extract the body of a named method.
- */
-function findMethodBody(source: string, methodName: string): string | null {
-  const escaped = methodName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const pattern = new RegExp(
-    `(?:private|protected|public|internal|static|async|\\s)+` +
-    `[\\w<>,\\[\\]\\s?.]+\\s+${escaped}\\s*\\([^)]*\\)\\s*\\{`
-  )
-  const match = pattern.exec(source)
-  if (!match) return null
-
-  const startIdx = match.index + match[0].length
-  return extractBlock(source, startIdx)
-}
+// ---------------------------------------------------------------------------
+// Text scanning helpers
+// ---------------------------------------------------------------------------
 
 /**
- * Extract a brace-delimited block.
+ * Walk C# source and blank out either comments or the contents of string and
+ * char literals. Newlines are kept and every other blanked character becomes
+ * a space, so offsets and line numbers stay the same as in the input.
  */
-function extractBlock(source: string, startIdx: number): string {
-  let depth = 1
-  let i = startIdx
+function blankText(text: string, target: 'comments' | 'literals'): string {
+  const out = text.split('')
+  const blank = (from: number, to: number): void => {
+    for (let index = from; index < to; index++) {
+      if (out[index] !== '\n' && out[index] !== '\r') out[index] = ' '
+    }
+  }
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    const next = text[i + 1]
 
-  while (i < source.length && depth > 0) {
-    if (source[i] === '{') depth++
-    else if (source[i] === '}') depth--
+    if (ch === '/' && next === '/') {
+      const lineEnd = text.indexOf('\n', i)
+      const stop = lineEnd === -1 ? text.length : lineEnd
+      if (target === 'comments') blank(i, stop)
+      i = stop
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      const close = text.indexOf('*/', i + 2)
+      const stop = close === -1 ? text.length : close + 2
+      if (target === 'comments') blank(i, stop)
+      i = stop
+      continue
+    }
+    if (ch === '"') {
+      let quoteCount = 0
+      while (text[i + quoteCount] === '"') quoteCount++
+      if (quoteCount >= 3) {
+        // Raw string literal: ends at the same number of quotes.
+        const close = text.indexOf('"'.repeat(quoteCount), i + quoteCount)
+        const stop = close === -1 ? text.length : close
+        if (target === 'literals') blank(i + quoteCount, stop)
+        i = close === -1 ? text.length : close + quoteCount
+        continue
+      }
+      if (quoteCount === 2) {
+        i += 2
+        continue
+      }
+      const verbatim = text[i - 1] === '@' || text[i - 2] === '@'
+      let j = i + 1
+      while (j < text.length) {
+        if (verbatim && text[j] === '"' && text[j + 1] === '"') { j += 2; continue }
+        if (!verbatim && text[j] === '\\') { j += 2; continue }
+        if (text[j] === '"') break
+        if (!verbatim && text[j] === '\n') break
+        j++
+      }
+      if (target === 'literals') blank(i + 1, Math.min(j, text.length))
+      i = j + 1
+      continue
+    }
+    if (ch === "'") {
+      let j = i + 1
+      if (text[j] === '\\') j += 2
+      else j += 1
+      while (j < text.length && j < i + 12 && text[j] !== "'" && text[j] !== '\n') j++
+      if (text[j] === "'") {
+        if (target === 'literals') blank(i + 1, j)
+        i = j + 1
+        continue
+      }
+    }
     i++
   }
+  return out.join('')
+}
 
-  return source.slice(startIdx, i - 1)
+const blankComments = (text: string): string => blankText(text, 'comments')
+const maskLiterals = (text: string): string => blankText(text, 'literals')
+
+let maskedSourceInput = ''
+let maskedSourceOutput = ''
+/** maskLiterals with a one-entry cache, because branch resolution asks for the same file repeatedly. */
+function maskedSource(source: string): string {
+  if (source !== maskedSourceInput) {
+    maskedSourceInput = source
+    maskedSourceOutput = maskLiterals(source)
+  }
+  return maskedSourceOutput
+}
+
+/** Index of the `}` that closes a block whose contents start at `startIdx`, or the text length if unclosed. */
+function findBlockEnd(masked: string, startIdx: number): number {
+  let depth = 1
+  for (let i = startIdx; i < masked.length; i++) {
+    if (masked[i] === '{') depth++
+    else if (masked[i] === '}') {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return masked.length
+}
+
+/** Index of the `)` that matches the `(` at `openIdx`, or -1. */
+function findCloseParen(masked: string, openIdx: number): number {
+  let depth = 0
+  for (let i = openIdx; i < masked.length; i++) {
+    if (masked[i] === '(') depth++
+    else if (masked[i] === ')') {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+/** Index of the `;` that ends the statement starting at `startIdx`, or the text length. */
+function findStatementEnd(masked: string, startIdx: number): number {
+  let depth = 0
+  for (let i = startIdx; i < masked.length; i++) {
+    const ch = masked[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      depth--
+      if (depth < 0) return i
+    } else if (ch === ';' && depth === 0) return i
+  }
+  return masked.length
+}
+
+/** Whether `word` starts at `pos` as a whole word. */
+function isWordAt(masked: string, pos: number, word: string): boolean {
+  return masked.startsWith(word, pos) && !/\w/.test(masked[pos + word.length] ?? '')
+}
+
+/** Offset of the first character of the last top-level statement, or -1 for empty text. */
+function lastStatementStart(masked: string): number {
+  let depth = 0
+  let inStatement = false
+  let lastStart = -1
+  for (let i = 0; i < masked.length; i++) {
+    const ch = masked[i]
+    if (/\s/.test(ch)) continue
+    if (!inStatement) {
+      inStatement = true
+      lastStart = i
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']') depth--
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        const rest = masked.slice(i + 1).match(/^\s*(\S)/)?.[1]
+        const continues = rest !== undefined && ';),.?:'.includes(rest)
+        const keyword = /^\s*(?:else|catch|finally)\b/.test(masked.slice(i + 1))
+        if (!continues && !keyword) inStatement = false
+      }
+    } else if (ch === ';' && depth === 0) inStatement = false
+  }
+  return lastStart
+}
+
+/** Whether the last statement of a block is a return or a throw. */
+function endsWithJump(masked: string): boolean {
+  const start = lastStatementStart(masked)
+  return start !== -1 && /^(?:return|throw)\b/.test(masked.slice(start))
 }
 
 /** Count newline characters in body[from, to). */
 function countNewlines(body: string, from: number, to: number): number {
-  return body.slice(from, to).split('\n').length - 1
+  let count = 0
+  for (let i = from; i < to; i++) if (body[i] === '\n') count++
+  return count
 }
 
-/** Extract operations inside a C# child-context lambda. */
-function extractNestedLambdaNodes(
-  body: string,
-  lineStarts: number[],
-  methodIdx: number,
-  method: string,
-  source: string,
-  baseLineOffset: number,
-): WorkflowNode[] {
-  const callStart = lineStarts[methodIdx]
-  const methodAt = body.indexOf(method, callStart)
-  if (methodAt === -1) return []
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-  const arrowIdx = body.indexOf('=>', methodAt)
-  if (arrowIdx === -1) return []
-  const braceIdx = body.indexOf('{', arrowIdx)
-  if (braceIdx === -1) return []
+/** Value of a plain string literal, or undefined. */
+function stringLiteral(text: string): string | undefined {
+  return text.trim().match(/^\$?@?"((?:[^"\\]|\\.)*)"$/s)?.[1]
+}
 
-  const nextTerminator = body.indexOf(';', arrowIdx)
-  if (nextTerminator !== -1 && nextTerminator < braceIdx) return []
+// ---------------------------------------------------------------------------
+// Methods and calls
+// ---------------------------------------------------------------------------
 
-  const prefix = body.slice(callStart, arrowIdx).trimEnd()
-  const parenParams = prefix.match(/\(([^()]*)\)\s*$/)
-  const singleParam = prefix.match(/([A-Za-z_]\w*)\s*$/)
-  const paramText = parenParams?.[1] ?? singleParam?.[1] ?? ''
-  const childContextName = paramText.split(',')[0].trim()
-  if (!childContextName) return []
-
-  const childBody = extractBlock(body, braceIdx + 1)
-  const braceLine = baseLineOffset + countNewlines(body, 0, braceIdx)
-  return extractNodes(childBody, [childContextName], source, braceLine)
+interface MethodDefinition {
+  /** Parameter list text. */
+  params: string
+  /** Offset of the first character of the body in the source. */
+  bodyStart: number
+  /** Offset just past the last character of the body. */
+  bodyEnd: number
+  /** Offset of the method name, for the definition line. */
+  nameOffset: number
 }
 
 /**
- * Extract durable primitives from a block of C# code.
+ * Find a method by name and locate its body. Handles block bodies and
+ * expression bodies (`=> expr;`).
+ */
+function findMethodDefinition(source: string, methodName: string): MethodDefinition | null {
+  const escaped = escapeRegExp(methodName)
+  const masked = maskedSource(source)
+  const pattern = new RegExp(
+    `(?:private|protected|public|internal|static|async|\\s)+` +
+    `[\\w<>,\\[\\]\\s?.]+\\s+${escaped}\\s*(?:<[^()]*>)?\\s*\\(([^)]*)\\)\\s*(\\{|=>)`
+  )
+  const match = pattern.exec(masked)
+  if (!match) return null
+
+  const bodyStart = match.index + match[0].length
+  const bodyEnd = match[2] === '{' ? findBlockEnd(masked, bodyStart) : findStatementEnd(masked, bodyStart)
+  const nameOffset = match.index + match[0].search(new RegExp(`\\b${escaped}\\s*(?:<[^()]*>)?\\s*\\(`))
+  return { params: source.slice(match.index, bodyStart).match(/\(([^)]*)\)/)?.[1] ?? '', bodyStart, bodyEnd, nameOffset }
+}
+
+/** Find and extract the body of a named method with the 1-based line it starts on. */
+function findMethodBody(source: string, methodName: string): { body: string; startLine: number } | null {
+  const definition = findMethodDefinition(source, methodName)
+  if (!definition) return null
+  return {
+    body: source.slice(definition.bodyStart, definition.bodyEnd),
+    startLine: 1 + countNewlines(source, 0, definition.bodyStart),
+  }
+}
+
+/** Last whitespace-separated token of the first parameter: `IDurableContext ctx` gives `ctx`. */
+function firstParameterName(params: string): string | undefined {
+  const first = params.split(',')[0].trim()
+  return first.match(/([A-Za-z_]\w*)$/)?.[1]
+}
+
+/** Name of the IDurableContext parameter in a parameter list. */
+function contextParameterName(params: string): string | undefined {
+  return params.match(/IDurableContext\s+(\w+)/)?.[1]
+}
+
+interface CallArgument {
+  /** Name of a named argument (`name: "x"`). */
+  name?: string
+  /** Argument text without the name, trimmed. */
+  value: string
+  /** Offset of the value in the body the call was read from. */
+  start: number
+}
+
+/** Split the arguments between the parentheses at `openIdx` and `closeIdx` at top-level commas. */
+function parseCallArguments(body: string, masked: string, openIdx: number, closeIdx: number): CallArgument[] {
+  const args: CallArgument[] = []
+  let depth = 0
+  let segmentStart = openIdx + 1
+  const pushSegment = (end: number): void => {
+    const maskedSegment = masked.slice(segmentStart, end)
+    if (maskedSegment.trim() === '') return
+    const named = maskedSegment.match(/^\s*([A-Za-z_]\w*)\s*:(?!:)\s*/)
+    const valueStart = segmentStart + (named ? named[0].length : maskedSegment.length - maskedSegment.trimStart().length)
+    args.push({
+      name: named?.[1],
+      value: body.slice(valueStart, end).trim(),
+      start: valueStart,
+    })
+  }
+  for (let i = openIdx + 1; i < closeIdx; i++) {
+    const ch = masked[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (ch === ',' && depth === 0) {
+      pushSegment(i)
+      segmentStart = i + 1
+    }
+  }
+  pushSegment(closeIdx)
+  return args
+}
+
+interface LambdaInfo {
+  /** First parameter, which is the context the lambda body calls. */
+  contextName?: string
+  /** Offsets of the lambda body in the text the lambda was read from. */
+  bodyStart: number
+  bodyEnd: number
+}
+
+/** Read `async (ctx, _) => { ... }`, `ctx => expr` and friends. `offset` is where `text` starts. */
+function parseLambda(maskedText: string, offset: number): LambdaInfo | undefined {
+  const head = maskedText.match(/^(?:static\s+)?(?:async\s+)?(?:\(([^)]*)\)|([A-Za-z_]\w*))\s*=>\s*/)
+  if (!head) return undefined
+  const contextName = firstParameterName(head[1] ?? head[2] ?? '')
+  const afterArrow = head[0].length
+  if (maskedText[afterArrow] === '{') {
+    const end = findBlockEnd(maskedText, afterArrow + 1)
+    return { contextName, bodyStart: offset + afterArrow + 1, bodyEnd: offset + end }
+  }
+  return { contextName, bodyStart: offset + afterArrow, bodyEnd: offset + maskedText.length }
+}
+
+/** Index just past the generic argument list that starts at `pos` (`<...>`), or `pos` when there is none. */
+function skipGenerics(masked: string, pos: number): number {
+  let cursor = pos
+  while (/\s/.test(masked[cursor] ?? '')) cursor++
+  if (masked[cursor] !== '<') return pos
+  let depth = 0
+  for (let i = cursor; i < masked.length; i++) {
+    if (masked[i] === '<') depth++
+    else if (masked[i] === '>') {
+      depth--
+      if (depth === 0) return i + 1
+    }
+  }
+  return pos
+}
+
+/** Join the arguments that configure a call (everything that is not a lambda). */
+function configText(args: CallArgument[]): string {
+  return args.filter((arg) => !arg.value.includes('=>')).map((arg) => arg.value).join(' ')
+}
+
+const LABEL_KEYWORDS = new Set(['null', 'true', 'false', 'this', 'async', 'static', 'new', 'await', 'delegate'])
+
+/**
+ * Label for a durable call without a `name:` argument. `callText` starts at the
+ * call itself (`ctx.StepAsync(...)`), so only the call's own first argument is read.
+ */
+function fallbackLabel(callText: string, method: string): string | undefined {
+  const head = /^\w+\.\w+\s*(?:<[^()]*>)?\s*\(\s*/.exec(callText)
+  if (!head) return undefined
+  const rest = callText.slice(head[0].length)
+
+  if (method === 'CreateParallel') {
+    const create = rest.match(/^(?:name:\s*)?(?:"([^"]+)"|(\w+))/)
+    return create?.[1] ?? create?.[2]
+  }
+  const stringArg = rest.match(/^"([^"]+)"/)
+  if (stringArg) return stringArg[1]
+  const callArg = rest.match(/^(\w+)\s*\(/)
+  if (callArg && !LABEL_KEYWORDS.has(callArg[1])) return callArg[1]
+  const dotted = rest.match(/^(\w+\.\w+)/)
+  if (dotted) return dotted[1]
+  const variable = rest.match(/^(\w+)\s*[,)]/)
+  if (variable && !LABEL_KEYWORDS.has(variable[1])) return variable[1]
+  return undefined
+}
+
+// ---------------------------------------------------------------------------
+// Node extraction
+// ---------------------------------------------------------------------------
+
+type ClauseKind = 'if' | 'elseif' | 'else' | 'catch'
+
+interface Clause {
+  kind: ClauseKind
+  condition?: string
+  nodes: WorkflowNode[]
+  returns: boolean
+  /** Absolute source line of the clause header. */
+  line: number
+}
+
+/** Where the body of a clause or block sits in the text. */
+interface ClauseBody {
+  start: number
+  end: number
+  next: number
+}
+
+/**
+ * Turn a clause chain into flat nodes. A condition node is followed by its
+ * body. A body that does not return skips the later clauses via `thenSkip`,
+ * and an `else` body is plain nodes after the last condition's body.
+ */
+function emitClauseChain(chain: Clause[]): WorkflowNode[] {
+  const guarded = chain.filter((clause) => clause.kind !== 'else')
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+
+  for (const clause of chain) {
+    if (clause.nodes.length === 0) continue
+    if (clause.kind === 'else' && hasCondition) {
+      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      continue
+    }
+    const label = clause.kind === 'else'
+      ? `not (${guarded.map((guard) => guard.condition).join(' or ')})`
+      : clause.condition ?? ''
+    segments.push({
+      cond: {
+        id: nextId('cond'),
+        kind: 'condition',
+        label,
+        condition: label,
+        thenCount: clause.nodes.length,
+        thenReturns: clause.returns,
+        sourceLine: clause.line,
+      },
+      nodes: clause.nodes,
+      returns: clause.returns,
+    })
+  }
+
+  const out: WorkflowNode[] = []
+  segments.forEach((segment, index) => {
+    if (segment.cond && !segment.returns) {
+      const skip = segments
+        .slice(index + 1)
+        .reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+      if (skip > 0) segment.cond.thenSkip = skip
+    }
+    if (segment.cond) out.push(segment.cond)
+    out.push(...segment.nodes)
+  })
+  return out
+}
+
+/** Label for a catch clause: `on PaymentException`, or `on error` for a bare catch. */
+function catchLabel(declaration: string): string {
+  const exceptionType = declaration.trim().split(/\s+/)[0]
+  return exceptionType ? `on ${exceptionType}` : 'on error'
+}
+
+/**
+ * Extract durable primitives from a block of C# code. `body` has its comments
+ * removed, and `baseLineOffset` is the source line of its first character.
+ * `resolving` holds the method names being expanded, to stop recursion.
  */
 function extractNodes(
   body: string,
   contextNames: string[],
   source: string,
   baseLineOffset: number,
+  resolving: ReadonlySet<string> = new Set(),
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
+  const masked = maskLiterals(body)
+  const maskedLines = masked.split('\n')
 
   // Character offset of each line within `body`, for locating braces.
   const lineStarts: number[] = []
@@ -227,48 +585,282 @@ function extractNodes(
     offset += rawLine.length + 1
   }
 
+  // Line ranges already read as part of an earlier call, such as the Branch()
+  // calls of an incremental parallel, which must not be scanned again.
+  const consumedRanges: { start: number; end: number }[] = []
+
+  const lineIndexOf = (offsetInBody: number): number => countNewlines(body, 0, offsetInBody)
+  const lineOfOffset = (offsetInBody: number): number => baseLineOffset + lineIndexOf(offsetInBody)
+  const skipSpace = (pos: number): number => {
+    let cursor = pos
+    while (cursor < body.length && /\s/.test(masked[cursor])) cursor++
+    return cursor
+  }
+
+  /** Nodes of a text range of this body, with correct source lines. */
+  const nodesInRange = (start: number, end: number): WorkflowNode[] =>
+    extractNodes(body.slice(start, end), contextNames, source, lineOfOffset(start), resolving)
+
+  /** A `{ ... }` block, or a single statement when there are no braces. */
+  const readClauseBody = (pos: number): ClauseBody => {
+    const start = skipSpace(pos)
+    if (masked[start] === '{') {
+      const close = findBlockEnd(masked, start + 1)
+      return { start: start + 1, end: close, next: close + 1 }
+    }
+    const semicolon = findStatementEnd(masked, start)
+    return { start, end: semicolon, next: semicolon + 1 }
+  }
+
+  const makeClause = (kind: ClauseKind, condition: string | undefined, headerPos: number, clauseBody: ClauseBody): Clause => ({
+    kind,
+    condition,
+    nodes: nodesInRange(clauseBody.start, clauseBody.end),
+    returns: endsWithJump(masked.slice(clauseBody.start, clauseBody.end)),
+    line: lineOfOffset(headerPos),
+  })
+
+  /** Read `if (...) {} else if (...) {} else {}` starting at the `if` at `statementStart`. */
+  const readIfChain = (statementStart: number): { clauses: Clause[]; end: number } | undefined => {
+    const clauses: Clause[] = []
+    let keywordPos = statementStart
+    let kind: ClauseKind = 'if'
+    let end = statementStart
+
+    while (true) {
+      const open = skipSpace(keywordPos + 2)
+      const close = masked[open] === '(' ? findCloseParen(masked, open) : -1
+      if (close === -1) return clauses.length > 0 ? { clauses, end } : undefined
+      const condition = body.slice(open + 1, close).replace(/\s+/g, ' ').trim()
+      const clauseBody = readClauseBody(close + 1)
+      clauses.push(makeClause(kind, condition, keywordPos, clauseBody))
+      end = clauseBody.next
+
+      const elsePos = skipSpace(end)
+      if (!isWordAt(masked, elsePos, 'else')) break
+      const afterElse = skipSpace(elsePos + 4)
+      if (isWordAt(masked, afterElse, 'if')) {
+        keywordPos = afterElse
+        kind = 'elseif'
+        continue
+      }
+      const elseBody = readClauseBody(afterElse)
+      clauses.push(makeClause('else', undefined, elsePos, elseBody))
+      end = elseBody.next
+      break
+    }
+    return { clauses, end }
+  }
+
+  /** Read `try {} catch (...) {} finally {}` starting at the `try` at `statementStart`. */
+  const readTryStatement = (statementStart: number): {
+    tryNodes: WorkflowNode[]
+    catches: Clause[]
+    finallyNodes: WorkflowNode[]
+    end: number
+  } | undefined => {
+    const open = skipSpace(statementStart + 3)
+    if (masked[open] !== '{') return undefined
+    const tryBody = readClauseBody(open)
+    const tryNodes = nodesInRange(tryBody.start, tryBody.end)
+    const catches: Clause[] = []
+    let finallyNodes: WorkflowNode[] = []
+    let end = tryBody.next
+
+    while (true) {
+      const keywordPos = skipSpace(end)
+      if (isWordAt(masked, keywordPos, 'catch')) {
+        let cursor = skipSpace(keywordPos + 5)
+        let declaration = ''
+        if (masked[cursor] === '(') {
+          const close = findCloseParen(masked, cursor)
+          if (close === -1) break
+          declaration = body.slice(cursor + 1, close)
+          cursor = skipSpace(close + 1)
+        }
+        if (isWordAt(masked, cursor, 'when')) {
+          const filterOpen = skipSpace(cursor + 4)
+          const filterClose = masked[filterOpen] === '(' ? findCloseParen(masked, filterOpen) : -1
+          if (filterClose === -1) break
+          cursor = skipSpace(filterClose + 1)
+        }
+        if (masked[cursor] !== '{') break
+        const catchBody = readClauseBody(cursor)
+        catches.push(makeClause('catch', catchLabel(declaration), keywordPos, catchBody))
+        end = catchBody.next
+        continue
+      }
+      if (isWordAt(masked, keywordPos, 'finally')) {
+        const cursor = skipSpace(keywordPos + 7)
+        if (masked[cursor] === '{') {
+          const finallyBody = readClauseBody(cursor)
+          finallyNodes = nodesInRange(finallyBody.start, finallyBody.end)
+          end = finallyBody.next
+        }
+      }
+      break
+    }
+    return { tryNodes, catches, finallyNodes, end }
+  }
+
+  /** Read a lambda or a method reference used as a durable function. */
+  const resolveFunction = (arg: CallArgument): { nodes: WorkflowNode[]; line: number } | undefined => {
+    const maskedArg = masked.slice(arg.start, arg.start + arg.value.length)
+    const lambda = parseLambda(maskedArg, arg.start)
+    if (lambda) {
+      const names = [...new Set([...(lambda.contextName ? [lambda.contextName] : []), ...contextNames])]
+      return {
+        nodes: extractNodes(
+          body.slice(lambda.bodyStart, lambda.bodyEnd),
+          names,
+          source,
+          lineOfOffset(lambda.bodyStart),
+          resolving,
+        ),
+        line: lineOfOffset(arg.start),
+      }
+    }
+
+    // Method group (`StockBranch`, `this.StockBranch`) or a local lambda variable.
+    const reference = maskedArg.match(/^(?:[\w.]*\.)?(\w+)$/)?.[1]
+    if (!reference || resolving.has(reference)) return undefined
+    const definition = findMethodDefinition(source, reference)
+    if (definition) {
+      const contextName = contextParameterName(definition.params) ?? firstParameterName(definition.params)
+      const names = [...new Set([...(contextName ? [contextName] : []), ...contextNames])]
+      const methodNodes = extractNodes(
+        source.slice(definition.bodyStart, definition.bodyEnd),
+        names,
+        source,
+        1 + countNewlines(source, 0, definition.bodyStart),
+        new Set([...resolving, reference]),
+      )
+      return { nodes: methodNodes, line: 1 + countNewlines(source, 0, definition.nameOffset) }
+    }
+    const maskedFile = maskedSource(source)
+    const variable = new RegExp(`\\b${escapeRegExp(reference)}\\s*=\\s*(?=(?:static\\s+)?(?:async\\s+)?(?:\\(|\\w+\\s*=>))`).exec(maskedFile)
+    if (variable) {
+      const valueStart = variable.index + variable[0].length
+      const valueEnd = findStatementEnd(maskedFile, valueStart)
+      const lambdaInfo = parseLambda(maskedFile.slice(valueStart, valueEnd), valueStart)
+      if (lambdaInfo) {
+        const names = [...new Set([...(lambdaInfo.contextName ? [lambdaInfo.contextName] : []), ...contextNames])]
+        return {
+          nodes: extractNodes(
+            source.slice(lambdaInfo.bodyStart, lambdaInfo.bodyEnd),
+            names,
+            source,
+            1 + countNewlines(source, 0, lambdaInfo.bodyStart),
+            new Set([...resolving, reference]),
+          ),
+          line: 1 + countNewlines(source, 0, valueStart),
+        }
+      }
+    }
+    return undefined
+  }
+
+  /** One branch from `new DurableBranch<T>("name", func)` or `parallel.Branch<T>("name", func)`. */
+  const branchFromCall = (args: CallArgument[], fallbackLine: number): WorkflowBranch | undefined => {
+    const nameArg = args.find((arg) => arg.name === 'name') ?? args.find((arg) => !arg.name)
+    const functionArg = args.find((arg) => arg.name === 'func') ?? args.filter((arg) => arg !== nameArg)[0]
+    if (!nameArg) return undefined
+    const branchName = stringLiteral(nameArg.value) ?? nameArg.value
+    const resolved = functionArg ? resolveFunction(functionArg) : undefined
+    const branchNodes = resolved?.nodes ?? []
+    return {
+      name: branchName,
+      dynamic: false,
+      nodes: branchNodes.length > 0
+        ? branchNodes
+        : [{ id: nextId('step'), kind: 'step', label: branchName, sourceLine: resolved?.line ?? fallbackLine }],
+    }
+  }
+
+  /** Branches of `ParallelAsync(new[] { new DurableBranch<T>(...), ... })`. */
+  const branchesFromParallelCall = (openIdx: number, closeIdx: number): WorkflowBranch[] => {
+    const branches: WorkflowBranch[] = []
+    const marker = /new\s+DurableBranch\s*(?=<)/g
+    let searchFrom = openIdx + 1
+    while (searchFrom < closeIdx) {
+      marker.lastIndex = searchFrom
+      const found = marker.exec(masked)
+      if (!found || found.index >= closeIdx) break
+      const parenIdx = skipSpace(skipGenerics(masked, found.index + found[0].length))
+      if (masked[parenIdx] !== '(') {
+        searchFrom = found.index + found[0].length
+        continue
+      }
+      const branchClose = findCloseParen(masked, parenIdx)
+      if (branchClose === -1) break
+      const branch = branchFromCall(parseCallArguments(body, masked, parenIdx, branchClose), lineOfOffset(found.index))
+      if (branch) branches.push(branch)
+      searchFrom = branchClose + 1
+    }
+    return branches
+  }
+
+  /** Branches added with `handle.Branch<T>("name", func)` after `handle = ctx.CreateParallel(...)`. */
+  const branchesFromHandle = (handleName: string | undefined, fromOffset: number): WorkflowBranch[] => {
+    const branches: WorkflowBranch[] = []
+    if (!handleName) return branches
+    const callPattern = new RegExp(`(?<![\\w.])${escapeRegExp(handleName)}\\.Branch\\s*(?:<[^()]*>)?\\s*\\(`, 'g')
+    callPattern.lastIndex = fromOffset
+    let found: RegExpExecArray | null
+    while ((found = callPattern.exec(masked)) !== null) {
+      const parenIdx = found.index + found[0].length - 1
+      const branchClose = findCloseParen(masked, parenIdx)
+      if (branchClose === -1) break
+      const branch = branchFromCall(parseCallArguments(body, masked, parenIdx, branchClose), lineOfOffset(found.index))
+      if (branch) branches.push(branch)
+      const startLineOffset = lineStarts[lineIndexOf(found.index)]
+      consumedRanges.push({ start: startLineOffset, end: branchClose + 1 })
+      callPattern.lastIndex = branchClose + 1
+    }
+    return branches
+  }
+
+  /** The per-item function of a MapAsync call as one dynamic branch. */
+  const branchesFromMapCall = (args: CallArgument[]): WorkflowBranch[] => {
+    const candidates = args.filter((arg, index) =>
+      arg.name === 'func' || (index > 0 && arg.name !== 'name' && arg.name !== 'config'))
+    for (const arg of candidates) {
+      const resolved = resolveFunction(arg)
+      if (resolved && resolved.nodes.length > 0) {
+        return [{ name: resolved.nodes[0].label, dynamic: true, nodes: resolved.nodes }]
+      }
+    }
+    return []
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
 
-    if (line.startsWith('//') || line.startsWith('/*') || line === '') continue
+    if (line === '') continue
+    if (consumedRanges.some((range) => lineStarts[i] >= range.start && lineStarts[i] < range.end)) continue
 
-    // if (condition) { ... } or Allman-style if (condition)\n{ → condition node
-    const ifMatch = line.match(/^if\s*\((.+?)\)/)
-    if (ifMatch) {
-      const lineIdx = lineStarts[i] + (lines[i].length - lines[i].trimStart().length)
-      let braceIdx = body.indexOf('{', lineIdx)
-      // Handle Allman style: brace on next line
-      if (braceIdx === -1 || body.slice(lineIdx + line.length, braceIdx).trim() !== '') {
-        // Look from the start of the line after if
-        const lineEnd = body.indexOf('\n', lineIdx)
-        const afterLine = lineEnd >= 0 ? body.indexOf('{', lineEnd) : -1
-        if (afterLine >= 0) braceIdx = afterLine
+    const statementStart = lineStarts[i] + (lines[i].length - lines[i].trimStart().length)
+
+    // if / else if / else chain → one condition node per clause
+    if (/^if\s*\(/.test(line)) {
+      const chain = readIfChain(statementStart)
+      if (chain) {
+        nodes.push(...emitClauseChain(chain.clauses))
+        // Land on the closing line; the for loop's i++ moves past it.
+        i = Math.max(i, lineIndexOf(chain.end - 1))
+        continue
       }
-      if (braceIdx < 0) continue
+    }
 
-      const condition = ifMatch[1]
-      const ifBody = extractBlock(body, braceIdx + 1)
-      // The body text starts on the line that holds the opening brace
-      const braceLine = i + countNewlines(body, lineIdx, braceIdx)
-      const thenNodes = extractNodes(ifBody, contextNames, source, baseLineOffset + braceLine)
-
-      if (thenNodes.length > 0) {
-        const thenReturns = ifBody.trim().split('\n').pop()?.trim().startsWith('return ') ?? false
-
-        nodes.push({
-          id: nextId('cond'),
-          kind: 'condition',
-          label: condition,
-          condition,
-          thenCount: thenNodes.length,
-          thenReturns,
-          sourceLine: absLine,
-        })
-        nodes.push(...thenNodes)
-
-        // Land on the closing brace line; the for loop's i++ moves past it.
-        i = braceLine + ifBody.split('\n').length - 1
+    // try / catch / finally → try body, then one `on <Exception>` condition per catch
+    if (/^try\b/.test(line)) {
+      const statement = readTryStatement(statementStart)
+      if (statement) {
+        nodes.push(...statement.tryNodes)
+        nodes.push(...emitClauseChain(statement.catches))
+        nodes.push(...statement.finallyNodes)
+        i = Math.max(i, lineIndexOf(statement.end - 1))
         continue
       }
     }
@@ -291,12 +883,13 @@ function extractNodes(
       }
 
       if (braceIdx >= 0) {
-        const loopBody = extractBlock(body, braceIdx + 1)
-        const bodyNodes = extractNodes(loopBody, contextNames, source, baseLineOffset + braceLine)
+        const loopEnd = findBlockEnd(masked, braceIdx + 1)
+        const loopBody = body.slice(braceIdx + 1, loopEnd)
+        const bodyNodes = extractNodes(loopBody, contextNames, source, baseLineOffset + braceLine, resolving)
 
         if (bodyNodes.length > 0) {
           const header = loopHead.keyword === 'do'
-            ? doWhileCondition(body, braceIdx + 1 + loopBody.length)
+            ? doWhileCondition(body, loopEnd)
             : loopHead.header
           const iterations = cStyleLoopIterations(loopHead)
           nodes.push({
@@ -321,12 +914,22 @@ function extractNodes(
     for (const method of Object.keys(PRIMITIVES)) {
       if (matched) break
       for (const ctxName of contextNames) {
-        const callPattern = new RegExp(`${ctxName}\\.${method}\\s*(?:<[^>]+>)?\\s*\\(`)
-        if (!callPattern.test(line)) continue
+        const callPattern = new RegExp(`(?<![\\w.])${escapeRegExp(ctxName)}\\.${method}\\s*(?:<[^()]*>)?\\s*\\(`)
+        const callMatch = callPattern.exec(maskedLines[i])
+        if (!callMatch) continue
 
         matched = true
         const info = PRIMITIVES[method]
-        const nameArg = extractNameArg(lines, i)
+        const callStart = lineStarts[i] + callMatch.index
+        const openIdx = callStart + callMatch[0].length - 1
+        const closeIdx = findCloseParen(masked, openIdx)
+        const callEnd = closeIdx === -1 ? body.length : closeIdx
+        const callText = body.slice(callStart, callEnd + 1)
+        const args = parseCallArguments(body, masked, openIdx, callEnd)
+
+        // The call's own name: argument. Names of steps inside a lambda argument are not it.
+        const ownName = args.find((arg) => arg.name === 'name')
+        const nameArg = (ownName && stringLiteral(ownName.value)) || fallbackLabel(callText, method)
 
         const node: WorkflowNode = {
           id: nextId(info.idPrefix),
@@ -334,18 +937,26 @@ function extractNodes(
           label: nameArg ?? method.replace(/Async$/, '').replace(/([A-Z])/g, ' $1').toLowerCase().trim(),
           sourceLine: absLine,
         }
+        const config = extractCSharpConfig(configText(args))
+        let skipToLine = -1
 
         if (info.kind === 'invoke') {
-          const invokeText = joinCallLines(lines, i)
-          const fnMatch = invokeText.match(/InvokeAsync\s*<\s*[\w,\s]+\s*>\s*\(\s*(?:functionName:\s*)?\s*"([^"]+)"/)
+          const fnMatch = callText.match(/InvokeAsync\s*<\s*[\w,\s]+\s*>\s*\(\s*(?:functionName:\s*)?\s*"([^"]+)"/)
           if (fnMatch) node.target = fnMatch[1]
-          const invokeConfig = extractCSharpConfig(lines, i)
-          if (invokeConfig.tenantId) node.tenantId = invokeConfig.tenantId
+          if (config.tenantId) node.tenantId = config.tenantId
         }
 
         if (info.kind === 'parallel' || info.kind === 'map') {
-          node.branches = extractCSharpBranches(lines, i)
-          const config = extractCSharpConfig(lines, i)
+          if (info.kind === 'map') {
+            node.branches = branchesFromMapCall(args)
+          } else if (method === 'CreateParallel') {
+            const handleName = maskedLines[i].slice(0, callMatch.index).match(/(\w+)\s*=\s*(?:await\s+)?$/)?.[1]
+            node.branches = branchesFromHandle(handleName, callEnd)
+          } else {
+            node.branches = branchesFromParallelCall(openIdx, callEnd)
+          }
+          // The arguments were read as branches, so do not scan them again line by line.
+          if (method !== 'CreateParallel') skipToLine = lineIndexOf(callEnd)
           if (config.nestingType) node.nestingType = config.nestingType
           if (config.completionConfig) node.completionConfig = config.completionConfig
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
@@ -353,26 +964,24 @@ function extractNodes(
         }
 
         if (info.kind === 'runInChildContext') {
-          const config = extractCSharpConfig(lines, i)
           if (config.nestingType) node.nestingType = config.nestingType
           if (config.subType) node.subType = config.subType
-          node.children = extractNestedLambdaNodes(
-            body, lineStarts, i, method, source, baseLineOffset
-          )
+          const childFunction = args.map((arg) => resolveFunction(arg)).find((resolved) => resolved !== undefined)
+          node.children = childFunction?.nodes ?? []
+          skipToLine = lineIndexOf(callEnd)
         }
 
         if (info.kind === 'step') {
-          const config = extractCSharpConfig(lines, i)
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
           if (config.subType) node.subType = config.subType
         }
 
         if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
-          const config = extractCSharpConfig(lines, i)
           if (config.subType) node.subType = config.subType
         }
 
         nodes.push(node)
+        if (skipToLine > i) i = skipToLine
         break
       }
     }
@@ -382,94 +991,20 @@ function extractNodes(
 }
 
 /**
- * Join multiple lines of a method call until parentheses balance.
+ * Source line for the End node: the start of the final return or throw
+ * statement, or the last line of the body when it ends some other way.
  */
-function joinCallLines(lines: string[], startIdx: number): string {
-  let depth = 0
-  let started = false
-  const parts: string[] = []
-  for (let i = startIdx; i < lines.length; i++) {
-    parts.push(lines[i])
-    for (const ch of lines[i]) {
-      if (ch === '(') { started = true; depth++ }
-      else if (ch === ')') depth--
-    }
-    if (started && depth === 0) break
+function endLine(workflowBody: string, workflowOffset: number): number {
+  const masked = maskLiterals(workflowBody)
+  const start = lastStatementStart(masked)
+  if (start !== -1 && /^(?:return|throw)\b/.test(masked.slice(start))) {
+    return workflowOffset + countNewlines(workflowBody, 0, start)
   }
-  return parts.join(' ')
+  return lastContentLine(workflowBody, workflowOffset)
 }
 
 /**
- * Extract the label from a durable call.
- * Looks for `name: "label"` named argument pattern common in C#.
- */
-function extractNameArg(lines: string[], lineIdx: number): string | undefined {
-  const callText = joinCallLines(lines, lineIdx)
-
-  // name: "label"  or  name:"label"
-  const nameMatch = callText.match(/name:\s*"([^"]+)"/)
-  if (nameMatch) return nameMatch[1]
-
-  // Incremental parallel: ctx.CreateParallel("label" or name: "label"
-  const createMatch = callText.match(/CreateParallel\s*\(\s*(?:name:\s*)?(?:"([^"]+)"|(\w+))/)
-  if (createMatch) return createMatch[1] ?? createMatch[2]
-
-  // First string argument: ctx.MethodAsync("label"
-  const strMatch = callText.match(/\.\w+Async\s*<\s*[\w,\s]+\s*>\s*\(\s*"([^"]+)"/)
-  if (strMatch) return strMatch[1]
-
-  // No generics: ctx.MethodAsync("label"
-  const simpleStr = callText.match(/\.\w+Async\s*\(\s*"([^"]+)"/)
-  if (simpleStr) return simpleStr[1]
-
-  // Function call as first arg: ctx.MethodAsync(FuncName
-  const fnMatch = callText.match(/\.\w+Async\s*<\s*[\w,\s]+\s*>\s*\(\s*(\w+)\s*\(/)
-  if (fnMatch) return fnMatch[1]
-
-  // Non-generic function arg
-  const fnSimple = callText.match(/\.\w+Async\s*\(\s*(\w+)\s*\(/)
-  if (fnSimple) return fnSimple[1]
-
-  // Dotted identifier: ctx.MethodAsync(something.Name
-  const dottedMatch = callText.match(/\.\w+Async\s*\(\s*(\w+\.\w+)/)
-  if (dottedMatch) return dottedMatch[1]
-
-  // Variable reference
-  const varMatch = callText.match(/\.\w+Async[\s<][^(]*\(\s*(\w+)\s*[,)]/)
-  if (varMatch && !['null', 'true', 'false', 'this'].includes(varMatch[1])) return varMatch[1]
-
-  return undefined
-}
-
-/**
- * Extract branch names from ParallelAsync / MapAsync calls.
- * Handles:
- *   new DurableBranch<T>("name", ...)
- *   new[] { new DurableBranch<T>(...), ... }
- */
-function extractCSharpBranches(lines: string[], startLine: number): WorkflowBranch[] {
-  const branches: WorkflowBranch[] = []
-  const searchText = lines.slice(startLine, startLine + 40).join('\n')
-
-  const branchPattern = /(?:new\s+DurableBranch\s*<\s*[^>]+\s*>\s*|\.Branch\s*<\s*[^>]+\s*>\s*)\(\s*"([^"]+)"/g
-  let match
-  while ((match = branchPattern.exec(searchText)) !== null) {
-    branches.push({
-      name: match[1],
-      dynamic: false,
-      nodes: [{
-        id: nextId('step'),
-        kind: 'step',
-        label: match[1],
-      }],
-    })
-  }
-
-  return branches
-}
-
-/**
- * Extract config-level flags from surrounding lines.
+ * Config-level flags read from the arguments of a durable call.
  */
 interface CSharpConfigFlags {
   nestingType?: string
@@ -480,9 +1015,8 @@ interface CSharpConfigFlags {
   maxConcurrency?: number
 }
 
-function extractCSharpConfig(lines: string[], lineIdx: number): CSharpConfigFlags {
+function extractCSharpConfig(searchText: string): CSharpConfigFlags {
   const flags: CSharpConfigFlags = {}
-  const searchText = lines.slice(lineIdx, lineIdx + 20).join(' ')
 
   const nesting = searchText.match(/\.NestingType\s*=\s*NestingType\.(\w+)/)
   if (nesting) flags.nestingType = nesting[1]
@@ -503,15 +1037,6 @@ function extractCSharpConfig(lines: string[], lineIdx: number): CSharpConfigFlag
   if (concurrency) flags.maxConcurrency = Number(concurrency[1])
 
   return flags
-}
-
-/**
- * Compute the 1-based line number of a substring within the full source.
- */
-function lineOfSubstring(source: string, substring: string): number {
-  const idx = source.indexOf(substring)
-  if (idx === -1) return 0
-  return source.slice(0, idx).split('\n').length
 }
 
 /** Find the nearest ancestor directory that contains a .csproj file. */
@@ -584,7 +1109,8 @@ export class CSharpParser implements Parser {
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
 
-    const source = readFileSync(filePath, 'utf-8')
+    // Comments are blanked first so brackets and braces in them cannot be read as code.
+    const source = blankComments(readFileSync(filePath, 'utf-8'))
     const fileName = basename(filePath, '.cs')
     const name = options?.name ?? fileName
 
@@ -606,21 +1132,21 @@ export class CSharpParser implements Parser {
       if (!classPattern.test(source)) {
         const external = findClassSource(filePath, className)
         if (external) {
-          workflowSource = external.source
+          workflowSource = blankComments(external.source)
           workflowFile = external.path
         }
       }
     }
 
     // Find and extract the workflow function body
-    const workflowBody = findMethodBody(workflowSource, workflowName)
-    if (!workflowBody) {
+    const workflowMethod = findMethodBody(workflowSource, workflowName)
+    if (!workflowMethod) {
       throw new Error(`Workflow function '${workflowReference}' not found in ${filePath}`)
     }
+    const { body: workflowBody, startLine: workflowOffset } = workflowMethod
 
     const contextNames = findContextParam(workflowSource)
 
-    const workflowOffset = lineOfSubstring(workflowSource, workflowBody)
     const workflowNodes = extractNodes(workflowBody, contextNames, workflowSource, workflowOffset)
 
     const startNode: WorkflowNode = {
@@ -633,7 +1159,7 @@ export class CSharpParser implements Parser {
       id: 'node_end',
       kind: 'end',
       label: 'End',
-      sourceLine: lastContentLine(workflowBody, workflowOffset),
+      sourceLine: endLine(workflowBody, workflowOffset),
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
