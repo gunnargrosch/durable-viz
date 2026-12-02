@@ -23,6 +23,8 @@ import {
   type FunctionDeclaration,
   type ArrowFunction,
   type FunctionExpression,
+  type MethodDeclaration,
+  type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { buildEdges, loopLabel } from '../graph.js'
@@ -113,12 +115,47 @@ function isWithRetryCall(node: Node, contextNames: Set<string>): boolean {
   return contextNames.has(firstArg.getText())
 }
 
+/**
+ * Remove comments from source text while leaving string and template literals
+ * alone, so regexes over call arguments are not confused by brackets, braces or
+ * `name:` pairs that appear inside a comment.
+ */
+function stripComments(text: string): string {
+  let result = ''
+  let index = 0
+  while (index < text.length) {
+    const char = text[index]
+    const next = text[index + 1]
+    if (char === '"' || char === "'" || char === '`') {
+      let end = index + 1
+      while (end < text.length && text[end] !== char) end += text[end] === '\\' ? 2 : 1
+      result += text.slice(index, end + 1)
+      index = end + 1
+    } else if (char === '/' && next === '/') {
+      while (index < text.length && text[index] !== '\n') index++
+    } else if (char === '/' && next === '*') {
+      const end = text.indexOf('*/', index + 2)
+      index = end < 0 ? text.length : end + 2
+      result += ' '
+    } else {
+      result += char
+      index++
+    }
+  }
+  return result
+}
+
+/** Source text of a node with comments removed. */
+function codeText(node: Node): string {
+  return stripComments(node.getText())
+}
+
 /** Extract retry strategy info from options argument. */
 function getRetryStrategy(call: CallExpression): string | undefined {
   const args = call.getArguments()
   const lastArg = args[args.length - 1]
   if (!lastArg) return undefined
-  const text = lastArg.getText()
+  const text = codeText(lastArg)
   const match = text.match(/retryStrategy\s*:\s*(\w+)/)
   return match?.[1]
 }
@@ -127,7 +164,7 @@ function getRetryStrategy(call: CallExpression): string | undefined {
 function getTimeoutInfo(call: CallExpression): string | undefined {
   const args = call.getArguments()
   for (const arg of args) {
-    const text = arg.getText()
+    const text = codeText(arg)
     const match = text.match(/timeout\s*:\s*\{([^}]+)\}/)
     if (match) return match[1].trim()
   }
@@ -138,7 +175,7 @@ function getTimeoutInfo(call: CallExpression): string | undefined {
 function getConfigProp(call: CallExpression, propName: string): string | undefined {
   const lastArg = call.getArguments()[call.getArguments().length - 1]
   if (!lastArg) return undefined
-  const match = lastArg.getText().match(new RegExp(`${propName}\\s*:\\s*([^,\\n}]+)`))
+  const match = codeText(lastArg).match(new RegExp(`${propName}\\s*:\\s*([^,\\n}]+)`))
   return match?.[1]?.trim().replace(/['"]/g, '')
 }
 
@@ -146,7 +183,7 @@ function getConfigProp(call: CallExpression, propName: string): string | undefin
 function getNestingType(call: CallExpression): string | undefined {
   const lastArg = call.getArguments()[call.getArguments().length - 1]
   if (!lastArg) return undefined
-  const text = lastArg.getText()
+  const text = codeText(lastArg)
   if (text.includes('NestingType.FLAT') || text.includes('nestingType\\s*:\\s*[\'"]FLAT[\'"]') || text.match(/nestingType\s*:\s*['"]FLAT['"]/)) return 'FLAT'
   if (text.match(/isVirtual\s*:\s*true/)) return 'FLAT'
   if (text.includes('virtualContext') && text.match(/virtualContext\s*:\s*true/)) return 'FLAT'
@@ -157,7 +194,7 @@ function getNestingType(call: CallExpression): string | undefined {
 function getCompletionConfig(call: CallExpression): string | undefined {
   const lastArg = call.getArguments()[call.getArguments().length - 1]
   if (!lastArg) return undefined
-  const text = lastArg.getText()
+  const text = codeText(lastArg)
   const methodMatch = text.match(/CompletionConfig\.(\w+)\(/)
   if (methodMatch) return methodMatch[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
   const propMatch = text.match(/completionConfig\s*:\s*\{[^}]*?\}/)
@@ -169,7 +206,7 @@ function getCompletionConfig(call: CallExpression): string | undefined {
 function getMaxConcurrency(call: CallExpression): number | undefined {
   const lastArg = call.getArguments()[call.getArguments().length - 1]
   if (!lastArg) return undefined
-  const match = lastArg.getText().match(/maxConcurrency\s*:\s*(\d+)/)
+  const match = codeText(lastArg).match(/maxConcurrency\s*:\s*(\d+)/)
   return match ? Number(match[1]) : undefined
 }
 
@@ -419,7 +456,7 @@ function extractMicrovmHandlerNodes(
  * Looks for patterns like `REGISTRY[item.prop]` where REGISTRY is a
  * module-scope object literal, and returns its keys.
  */
-function resolveRegistryKeys(mapArg: Node, sourceFile: SourceFile): string[] {
+function resolveRegistryKeys(mapArg: Node, sourceFile: SourceFile): { key: string; line: number }[] {
   // Find element access expressions like REGISTRY[spec.name]
   const elementAccesses = mapArg.getDescendantsOfKind(SyntaxKind.ElementAccessExpression)
 
@@ -440,11 +477,11 @@ function resolveRegistryKeys(mapArg: Node, sourceFile: SourceFile): string[] {
       const objLiteral = init.asKind(SyntaxKind.ObjectLiteralExpression)
       if (!objLiteral) continue
 
-      const keys: string[] = []
+      const keys: { key: string; line: number }[] = []
       for (const prop of objLiteral.getProperties()) {
         if (prop.getKind() === SyntaxKind.PropertyAssignment) {
           const propName = prop.asKind(SyntaxKind.PropertyAssignment)?.getName()
-          if (propName) keys.push(propName.replace(/^['"]|['"]$/g, ''))
+          if (propName) keys.push({ key: propName.replace(/^['"]|['"]$/g, ''), line: lineOf(prop) })
         }
       }
       if (keys.length > 0) return keys
@@ -497,22 +534,200 @@ function extractNestedFunctionNodes(
 // Parallel branch extraction
 // ---------------------------------------------------------------------------
 
+/** A function that can hold the durable calls of one branch. */
+type BranchFunction = FunctionLike | MethodDeclaration
+
+/** Skip parentheses and `as` casts around an expression. */
+function unwrapExpression(node: Node): Node {
+  let current = node
+  while (
+    Node.isParenthesizedExpression(current) ||
+    Node.isAsExpression(current) ||
+    Node.isNonNullExpression(current) ||
+    Node.isAwaitExpression(current)
+  ) {
+    current = current.getExpression()
+  }
+  return current
+}
+
+/** The expression a function returns: an expression body, or its last top-level return. */
+function returnedExpression(fn: BranchFunction): Node | undefined {
+  const body = fn.getBody()
+  if (!body) return undefined
+  if (!Node.isBlock(body)) return body
+  const lastReturn = body.getStatements().filter(Node.isReturnStatement).pop()
+  return lastReturn?.getExpression()
+}
+
+/** Line of the `function` keyword or the `const name =` that defines a function. */
+function definitionLine(fn: BranchFunction): number {
+  const declaration = fn.getParent()
+  return declaration && Node.isVariableDeclaration(declaration) ? lineOf(declaration) : lineOf(fn)
+}
+
+/**
+ * Resolve an expression to the function that holds a branch's durable calls.
+ * Accepts an inline function, a name defined in the file, or a factory call
+ * such as `makeBranch(config)` whose body returns a function.
+ */
+function resolveBranchFunction(
+  node: Node,
+  microvm: MicrovmInfo,
+  depth = 0,
+): { fn: BranchFunction; name?: string } | undefined {
+  if (depth > 3) return undefined
+  const target = unwrapExpression(node)
+  if (Node.isArrowFunction(target) || Node.isFunctionExpression(target) || Node.isMethodDeclaration(target)) {
+    return { fn: target }
+  }
+  if (Node.isIdentifier(target)) {
+    const fn = microvm.handlers.get(target.getText())
+    return fn ? { fn, name: target.getText() } : undefined
+  }
+  if (Node.isCallExpression(target) && Node.isIdentifier(target.getExpression())) {
+    const factoryName = target.getExpression().getText()
+    const factory = microvm.handlers.get(factoryName)
+    const returned = factory ? returnedExpression(factory) : undefined
+    if (!factory || !returned) return undefined
+    const resolved = resolveBranchFunction(returned, microvm, depth + 1)
+    return resolved ? { fn: resolved.fn, name: resolved.name ?? factoryName } : undefined
+  }
+  return undefined
+}
+
+/** Context names inside a branch function: the outer ones plus its own context parameter. */
+function branchContextNames(fn: BranchFunction, outerContextNames: Set<string>): Set<string> {
+  const names = new Set(outerContextNames)
+  const params = fn.getParameters()
+  let typed = false
+  for (const param of params) {
+    if ((param.getTypeNode()?.getText() ?? '').includes('DurableContext')) {
+      names.add(param.getName())
+      typed = true
+    }
+  }
+  if (!typed && params.length > 0) names.add(params[0].getName())
+  return names
+}
+
+/** Value of a string literal node, or undefined for anything else. */
+function literalValue(node: Node | undefined): string | undefined {
+  if (!node) return undefined
+  if (Node.isStringLiteral(node) || Node.isNoSubstitutionTemplateLiteral(node)) return node.getLiteralText()
+  return undefined
+}
+
+/** Shared state for resolving branches. */
+interface BranchScope {
+  contextNames: Set<string>
+  durableFunctions: Map<string, { body: Block; contextParam: string }>
+  visited: Set<string>
+  sourceFile: SourceFile
+  microvm: MicrovmInfo
+  microvmHandles: Set<string>
+}
+
+/** Nodes for the durable calls inside a branch function body. */
+function extractBranchFunctionNodes(fn: BranchFunction, scope: BranchScope): WorkflowNode[] {
+  const guard = `branch:${fn.getStart()}`
+  if (scope.visited.has(guard)) return []
+  const body = fn.getBody()
+  if (!body) return []
+  scope.visited.add(guard)
+  const statements = Node.isBlock(body) ? body.getStatements() : [body]
+  const nodes = extractFromBlock(
+    statements,
+    branchContextNames(fn, scope.contextNames),
+    scope.durableFunctions,
+    scope.visited,
+    scope.sourceFile,
+    scope.microvm,
+    scope.microvmHandles,
+  )
+  scope.visited.delete(guard)
+  return nodes
+}
+
+/** Build one branch from an array element: a branch object, a function, or a reference to one. */
+function buildStaticBranch(element: Node, scope: BranchScope, dynamic: boolean): WorkflowBranch {
+  let explicitName: string | undefined
+  let funcNode: Node = element
+
+  if (Node.isObjectLiteralExpression(element)) {
+    funcNode = element
+    for (const prop of element.getProperties()) {
+      if (Node.isPropertyAssignment(prop)) {
+        const propName = prop.getName().replace(/^['"]|['"]$/g, '')
+        if (propName === 'name') explicitName = literalValue(prop.getInitializer())
+        if ((propName === 'func' || propName === 'fn') && prop.getInitializer()) funcNode = prop.getInitializer() as Node
+      } else if (Node.isShorthandPropertyAssignment(prop) && (prop.getName() === 'func' || prop.getName() === 'fn')) {
+        funcNode = prop.getNameNode()
+      } else if (Node.isMethodDeclaration(prop) && (prop.getName() === 'func' || prop.getName() === 'fn')) {
+        funcNode = prop
+      }
+    }
+  }
+
+  const resolved = funcNode === element && Node.isObjectLiteralExpression(element)
+    ? undefined
+    : resolveBranchFunction(funcNode, scope.microvm)
+  const branchName = explicitName ?? resolved?.name ?? 'branch'
+
+  let nodes: WorkflowNode[]
+  if (resolved) {
+    nodes = extractBranchFunctionNodes(resolved.fn, scope)
+  } else {
+    // An unrecognised shape: read whatever durable calls the element contains.
+    nodes = extractFromBlock(
+      [element],
+      scope.contextNames,
+      scope.durableFunctions,
+      scope.visited,
+      scope.sourceFile,
+      scope.microvm,
+      scope.microvmHandles,
+    )
+  }
+
+  if (nodes.length === 0) {
+    nodes = [{
+      id: nextId('branch'),
+      kind: 'step',
+      label: resolved?.name ?? branchName,
+      sourceLine: resolved ? definitionLine(resolved.fn) : lineOf(element),
+    }]
+  }
+  return { name: branchName, dynamic, nodes }
+}
+
+/** The branch list an identifier refers to, e.g. `const branches = [...]`. */
+function resolveArrayLiteral(node: Node, sourceFile: SourceFile): Node | undefined {
+  if (Node.isArrayLiteralExpression(node)) return node
+  if (Node.isIdentifier(node)) {
+    const initializer = sourceFile.getVariableDeclaration(node.getText())?.getInitializer()
+    if (initializer && Node.isArrayLiteralExpression(unwrapExpression(initializer))) return unwrapExpression(initializer)
+  }
+  return node.getFirstDescendantByKind(SyntaxKind.ArrayLiteralExpression)
+}
+
 function extractParallelBranches(
   call: CallExpression,
+  kind: 'parallel' | 'map',
   contextNames: Set<string>,
   durableFunctions: Map<string, { body: Block; contextParam: string }>,
+  visited: Set<string>,
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
   microvmHandles: Set<string>,
 ): WorkflowBranch[] {
   const branches: WorkflowBranch[] = []
-  const secondArg = call.getArguments()[1]
-  if (!secondArg) return branches
+  const scope: BranchScope = { contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles }
+  const args = call.getArguments()
+  const secondArg = args[1]
 
-  const text = secondArg.getText()
-
-  // Pattern: .map() — dynamic branches
-  if (text.includes('.map(')) {
+  // Pattern: items.map(...) building the branch list: dynamic branches
+  if (kind === 'parallel' && secondArg && codeText(secondArg).includes('.map(')) {
     const invokeCalls = secondArg.getDescendantsOfKind(SyntaxKind.CallExpression)
       .filter((c) => {
         const expr = c.getExpression().getText()
@@ -526,8 +741,8 @@ function extractParallelBranches(
       const registryKeys = resolveRegistryKeys(secondArg, sourceFile)
 
       if (registryKeys.length > 0) {
-        // We know all possible branches — enumerate them
-        for (const key of registryKeys) {
+        // We know all possible branches: enumerate them
+        for (const { key, line } of registryKeys) {
           branches.push({
             name: key,
             dynamic: true,
@@ -535,6 +750,7 @@ function extractParallelBranches(
               id: nextId('invoke'),
               kind: 'invoke',
               label: key,
+              sourceLine: line,
             }],
           })
         }
@@ -555,6 +771,7 @@ function extractParallelBranches(
               kind: 'invoke',
               label: stepName ?? 'invoke',
               target: functionRef,
+              sourceLine: lineOf(invokeCall),
             }],
           })
         }
@@ -577,102 +794,55 @@ function extractParallelBranches(
             id: nextId('step'),
             kind: 'step',
             label: stepName ?? 'step',
+            sourceLine: lineOf(stepCall),
           }],
         })
       }
     }
 
-    return branches
+    if (branches.length > 0) return branches
   }
 
-  // Pattern: static array of branch objects
-  const arrayLiteral = secondArg.getKind() === SyntaxKind.ArrayLiteralExpression
-    ? secondArg
-    : secondArg.getFirstDescendantByKind(SyntaxKind.ArrayLiteralExpression)
-
+  // Pattern: static array of branches (objects, functions, or names of functions)
+  const arrayLiteral = kind === 'parallel' && secondArg
+    ? resolveArrayLiteral(secondArg, sourceFile)?.asKind(SyntaxKind.ArrayLiteralExpression)
+    : undefined
   if (arrayLiteral) {
-    const elements = arrayLiteral.asKind(SyntaxKind.ArrayLiteralExpression)?.getElements() ?? []
-    for (const element of elements) {
-      const nameMatch = element.getText().match(/name\s*:\s*['"]([^'"]+)['"]/)
-      const branchName = nameMatch?.[1] ?? 'branch'
-      const branchNodes: WorkflowNode[] = []
-
-      const invokeCalls = element.getDescendantsOfKind(SyntaxKind.CallExpression)
-        .filter((c) => c.getExpression().getText().endsWith('.invoke'))
-
-      for (const invokeCall of invokeCalls) {
-        const invStepName = getStringArg(invokeCall, 0)
-        const functionRef = getStringArg(invokeCall, 1) ?? invokeCall.getArguments()[1]?.getText()
-        branchNodes.push({
-          id: nextId('invoke'),
-          kind: 'invoke',
-          label: invStepName ?? branchName,
-          target: functionRef,
-        })
-      }
-
-      const stepCalls = element.getDescendantsOfKind(SyntaxKind.CallExpression)
-        .filter((c) => c.getExpression().getText().endsWith('.step'))
-
-      for (const stepCall of stepCalls) {
-        const stepName = getStringArg(stepCall, 0)
-        branchNodes.push({
-          id: nextId('step'),
-          kind: 'step',
-          label: stepName ?? 'step',
-          retryStrategy: getRetryStrategy(stepCall),
-        })
-      }
-
-      if (branchNodes.length === 0) {
-        branchNodes.push({
-          id: nextId('branch'),
-          kind: 'step',
-          label: branchName,
-        })
-      }
-
-      branches.push({ name: branchName, dynamic: false, nodes: branchNodes })
+    for (const element of arrayLiteral.getElements()) {
+      branches.push(buildStaticBranch(element, scope, false))
     }
   }
 
   if (branches.length === 0) {
     // A map callback often carries the work directly, including a `microvm`
-    // call. Parse it as one dynamic branch when no other branch shape matched.
-    const fnArg = call.getArguments().find((arg) =>
-      arg.getKind() === SyntaxKind.ArrowFunction || arg.getKind() === SyntaxKind.FunctionExpression
-    )
-    if (fnArg) {
-      const fn = fnArg as FunctionLike
-      const body = fn.getBody()
-      if (body) {
-        const statements = body.getKind() === SyntaxKind.Block ? (body as Block).getStatements() : [body]
-        const childContextNames = new Set(contextNames)
-        const params = fn.getParameters()
-        for (const param of params) {
-          const typeText = param.getTypeNode()?.getText() ?? ''
-          if (typeText.includes('DurableContext')) childContextNames.add(param.getName())
-        }
-        if (childContextNames.size === 0 && params.length > 0) {
-          childContextNames.add(params[0].getName())
-        }
-        const nodes = extractFromBlock(
-          statements,
-          childContextNames,
-          durableFunctions,
-          new Set(),
-          sourceFile,
-          microvm,
-          microvmHandles,
-        )
-        if (nodes.length > 0) {
-          branches.push({
-            name: nodes.find((n) => n.kind === 'microvm')?.label ?? 'each item',
-            dynamic: true,
-            nodes,
-          })
-        }
+    // call. It may be written inline, named, or returned by a factory. Parse it
+    // as one dynamic branch when no other branch shape matched.
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index]
+      if (index === 0 && literalValue(arg) !== undefined) continue
+      const resolved = resolveBranchFunction(arg, microvm)
+      if (!resolved) continue
+      const nodes = extractBranchFunctionNodes(resolved.fn, scope)
+      const inline = resolved.name === undefined
+      if (nodes.length > 0) {
+        branches.push({
+          name: nodes.find((n) => n.kind === 'microvm')?.label ?? resolved.name ?? 'each item',
+          dynamic: true,
+          nodes,
+        })
+      } else if (!inline) {
+        branches.push({
+          name: resolved.name as string,
+          dynamic: true,
+          nodes: [{
+            id: nextId('branch'),
+            kind: 'step',
+            label: resolved.name as string,
+            sourceLine: definitionLine(resolved.fn),
+          }],
+        })
       }
+      break
     }
   }
 
@@ -682,6 +852,107 @@ function extractParallelBranches(
 // ---------------------------------------------------------------------------
 // Core extraction logic
 // ---------------------------------------------------------------------------
+
+/** One clause of an if / else if / else chain or a catch block. */
+interface Clause {
+  kind: 'if' | 'elseif' | 'else' | 'catch'
+  condition?: string
+  nodes: WorkflowNode[]
+  /** Whether the clause body ends by returning or throwing. */
+  returns: boolean
+  /** Source line of the clause header. */
+  line: number
+}
+
+/** Whether a block or single statement ends with return or throw. */
+function endsRun(body: Node): boolean {
+  const statements = getChildStatements(body)
+  const last = statements[statements.length - 1]
+  return last?.getKind() === SyntaxKind.ReturnStatement || last?.getKind() === SyntaxKind.ThrowStatement
+}
+
+/** Condition text for a label: comments removed, whitespace collapsed. */
+function conditionLabel(expression: Node): string {
+  return codeText(expression).replace(/\s+/g, ' ').trim()
+}
+
+/** Read an if / else if / else chain starting at `first`, extracting each body. */
+function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes: WorkflowNode[] }): Clause[] {
+  const chain: Clause[] = []
+  let current: IfStatement | undefined = first
+  while (current) {
+    const thenStatement = current.getThenStatement()
+    chain.push({
+      kind: current === first ? 'if' : 'elseif',
+      condition: conditionLabel(current.getExpression()),
+      nodes: extractClause(thenStatement).nodes,
+      returns: endsRun(thenStatement),
+      line: lineOf(current),
+    })
+    const elseStatement: Node | undefined = current.getElseStatement()
+    if (!elseStatement) break
+    if (Node.isIfStatement(elseStatement)) {
+      current = elseStatement
+      continue
+    }
+    chain.push({
+      kind: 'else',
+      nodes: extractClause(elseStatement).nodes,
+      returns: endsRun(elseStatement),
+      line: lineOf(elseStatement),
+    })
+    break
+  }
+  return chain
+}
+
+/**
+ * Turn a clause chain into flat nodes. A condition node is followed by its
+ * body. A body that does not return skips the later clauses via `thenSkip`, so
+ * it rejoins the flow after the last one. An `else` body is plain nodes after
+ * the last condition's body, reached by that condition's "no" edge. When no
+ * earlier clause has durable calls, the `else` gets its own `not (...)` condition.
+ */
+function emitClauseChain(chain: Clause[]): WorkflowNode[] {
+  const guarded = chain.filter((clause) => clause.kind !== 'else')
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+
+  for (const clause of chain) {
+    if (clause.nodes.length === 0) continue
+    if (clause.kind === 'else' && hasCondition) {
+      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      continue
+    }
+    const label = clause.kind === 'else'
+      ? `not (${guarded.map((c) => c.condition).join(' or ')})`
+      : clause.condition ?? ''
+    segments.push({
+      cond: {
+        id: nextId('cond'),
+        kind: 'condition',
+        label,
+        condition: label,
+        thenCount: clause.nodes.length,
+        thenReturns: clause.returns,
+        sourceLine: clause.line,
+      },
+      nodes: clause.nodes,
+      returns: clause.returns,
+    })
+  }
+
+  const out: WorkflowNode[] = []
+  segments.forEach((segment, index) => {
+    if (segment.cond && !segment.returns) {
+      const skip = segments.slice(index + 1).reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+      if (skip > 0) segment.cond.thenSkip = skip
+    }
+    if (segment.cond) out.push(segment.cond)
+    out.push(...segment.nodes)
+  })
+  return out
+}
 
 /**
  * Walk statements and extract durable primitives in order.
@@ -705,41 +976,47 @@ function extractFromBlock(
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
 
+  const extractClause = (clauseBody: Node): { nodes: WorkflowNode[] } => ({
+    nodes: extractFromBlock(
+      getChildStatements(clauseBody),
+      contextNames,
+      durableFunctions,
+      visited,
+      sourceFile,
+      microvm,
+      microvmHandles,
+    ),
+  })
+
   for (const stmt of statements) {
-    // Check for if-statements that wrap durable calls
+    // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
-      const ifStmt = stmt as IfStatement
-      const thenBlock = ifStmt.getThenStatement()
-      const conditionText = ifStmt.getExpression().getText()
-
-      const thenNodes = extractFromBlock(
-        getChildStatements(thenBlock),
-        contextNames,
-        durableFunctions,
-        visited,
-        sourceFile,
-        microvm,
-        microvmHandles,
-      )
-
-      if (thenNodes.length > 0) {
-        // Check if the then-block ends with a return statement
-        const thenStatements = getChildStatements(thenBlock)
-        const lastStmt = thenStatements[thenStatements.length - 1]
-        const thenReturns = lastStmt?.getKind() === SyntaxKind.ReturnStatement
-
-        nodes.push({
-          id: nextId('cond'),
-          kind: 'condition',
-          label: conditionText,
-          condition: conditionText,
-          thenCount: thenNodes.length,
-          thenReturns,
-          sourceLine: lineOf(ifStmt),
-        })
-        nodes.push(...thenNodes)
+      const clauses = readIfChain(stmt as IfStatement, extractClause)
+      if (clauses.some((clause) => clause.nodes.length > 0)) {
+        nodes.push(...emitClauseChain(clauses))
         continue
       }
+    }
+
+    // try / catch / finally: the catch block is a branch that may end the run
+    if (stmt.getKind() === SyntaxKind.TryStatement) {
+      const tryStmt = stmt as TryStatement
+      nodes.push(...extractClause(tryStmt.getTryBlock()).nodes)
+      const catchClause = tryStmt.getCatchClause()
+      if (catchClause) {
+        const catchBlock = catchClause.getBlock()
+        const catchNodes = extractClause(catchBlock).nodes
+        nodes.push(...emitClauseChain([{
+          kind: 'catch',
+          condition: 'on error',
+          nodes: catchNodes,
+          returns: endsRun(catchBlock),
+          line: lineOf(catchClause),
+        }]))
+      }
+      const finallyBlock = tryStmt.getFinallyBlock()
+      if (finallyBlock) nodes.push(...extractClause(finallyBlock).nodes)
+      continue
     }
 
     // Loops that wrap durable calls become a loop node followed by the body
@@ -804,7 +1081,7 @@ function extractFromBlock(
       } else if (isDurableCall(call, 'parallel', contextNames)) {
         markDescendants(call, consumed)
         const name = getStringArg(call, 0)
-        const branches = extractParallelBranches(call, contextNames, durableFunctions, sourceFile, microvm, microvmHandles)
+        const branches = extractParallelBranches(call, 'parallel', contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
         nodes.push({
           id: nextId('parallel'),
           kind: 'parallel',
@@ -873,7 +1150,7 @@ function extractFromBlock(
       } else if (isDurableCall(call, 'map', contextNames)) {
         markDescendants(call, consumed)
         const name = getStringArg(call, 0)
-        const branches = extractParallelBranches(call, contextNames, durableFunctions, sourceFile, microvm, microvmHandles)
+        const branches = extractParallelBranches(call, 'map', contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
         nodes.push({
           id: nextId('map'),
           kind: 'map',
@@ -1099,9 +1376,9 @@ export class TypeScriptParser implements Parser {
       id: 'node_end',
       kind: 'end',
       label: 'End',
-      // Land on the last statement, not the handler's closing brace.
+      // Land on the start of the final statement, not a closing `)` or `}` line.
       sourceLine: statements.length > 0
-        ? statements[statements.length - 1].getEndLineNumber()
+        ? lineOf(statements[statements.length - 1])
         : body.getStartLineNumber(),
     }
     const allNodes = [startNode, ...workflowNodes, endNode]

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { TypeScriptParser } from './typescript.js'
 import { renderMermaid } from '../renderers/mermaid.js'
@@ -289,7 +290,8 @@ describe('TypeScriptParser', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'no-duplicates.ts'))
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition, 'Should have condition node')
-    assert.equal(condition.thenCount, 3, 'Should have 3 nodes, not 6 (no duplicates)')
+    // callback-ok, finalize-ok, the catch condition and finalize-err: each once
+    assert.equal(condition.thenCount, 4, 'Should have 4 nodes, not 7 (no duplicates)')
     const labels = graph.nodes.map((n) => n.label)
     assert.equal(labels.filter((l) => l === 'callback-ok').length, 1, 'Should have exactly one callback-ok')
     assert.equal(labels.filter((l) => l === 'finalize-ok').length, 1, 'Should have exactly one finalize-ok')
@@ -378,5 +380,157 @@ describe('TypeScriptParser', () => {
       assert.equal(inner.bodyCount, 1)
       assert.ok(nested.edges.some((e) => e.from === inner.id && e.label === 'done' && e.to !== outer.id))
     })
+  })
+})
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<TypeScriptParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+describe('TypeScriptParser parallel and map branches', () => {
+  const file = resolve(fixturesDir, 'typescript_named_branches.ts')
+  const graph = parser.parseFile(file)
+  const source = readFileSync(file, 'utf-8').split('\n')
+  const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+  const map = graph.nodes.find((n) => n.kind === 'map')
+
+  it('resolves branches given by function declaration, const arrow and inline function', () => {
+    assert.ok(parallel?.branches)
+    assert.equal(parallel.label, 'run-checks')
+    assert.deepEqual(parallel.branches.map((b) => b.name), ['inventory', 'risk', 'tax', 'unknown'])
+    assert.deepEqual(parallel.branches[0].nodes.map((n) => n.label), ['reserve-inventory'])
+    assert.deepEqual(parallel.branches[1].nodes.map((n) => n.label), ['load-profile', 'score-risk'])
+    assert.deepEqual(parallel.branches[2].nodes.map((n) => n.label), ['compute-tax'])
+  })
+
+  it('does not repeat branch steps at the top level', () => {
+    const top = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['load-order', 'finish'])
+  })
+
+  it('chains the steps inside a branch and joins every branch at the next node', () => {
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('load-profile -> score-risk'))
+    assert.ok(edges.includes('reserve-inventory -> notify-all'))
+    assert.ok(edges.includes('score-risk -> notify-all'))
+  })
+
+  it('gives branch nodes the line of their durable call', () => {
+    for (const branch of parallel?.branches ?? []) {
+      for (const node of branch.nodes.filter((n) => n.label !== 'unknown')) {
+        assert.ok(node.sourceLine, `${node.label} should have a source line`)
+        assert.ok(source[(node.sourceLine ?? 1) - 1].includes('.step('), node.label)
+      }
+    }
+  })
+
+  it('falls back to a placeholder at the reference when the function is not defined', () => {
+    const unknown = parallel?.branches?.[3]
+    assert.equal(unknown?.nodes.length, 1)
+    assert.equal(source[(unknown?.nodes[0].sourceLine ?? 1) - 1].includes('missingBranch'), true)
+  })
+
+  it('resolves a map callback returned by a factory and ignores a bracketed comment', () => {
+    assert.equal(map?.label, 'notify-all')
+    assert.equal(map?.branches?.length, 1)
+    assert.equal(map?.branches?.[0].dynamic, true)
+    assert.deepEqual(map?.branches?.[0].nodes.map((n) => n.label), ['notify-?'])
+    assert.ok(source[(map?.branches?.[0].nodes[0].sourceLine ?? 1) - 1].includes('itemCtx.step('))
+  })
+
+  it('reads an inline map callback from the config example', () => {
+    const config = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const configMap = config.nodes.find((n) => n.kind === 'map')
+    assert.equal(configMap?.label, 'batch-process')
+    assert.deepEqual(configMap?.branches?.[0].nodes.map((n) => n.label), ['process-?'])
+  })
+
+  it('gives invoke branches in the order example a source line', () => {
+    const order = parser.parseFile(resolve(examplesDir, 'order-parallel.ts'))
+    const branchNodes = order.nodes.flatMap((n) => (n.branches ?? []).flatMap((b) => b.nodes))
+    assert.ok(branchNodes.length > 0)
+    for (const node of branchNodes) assert.ok(node.sourceLine, `${node.label} should have a source line`)
+  })
+})
+
+describe('TypeScriptParser if/else if/else and try/catch', () => {
+  const file = resolve(fixturesDir, 'typescript_else_chain.ts')
+  const graph = parser.parseFile(file)
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'on error',
+      'order.vip',
+      'order.total > 100',
+      'on error',
+      'not (order.total < 0)',
+    ])
+  })
+
+  it('sends a catch block that returns to End', () => {
+    assert.ok(edges.includes('on error -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('on error -> order.vip [no]'))
+    const catchNode = graph.nodes.find((n) => n.label === 'on error')
+    assert.equal(catchNode?.thenReturns, true)
+  })
+
+  it('keeps the else if and else bodies and lets each body rejoin at the next step', () => {
+    assert.ok(edges.includes('order.vip -> vip-perk [yes]'))
+    assert.ok(edges.includes('order.vip -> order.total > 100 [no]'))
+    assert.ok(edges.includes('order.total > 100 -> discount [yes]'))
+    assert.ok(edges.includes('order.total > 100 -> standard [no]'))
+    assert.ok(edges.includes('vip-perk -> not (order.total < 0)'))
+    assert.ok(edges.includes('standard -> not (order.total < 0)'))
+  })
+
+  it('rejoins after a nested try/catch that ends an else if body', () => {
+    assert.ok(edges.includes('notify -> on error'))
+    assert.ok(edges.includes('on error -> log-failure [yes]'))
+    assert.ok(edges.includes('on error -> not (order.total < 0) [no]'))
+    assert.ok(edges.includes('log-failure -> not (order.total < 0)'))
+    assert.ok(!edges.includes('log-failure -> standard'))
+  })
+
+  it('wraps an else in a not-condition when only the else has durable calls', () => {
+    assert.ok(edges.includes('not (order.total < 0) -> audit [yes]'))
+    assert.ok(edges.includes('not (order.total < 0) -> finish [no]'))
+    assert.ok(edges.includes('audit -> finish'))
+  })
+
+  it('keeps every node reachable', () => {
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+  })
+})
+
+describe('TypeScriptParser source lines for End', () => {
+  it('points End at the start of the final return statement', () => {
+    const file = resolve(fixturesDir, 'typescript_else_chain.ts')
+    const lines = readFileSync(file, 'utf-8').split('\n')
+    const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
+    assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes("return context.step('finish'"))
+  })
+
+  it('does not point End at a closing parenthesis', () => {
+    const file = resolve(fixturesDir, 'microvm-handler-ref.ts')
+    const lines = readFileSync(file, 'utf-8').split('\n')
+    const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
+    assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return runMicrovmSession('))
   })
 })
