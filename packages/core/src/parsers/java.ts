@@ -507,6 +507,11 @@ const METHOD_REFERENCE = /^[\w.]+::(\w+)$/
 
 /** Label for a call from its first argument: a literal, a function name, a dotted name or a variable. */
 function nameFromArgText(argText: string): string | undefined {
+  // "enrich-" + index and String.format("enrich-%s", index) show a ? for the runtime part, as in TypeScript.
+  const concatenated = argText.match(/^"([^"]+)"\s*\+/)
+  if (concatenated) return `${concatenated[1]}?`
+  const formatted = argText.match(/^String\.format\(\s*"([^"]+)"/)
+  if (formatted) return formatted[1].replace(/%[-+# 0-9.,]*[a-zA-Z]/g, '?')
   const literal = argText.match(/^"([^"]+)"/)
   if (literal) return literal[1]
   const call = argText.match(/^(\w+)\s*\(/)
@@ -691,9 +696,14 @@ function extractNodes(
     const guarded = chain.filter((clause) => clause.kind !== 'else')
     const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
     const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+    let elseReturns = false
 
     for (const clause of chain) {
-      if (clause.nodes.length === 0) continue
+      if (clause.nodes.length === 0) {
+        // An else without durable calls that ends the run sends the "no" path to End.
+        if (clause.kind === 'else' && clause.returns) elseReturns = true
+        continue
+      }
       if (clause.kind === 'else' && hasCondition) {
         segments.push({ nodes: clause.nodes, returns: clause.returns })
         continue
@@ -726,7 +736,15 @@ function extractNodes(
       }
       if (segment.cond) out.push(segment.cond)
       out.push(...segment.nodes)
+      if (!segment.cond && segment.returns) {
+        const last = segment.nodes[segment.nodes.length - 1]
+        if (last.kind !== 'condition') last.exits = true
+      }
     })
+    if (elseReturns) {
+      const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
+      if (lastCond) lastCond.elseReturns = true
+    }
     return out
   }
 

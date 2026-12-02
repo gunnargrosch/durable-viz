@@ -46,6 +46,13 @@ export interface WorkflowNode {
    * does not return skips over them and rejoins the flow after the last one.
    */
   thenSkip?: number
+  /**
+   * For condition nodes, whether the `else` branch has no durable calls and ends
+   * the run with a return or throw, so the "no" edge goes to End.
+   */
+  elseReturns?: boolean
+  /** Whether the run ends after this node (the branch it closes returns or throws), so the flow goes to End. */
+  exits?: boolean
   /** For invoke nodes, the target function reference. */
   target?: string
   /** Retry strategy name if present. */
@@ -254,8 +261,12 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // A condition with later elif/else clauses continues into them. Otherwise it
       // may sit at the end of an enclosing branch, whose later clauses are skipped.
       const noFrom = (current.thenSkip ?? 0) > 0 ? i + thenCount : jumpFrom(i + thenCount)
-      pushFlowEdge(current, flowAfter(noFrom), 'no')
-    } else if (thenTerminals.has(i)) {
+      if (current.elseReturns && endNode) {
+        edges.push({ from: current.id, to: endNode.id, label: 'no' })
+      } else {
+        pushFlowEdge(current, flowAfter(noFrom), 'no')
+      }
+    } else if (thenTerminals.has(i) || current.exits === true) {
       // Last node in a then-branch that returns — connect to End
       if (endNode) {
         edges.push({ from: current.id, to: endNode.id })

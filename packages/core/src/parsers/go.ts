@@ -960,9 +960,14 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+  let elseReturns = false
 
   for (const clause of chain) {
-    if (clause.nodes.length === 0) continue
+    if (clause.nodes.length === 0) {
+      // An else without durable calls that ends the run sends the "no" path to End.
+      if (clause.kind === 'else' && clause.returns) elseReturns = true
+      continue
+    }
     if (clause.kind === 'else' && hasCondition) {
       segments.push({ nodes: clause.nodes, returns: clause.returns })
       continue
@@ -995,7 +1000,15 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     }
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
+    if (!segment.cond && segment.returns) {
+      const last = segment.nodes[segment.nodes.length - 1]
+      if (last.kind !== 'condition') last.exits = true
+    }
   })
+  if (elseReturns) {
+    const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
+    if (lastCond) lastCond.elseReturns = true
+  }
   return out
 }
 

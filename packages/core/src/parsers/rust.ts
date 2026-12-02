@@ -670,9 +670,14 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+  let elseReturns = false
 
   for (const clause of chain) {
-    if (clause.nodes.length === 0) continue
+    if (clause.nodes.length === 0) {
+      // An else without durable calls that ends the run sends the "no" path to End.
+      if (clause.kind === 'else' && clause.returns) elseReturns = true
+      continue
+    }
     if (clause.kind === 'else' && hasCondition) {
       segments.push({ nodes: clause.nodes, returns: clause.returns })
       continue
@@ -705,7 +710,15 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
     }
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
+    if (!segment.cond && segment.returns) {
+      const last = segment.nodes[segment.nodes.length - 1]
+      if (last.kind !== 'condition') last.exits = true
+    }
   })
+  if (elseReturns) {
+    const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
+    if (lastCond) lastCond.elseReturns = true
+  }
   return out
 }
 
@@ -904,7 +917,23 @@ function extractNodes(
     }
 
     if (info.kind === 'parallel' || info.kind === 'map') {
-      node.branches = extractRustBranches(body, primary, lineAt, source, contextNames)
+      if (info.kind === 'map') {
+        // map(items, callback): the callback is the one dynamic branch, run once per item.
+        const callback = splitArguments(body.slice(primary.argsStart, primary.argsEnd), primary.argsStart)[1]
+        const resolved = callback
+          ? resolveBodyExpression(
+            callback.text.trim(),
+            lineAt(callback.start + (callback.text.length - callback.text.trimStart().length)),
+            contextNames,
+            source,
+          )
+          : undefined
+        node.branches = resolved && resolved.nodes.length > 0
+          ? [{ name: resolved.nodes[0].label, dynamic: true, nodes: resolved.nodes }]
+          : extractRustBranches(body, primary, lineAt, source, contextNames)
+      } else {
+        node.branches = extractRustBranches(body, primary, lineAt, source, contextNames)
+      }
       if (config.nestingType) node.nestingType = config.nestingType
       if (config.completionConfig) node.completionConfig = config.completionConfig
       if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
