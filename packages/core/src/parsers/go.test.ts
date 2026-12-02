@@ -45,6 +45,7 @@ describe('GoParser', () => {
     const branchNames = parallel.branches.map((b) => b.name)
     assert.ok(branchNames.includes('generate-label'))
     assert.ok(branchNames.includes('generate-tracking'))
+    assert.deepEqual(parallel.branches.map((b) => b.nodes.map((n) => n.label)), [['label'], ['tracking']])
   })
 
   it('extracts the wait name and duration', () => {
@@ -387,8 +388,11 @@ describe('GoParser parallel and map branches', () => {
     assert.deepEqual(parallel?.branches?.[2].nodes.map((n) => n.label), ['audit-*'])
   })
 
-  it('keeps inline closure branches as one node named after the branch', () => {
-    assert.deepEqual(parallel?.branches?.[4].nodes.map((n) => n.label), ['inline'])
+  it('shows the steps of an inline closure branch with their source line', () => {
+    const inline = parallel?.branches?.[4]
+    assert.equal(inline?.name, 'inline')
+    assert.deepEqual(inline?.nodes.map((n) => n.label), ['inline-step'])
+    assert.ok(sourceLines[(inline?.nodes[0].sourceLine ?? 1) - 1].includes('durable.Step(branch, "inline-step"'))
   })
 
   it('does not repeat branch or map steps at the top level', () => {
@@ -436,6 +440,11 @@ describe('GoParser parallel and map branches', () => {
     const node = mixed.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(node?.branches?.map((b) => b.name), ['load-profile', 'count-orders', 'reserve-inventory'])
     assert.ok(node?.branches?.every((b) => b.nodes.every((n) => n.sourceLine)))
+    assert.deepEqual(node?.branches?.map((b) => b.nodes.map((n) => n.label)), [
+      ['load-profile'],
+      ['count-orders'],
+      ['inventory-delay', 'reserve-inventory'],
+    ])
     assert.deepEqual(mixed.nodes.filter((n) => n.kind === 'step' || n.kind === 'wait'), [])
   })
 

@@ -750,8 +750,29 @@ function buildBranch(
     nodes: [{ id: nextId('step'), kind: 'step', label, sourceLine }],
   })
 
-  if (!spec.funcText || /^func\b/.test(spec.funcText)) {
+  if (!spec.funcText) {
     return placeholder(explicitName ?? 'branch', spec.line)
+  }
+
+  if (/^func\b/.test(spec.funcText)) {
+    // Inline closure: its own durable calls are the branch's steps.
+    const mask = maskCode(spec.funcText)
+    const braceIdx = findSignatureBrace(mask, 4)
+    const closureNodes = braceIdx === -1
+      ? []
+      : extractNodes(
+        extractBlock(spec.funcText, mask, braceIdx),
+        [],
+        helpers,
+        new Set(),
+        source,
+        spec.line + newlinesBefore(spec.funcText, braceIdx),
+        alias,
+      )
+    const closureName = explicitName ?? 'branch'
+    return closureNodes.length > 0
+      ? { name: closureName, dynamic: false, nodes: closureNodes }
+      : placeholder(closureName, spec.line)
   }
 
   const resolved = resolveFunctionReference(spec.funcText, source, helpers, alias)
@@ -765,8 +786,8 @@ function buildBranch(
 /**
  * Extract parallel branches from the call's own arguments: a `[]durable.Branch[T]{...}`
  * literal (written inline or assigned to a variable earlier), or the typed branches
- * given to `ParallelMixed`. A branch given by function name resolves to that
- * function's steps. Inline closures stay a single node named after the branch.
+ * given to `ParallelMixed`. A branch given by function name or inline closure
+ * resolves to its steps; a closure with no durable calls stays one placeholder node.
  */
 function extractBranches(
   callText: string,
