@@ -647,15 +647,27 @@ function extractNodes(
     endOffset: number
   } | undefined => {
     let cursor = skipSpace(lineStarts[start] + lines[start].indexOf('try') + 3)
+    // try-with-resources: `try (var parallel = ctx.parallel("x")) { parallel.branch(...) }`
+    let resourceText: string | undefined
+    let resourceStart = -1
     if (body[cursor] === '(') {
       const resources = parseCallArgs(body, cursor)
       if (!resources) return undefined
+      resourceStart = cursor + 1
+      resourceText = body.slice(resourceStart, resources.closeIdx)
       cursor = resources.closeIdx + 1
     }
     const tryBlock = readBlockAt(cursor)
     if (!tryBlock) return undefined
 
-    const tryNodes = blockNodes(tryBlock)
+    // The resources are durable calls too, and the block may use the variables they declare.
+    // Read them together, blanking the text between them so line numbers stay aligned.
+    const tryNodes = resourceText !== undefined
+      ? extractNodes(
+        `${resourceText};${body.slice(cursor, tryBlock.start).replace(/\S/g, ' ')}${tryBlock.text}`,
+        contextNames, helpers, visited, source, absLineAt(resourceStart),
+      )
+      : blockNodes(tryBlock)
     const catches: Clause[] = []
     let finallyNodes: WorkflowNode[] = []
     let endOffset = tryBlock.end

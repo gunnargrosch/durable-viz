@@ -264,7 +264,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       if (current.elseReturns && endNode) {
         edges.push({ from: current.id, to: endNode.id, label: 'no' })
       } else {
-        pushFlowEdge(current, flowAfter(noFrom), 'no')
+        // Only loops that enclose this condition send the "no" path back to a loop header. A loop
+        // inside the then-branch is skipped along with it.
+        pushFlowEdge(current, flowAfter(noFrom, i), 'no')
       }
     } else if (thenTerminals.has(i) || current.exits === true) {
       // Last node in a then-branch that returns — connect to End
