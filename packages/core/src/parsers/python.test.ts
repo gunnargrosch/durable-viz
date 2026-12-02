@@ -276,3 +276,137 @@ describe('PythonParser', () => {
     })
   })
 })
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<PythonParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+describe('PythonParser parallel and map branches', () => {
+  const decorated = parser.parseFile(resolve(fixturesDir, 'python_decorated_branches.py'))
+  const decoratedSource = readFileSync(resolve(fixturesDir, 'python_decorated_branches.py'), 'utf-8').split('\n')
+
+  it('builds parallel branches from decorated branch functions', () => {
+    const parallel = decorated.nodes.find((n) => n.kind === 'parallel')
+    assert.ok(parallel?.branches)
+    assert.deepEqual(parallel.branches.map((b) => b.name), ['check-stock', 'check-fraud'])
+    assert.deepEqual(parallel.branches[0].nodes.map((n) => n.label), ['check-stock-step'])
+    assert.deepEqual(parallel.branches[1].nodes.map((n) => n.label), ['load-profile', 'score-fraud'])
+  })
+
+  it('does not repeat branch steps at the top level', () => {
+    const top = decorated.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['load-order', 'finish'])
+  })
+
+  it('chains the steps inside a branch and joins every branch at the next step', () => {
+    const edges = edgeLines(decorated)
+    assert.ok(edges.includes('load-profile -> score-fraud'))
+    assert.ok(edges.includes('check-stock-step -> finish'))
+    assert.ok(edges.includes('score-fraud -> finish'))
+  })
+
+  it('gives branch nodes the line of their durable call', () => {
+    const parallel = decorated.nodes.find((n) => n.kind === 'parallel')
+    for (const branch of parallel?.branches ?? []) {
+      for (const node of branch.nodes) {
+        assert.ok(node.sourceLine, `${node.label} should have a source line`)
+        assert.ok(decoratedSource[(node.sourceLine ?? 1) - 1].includes('ctx.step('), node.label)
+      }
+    }
+  })
+
+  it('resolves a map branch through a factory and ignores brackets in comments', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_map_factory.py'))
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.ok(map?.branches)
+    assert.equal(map.label, 'enrich-items')
+    assert.equal(map.branches.length, 1)
+    assert.equal(map.branches[0].dynamic, true)
+    assert.deepEqual(map.branches[0].nodes.map((n) => n.label), ['enrich-*'])
+    assert.ok(!graph.nodes.some((n) => n.label === 'BatchItem'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['plan', 'write'])
+  })
+
+  it('reads ParallelBranch lambdas as branches with their own steps', () => {
+    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.equal(parallel?.label, 'prepare-order')
+    assert.deepEqual(parallel?.branches?.map((b) => b.name), ['reserve-inventory', 'process-payment'])
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes[0].label), ['reserve-inventory', 'process-payment'])
+  })
+})
+
+describe('PythonParser if/elif/else and try/except', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_elif_try.py'))
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'on PaymentError',
+      'order["vip"]',
+      'order["total"] > 100',
+      'on NotifyError',
+      'on QueueError, TimeoutError',
+    ])
+  })
+
+  it('sends an except block that returns to End', () => {
+    assert.ok(edges.includes('on PaymentError -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('on PaymentError -> order["vip"] [no]'))
+  })
+
+  it('lets each if/elif body skip the later branches and rejoin at the next step', () => {
+    assert.ok(edges.includes('order["vip"] -> vip-perk [yes]'))
+    assert.ok(edges.includes('vip-perk -> finish'))
+    assert.ok(edges.includes('order["vip"] -> order["total"] > 100 [no]'))
+    assert.ok(edges.includes('order["total"] > 100 -> discount [yes]'))
+    assert.ok(edges.includes('order["total"] > 100 -> standard [no]'))
+    assert.ok(edges.includes('standard -> finish'))
+  })
+
+  it('rejoins after a nested except chain that ends an elif body', () => {
+    assert.ok(edges.includes('notify -> on NotifyError'))
+    assert.ok(edges.includes('on NotifyError -> log-failure [yes]'))
+    assert.ok(edges.includes('on NotifyError -> on QueueError, TimeoutError [no]'))
+    assert.ok(edges.includes('log-failure -> finish'))
+    assert.ok(edges.includes('log-other -> finish'))
+    assert.ok(edges.includes('on QueueError, TimeoutError -> finish [no]'))
+    assert.ok(!edges.includes('log-failure -> standard'))
+  })
+
+  it('keeps every node reachable', () => {
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+  })
+})
+
+describe('PythonParser source lines for End', () => {
+  it('points End at the start of the final return statement', () => {
+    const file = resolve(fixturesDir, 'python_elif_try.py')
+    const lines = readFileSync(file, 'utf-8').split('\n')
+    const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
+    assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return context.step(finish'))
+  })
+
+  it('does not point End at a closing parenthesis', () => {
+    const file = resolve(fixturesDir, 'python_decorated_branches.py')
+    const lines = readFileSync(file, 'utf-8').split('\n')
+    const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
+    assert.ok(!lines[(end?.sourceLine ?? 1) - 1].trim().startsWith(')'))
+  })
+})

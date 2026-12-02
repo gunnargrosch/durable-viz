@@ -19,7 +19,6 @@ import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { buildEdges, loopLabel } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
-import { lastContentLine } from '../source-lines.js'
 import { detectPythonOtel } from '../otel.js'
 import { basename } from 'node:path'
 
@@ -262,6 +261,156 @@ function extractMicrovmJobName(callText: string): string | undefined {
   return callText.match(/\.invoke\s*\(\s*\w+\s*,\s*["']([^"']+)["']/)?.[1]
 }
 
+/** Remove a trailing # comment from a line, ignoring # inside quoted strings. */
+function stripComment(line: string): string {
+  let quote: string | null = null
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '#') {
+      return line.slice(0, i).trimEnd()
+    }
+  }
+  return line
+}
+
+/** Split on commas that are not inside brackets or strings. Each part keeps its start offset. */
+function splitTopLevel(text: string): { text: string; start: number }[] {
+  const parts: { text: string; start: number }[] = []
+  let depth = 0
+  let quote: string | null = null
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      depth++
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      depth--
+    } else if (ch === ',' && depth === 0) {
+      parts.push({ text: text.slice(start, i), start })
+      start = i + 1
+    }
+  }
+  parts.push({ text: text.slice(start), start })
+  return parts.filter((part) => part.text.trim() !== '')
+}
+
+interface CallArg {
+  keyword?: string
+  value: string
+  /** Offset of the value within the text the arguments were parsed from. */
+  start: number
+}
+
+/** Parse the arguments of the call whose opening parenthesis is at `parenIdx`. */
+function parseArgsAt(text: string, parenIdx: number): CallArg[] {
+  let depth = 0
+  let quote: string | null = null
+  let end = text.length
+  for (let i = parenIdx; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(') {
+      depth++
+    } else if (ch === ')') {
+      depth--
+      if (depth === 0) {
+        end = i
+        break
+      }
+    }
+  }
+  const inner = text.slice(parenIdx + 1, end)
+  return splitTopLevel(inner).map((part) => {
+    const base = parenIdx + 1 + part.start
+    const keyword = part.text.match(/^\s*(\w+)\s*=(?!=)\s*([\s\S]*)$/)
+    if (keyword) {
+      return { keyword: keyword[1], value: keyword[2].trim(), start: base + part.text.length - keyword[2].length }
+    }
+    return { value: part.text.trim(), start: base + Math.max(part.text.search(/\S/), 0) }
+  })
+}
+
+/** The text of a string literal, with f-string placeholders shown as `*`. */
+function stringLiteral(expr: string): string | undefined {
+  const match = expr.trim().match(/^(f?)(["'])([\s\S]*)\2$/)
+  if (!match) return undefined
+  return match[1] ? match[3].replace(/\{[^}]*\}/g, '*') : match[3]
+}
+
+interface PythonDef {
+  /** 1-based line of the `def`. */
+  line: number
+  /** Offset just after the colon that ends the signature. */
+  bodyStart: number
+  /** name= argument of a decorator such as @durable_parallel_branch(name="x"). */
+  decoratorName?: string
+}
+
+let defsCache: { source: string; defs: Map<string, PythonDef> } | undefined
+
+/** Every function definition in the file, with its line and any decorator name. */
+function findDefinitions(source: string): Map<string, PythonDef> {
+  if (defsCache?.source === source) return defsCache.defs
+  const defs = new Map<string, PythonDef>()
+  const sourceLines = source.split('\n')
+  const pattern = /^[ \t]*(?:async\s+)?def\s+(\w+)\s*\(/gm
+  let match
+  while ((match = pattern.exec(source)) !== null) {
+    const parenIdx = match.index + match[0].length - 1
+    let depth = 0
+    let close = -1
+    for (let i = parenIdx; i < source.length; i++) {
+      if (source[i] === '(') depth++
+      else if (source[i] === ')' && --depth === 0) {
+        close = i
+        break
+      }
+    }
+    if (close === -1) continue
+    const colon = source.indexOf(':', close)
+    if (colon === -1) continue
+    const line = source.slice(0, match.index).split('\n').length
+    let decoratorName: string | undefined
+    for (let l = line - 2; l >= 0 && sourceLines[l].trim().startsWith('@'); l--) {
+      decoratorName ??= sourceLines[l].match(/name\s*=\s*["']([^"']+)["']/)?.[1]
+    }
+    if (!defs.has(match[1])) defs.set(match[1], { line, bodyStart: colon + 1, decoratorName })
+  }
+  defsCache = { source, defs }
+  return defs
+}
+
+/** 1-based line where the last top-level statement of a block starts. */
+function lastStatementLine(body: string, baseLineOffset: number): number {
+  const lines = body.split('\n')
+  let baseIndent = -1
+  for (const line of lines) {
+    if (line.trim() === '' || line.trim().startsWith('#')) continue
+    baseIndent = line.length - line.trimStart().length
+    break
+  }
+  let last = 0
+  lines.forEach((line, index) => {
+    const text = line.trim()
+    if (text === '' || text.startsWith('#') || /^[)\]}]/.test(text)) return
+    if (line.length - line.trimStart().length === baseIndent) last = index
+  })
+  return baseLineOffset + last
+}
 
 /** Count iterations for `for x in range(3)` / `range(1, 4)` with literal bounds. */
 function pythonLoopIterations(header: string): number | undefined {
@@ -312,6 +461,218 @@ function extractNodes(
     return next
   }
 
+  const indentOf = (index: number): number => lines[index].length - lines[index].trimStart().length
+
+  type ClauseKind = 'if' | 'elif' | 'else' | 'except'
+  interface Clause {
+    kind: ClauseKind
+    condition?: string
+    nodes: WorkflowNode[]
+    returns: boolean
+    /** Absolute source line of the clause header. */
+    line: number
+    /** Index in `lines` of the last line of the clause body. */
+    endIdx: number
+  }
+
+  const exceptLabel = (raw: string): string => {
+    const types = raw.replace(/\s+as\s+\w+\s*$/, '').replace(/^\(\s*|\s*\)$/g, '').replace(/\s+/g, ' ').trim()
+    return types ? `on ${types}` : 'on error'
+  }
+
+  const clauseHeader = (index: number): { kind: ClauseKind; condition?: string } | undefined => {
+    const text = stripComment(lines[index]).trim()
+    let match = text.match(/^if\s+(.+?)\s*:$/)
+    if (match) return { kind: 'if', condition: match[1] }
+    match = text.match(/^elif\s+(.+?)\s*:$/)
+    if (match) return { kind: 'elif', condition: match[1] }
+    if (/^else\s*:$/.test(text)) return { kind: 'else' }
+    match = text.match(/^except\b\s*(.*?)\s*:$/)
+    if (match) return { kind: 'except', condition: exceptLabel(match[1]) }
+    return undefined
+  }
+
+  /** Read an if/elif/else or except/except/else chain that starts at line `start`. */
+  const readClauseChain = (start: number): Clause[] | undefined => {
+    const first = clauseHeader(start)
+    if (!first || (first.kind !== 'if' && first.kind !== 'except')) return undefined
+    const indent = indentOf(start)
+    const chain: Clause[] = []
+    let index = start
+    let header: ReturnType<typeof clauseHeader> = first
+
+    while (header) {
+      const clauseBody = extractPythonBlock(body, lineStarts[index] + lines[index].length)
+      const firstBodyLine = blockFirstLine(index)
+      const bodyLines = clauseBody.split('\n')
+      const endIdx = firstBodyLine + bodyLines.length - 1
+      const clauseNodes = extractNodes(clauseBody, contextNames, helpers, visited, source, baseLineOffset + firstBodyLine, microvm, microvmHandles)
+      const lastCode = [...bodyLines].reverse().map((l) => l.trim()).find((l) => l !== '' && !l.startsWith('#')) ?? ''
+      chain.push({
+        kind: header.kind,
+        condition: header.condition,
+        nodes: clauseNodes,
+        returns: /^(return|raise)\b/.test(lastCode),
+        line: baseLineOffset + index,
+        endIdx,
+      })
+      if (header.kind === 'else') break
+
+      let next = endIdx + 1
+      while (next < lines.length && (lines[next].trim() === '' || lines[next].trim().startsWith('#'))) next++
+      if (next >= lines.length || indentOf(next) !== indent) break
+      const nextHeader = clauseHeader(next)
+      const continues = nextHeader && (
+        nextHeader.kind === 'else' || nextHeader.kind === (first.kind === 'if' ? 'elif' : 'except')
+      )
+      if (!continues) break
+      index = next
+      header = nextHeader
+    }
+    return chain
+  }
+
+  /**
+   * Turn a clause chain into flat nodes. A condition node is followed by its
+   * body. A body that does not return skips the later clauses via `thenSkip`.
+   */
+  const emitClauseChain = (chain: Clause[]): WorkflowNode[] => {
+    const guarded = chain.filter((clause) => clause.kind !== 'else')
+    const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+    const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+
+    for (const clause of chain) {
+      if (clause.nodes.length === 0) continue
+      if (clause.kind === 'else' && (hasCondition || chain[0].kind === 'except')) {
+        segments.push({ nodes: clause.nodes, returns: clause.returns })
+        continue
+      }
+      const label = clause.kind === 'else'
+        ? `not (${guarded.map((c) => c.condition).join(' or ')})`
+        : clause.kind === 'except'
+          ? clause.condition ?? 'on error'
+          : clause.condition ?? ''
+      segments.push({
+        cond: {
+          id: nextId('cond'),
+          kind: 'condition',
+          label,
+          condition: label,
+          thenCount: clause.nodes.length,
+          thenReturns: clause.returns,
+          sourceLine: clause.line,
+        },
+        nodes: clause.nodes,
+        returns: clause.returns,
+      })
+    }
+
+    const out: WorkflowNode[] = []
+    segments.forEach((segment, index) => {
+      if (segment.cond && !segment.returns) {
+        const skip = segments.slice(index + 1).reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+        if (skip > 0) segment.cond.thenSkip = skip
+      }
+      if (segment.cond) out.push(segment.cond)
+      out.push(...segment.nodes)
+    })
+    return out
+  }
+
+  /** Build one branch from a parallel/map branch expression: a call, a function name, a lambda or ParallelBranch(...). */
+  const branchFromExpression = (expr: string, exprLine: number, dynamic: boolean): WorkflowBranch | undefined => {
+    let target = expr
+    let targetLine = exprLine
+    let explicitName: string | undefined
+
+    const wrapper = expr.match(/^(?:[\w.]*\.)?ParallelBranch\s*\(/)
+    if (wrapper) {
+      const args = parseArgsAt(expr, wrapper[0].length - 1)
+      const func = args.find((arg) => arg.keyword === 'func') ?? args.find((arg) => !arg.keyword)
+      const nameArg = args.find((arg) => arg.keyword === 'name')
+      if (nameArg) explicitName = stringLiteral(nameArg.value)
+      if (!func) return undefined
+      target = func.value
+      targetLine = exprLine + expr.slice(0, func.start).split('\n').length - 1
+    }
+
+    const lambda = target.match(/^lambda\b([^:]*):([\s\S]*)$/)
+    if (lambda) {
+      const params = lambda[1].split(',').map((param) => param.trim().split(/[\s=:]/)[0]).filter(Boolean)
+      const bodyText = lambda[2]
+      const bodyLine = targetLine + target.slice(0, target.length - bodyText.length).split('\n').length - 1
+      const names = [...new Set([...(params[0] ? [params[0]] : []), ...contextNames])]
+      const lambdaNodes = extractNodes(bodyText, names, helpers, new Set(), source, bodyLine, microvm, microvmHandles)
+      const name = explicitName ?? lambdaNodes[0]?.label ?? 'branch'
+      return {
+        name,
+        dynamic,
+        nodes: lambdaNodes.length > 0
+          ? lambdaNodes
+          : [{ id: nextId('step'), kind: 'step', label: name, sourceLine: targetLine }],
+      }
+    }
+
+    const ref = target.match(/^[\w.]*?(\w+)\s*(?:\(|$)/)
+    if (!ref) return undefined
+    const fnName = ref[1]
+    const def = findDefinitions(source).get(fnName)
+    let helper = helpers.get(fnName)
+    if (!helper && def) {
+      // A factory such as enrich_branch(run) returns the nested function that holds the durable calls.
+      const factoryBody = extractPythonBlock(source, def.bodyStart)
+      const returned = [...factoryBody.matchAll(/^\s*return\s+(\w+)\s*$/gm)].pop()?.[1]
+      if (returned) helper = helpers.get(returned)
+    }
+    const branchNodes = helper
+      ? extractNodes(helper.body, [helper.contextParam], helpers, new Set(), source, helper.offset, microvm, microvmHandles)
+      : []
+    const name = dynamic
+      ? explicitName ?? branchNodes[0]?.label ?? fnName
+      : explicitName ?? def?.decoratorName ?? fnName
+    return {
+      name,
+      dynamic,
+      nodes: branchNodes.length > 0
+        ? branchNodes
+        : [{ id: nextId('step'), kind: 'step', label: fnName, sourceLine: def?.line ?? targetLine }],
+    }
+  }
+
+  /** Branches of a context.parallel([...]) or context.map(inputs, func) call that starts on line `callLineIdx`. */
+  const buildBranches = (
+    kind: 'parallel' | 'map',
+    callText: string,
+    callArgs: CallArg[],
+    callLineIdx: number,
+  ): WorkflowBranch[] => {
+    const lineOf = (offset: number): number => baseLineOffset + callLineIdx + callText.slice(0, offset).split('\n').length - 1
+    let candidates: { expr: string; offset: number }[] = []
+
+    if (kind === 'parallel') {
+      const list = callArgs.find((arg) => arg.keyword === 'functions') ?? callArgs.find((arg) => !arg.keyword)
+      if (list?.value.startsWith('[')) {
+        const inner = list.value.slice(1, list.value.lastIndexOf(']'))
+        candidates = splitTopLevel(inner).map((part) => ({
+          expr: part.text.trim(),
+          offset: list.start + 1 + part.start + (part.text.length - part.text.trimStart().length),
+        }))
+      }
+    } else {
+      const positional = callArgs.filter((arg) => !arg.keyword)
+      const funcArg = callArgs.find((arg) => arg.keyword === 'func')
+        ?? positional[callArgs.some((arg) => arg.keyword === 'inputs') ? 0 : 1]
+      if (funcArg) candidates = [{ expr: funcArg.value, offset: funcArg.start }]
+    }
+
+    const branches: WorkflowBranch[] = []
+    for (const { expr, offset } of candidates) {
+      const branch = branchFromExpression(expr, lineOf(offset), kind === 'map')
+      if (branch) branches.push(branch)
+    }
+    return branches
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
@@ -319,36 +680,13 @@ function extractNodes(
     // Skip comments and empty lines
     if (line.startsWith('#') || line === '') continue
 
-    // Check for if-statements wrapping durable calls
-    const ifMatch = line.match(/^if\s+(.+?)\s*:/)
-    if (ifMatch) {
-      const condition = ifMatch[1]
-      const blockStart = lineStarts[i] + lines[i].length
-      const ifBody = extractPythonBlock(body, blockStart)
-      const ifBodyFirstLine = blockFirstLine(i)
-      const ifBodyOffset = baseLineOffset + ifBodyFirstLine
-      const thenNodes = extractNodes(ifBody, contextNames, helpers, visited, source, ifBodyOffset, microvm, microvmHandles)
-
-      if (thenNodes.length > 0) {
-        const ifLines = ifBody.trim().split('\n')
-        const lastLine = ifLines[ifLines.length - 1]?.trim() ?? ''
-        const thenReturns = lastLine.startsWith('return ')
-
-        nodes.push({
-          id: nextId('cond'),
-          kind: 'condition',
-          label: condition,
-          condition,
-          thenCount: thenNodes.length,
-          thenReturns,
-          sourceLine: absLine,
-        })
-        nodes.push(...thenNodes)
-
-        // Land on the last body line; the for loop's i++ moves past it.
-        i = ifBodyFirstLine + ifBody.split('\n').length - 1
-        continue
-      }
+    // if / elif / else and try / except chains
+    const chain = readClauseChain(i)
+    if (chain) {
+      nodes.push(...emitClauseChain(chain))
+      // Land on the last body line; the for loop's i++ moves past it.
+      i = chain[chain.length - 1].endIdx
+      continue
     }
 
     // for / while / async for → loop node followed by the loop body
@@ -464,8 +802,16 @@ function extractNodes(
           if (tenantMatch) node.tenantId = tenantMatch
         }
 
+        let skipToIdx = -1
         if (info.kind === 'parallel' || info.kind === 'map') {
-          node.branches = extractPythonBranches(lines, i)
+          const span = callSpan(lines, i)
+          const openIdx = span.text.search(new RegExp(`\\.${method}\\s*\\(`))
+          const callArgs = openIdx === -1 ? [] : parseArgsAt(span.text, span.text.indexOf('(', openIdx))
+          const ownName = callArgs.find((arg) => arg.keyword === 'name')
+          node.label = (ownName && stringLiteral(ownName.value)) || method
+          node.branches = buildBranches(info.kind, span.text, callArgs, i)
+          // The arguments were read as branches, so do not scan them again line by line.
+          skipToIdx = span.endIdx
           const config = extractPythonConfig(lines, i)
           if (config.nestingType) node.nestingType = config.nestingType
           if (config.completionConfig) node.completionConfig = config.completionConfig
@@ -507,6 +853,7 @@ function extractNodes(
         }
 
         nodes.push(node)
+        if (skipToIdx > i) i = skipToIdx
         break
       }
     }
@@ -579,8 +926,11 @@ function extractNameArg(line: string, lines: string[], lineIdx: number): string 
   // Build the full call text by matching parentheses from this line
   const callText = extractCallText(lines, lineIdx)
   // Explicit name= string literal is most reliable
-  const strMatch = callText.match(/name\s*=\s*["']([^"']+?)["']/)
-  if (strMatch) return strMatch[1]
+  const strMatch = callText.match(/name\s*=\s*(f?)(?:"([^"]+)"|'([^']+)')/)
+  if (strMatch) {
+    const text = strMatch[2] ?? strMatch[3]
+    return strMatch[1] ? text.replace(/\{[^}]*\}/g, '*') : text
+  }
   // Function reference from first positional arg (more descriptive than unresolved variable)
   const fnMatch = callText.match(/\.\w+\s*\(\s*(\w+)\s*\(/)
   if (fnMatch) return fnMatch[1]
@@ -591,22 +941,42 @@ function extractNameArg(line: string, lines: string[], lineIdx: number): string 
 }
 
 /**
- * Extract the full call text from lines starting at lineIdx, matching parentheses.
- * Returns text from the method call up to and including the matching closing paren.
+ * Read a call that starts on line `lineIdx` and may span several lines. Comments
+ * are removed, parentheses inside strings are ignored, and `endIdx` is the line
+ * that closes the call.
  */
-function extractCallText(lines: string[], lineIdx: number): string {
+function callSpan(lines: string[], lineIdx: number): { text: string; endIdx: number } {
   let depth = 0
   let started = false
+  let endIdx = lineIdx
   const parts: string[] = []
   for (let i = lineIdx; i < lines.length; i++) {
-    parts.push(lines[i])
-    for (const ch of lines[i]) {
-      if (ch === '(') { started = true; depth++ }
-      else if (ch === ')') depth--
+    const code = stripComment(lines[i])
+    parts.push(code)
+    endIdx = i
+    let quote: string | null = null
+    for (let c = 0; c < code.length; c++) {
+      const ch = code[c]
+      if (quote) {
+        if (ch === '\\') c++
+        else if (ch === quote) quote = null
+      } else if (ch === '"' || ch === "'") {
+        quote = ch
+      } else if (ch === '(') {
+        started = true
+        depth++
+      } else if (ch === ')') {
+        depth--
+      }
     }
-    if (started && depth === 0) break
+    if (started && depth <= 0) break
   }
-  return parts.join(' ')
+  return { text: parts.join('\n'), endIdx }
+}
+
+/** The full call text from lines starting at lineIdx, joined on one line. */
+function extractCallText(lines: string[], lineIdx: number): string {
+  return callSpan(lines, lineIdx).text.replace(/\n/g, ' ')
 }
 
 /**
@@ -646,38 +1016,6 @@ function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlag
   return flags
 }
 
-/**
- * Try to extract branch names from a parallel/map call.
- * Looks for function references in the arguments.
- */
-function extractPythonBranches(lines: string[], startLine: number): WorkflowBranch[] {
-  const branches: WorkflowBranch[] = []
-  // Look at the next several lines for function references in list
-  const searchText = lines.slice(startLine, startLine + 20).join('\n')
-
-  // Pattern: [func1, func2, func3] or [lambda ctx: ..., lambda ctx: ...]
-  const listMatch = searchText.match(/\[\s*([^\]]+)\]/)
-  if (listMatch) {
-    const items = listMatch[1].split(',')
-    for (const item of items) {
-      const funcName = item.trim().split('(')[0].trim()
-      if (funcName && !funcName.startsWith('lambda') && /^\w+$/.test(funcName)) {
-        branches.push({
-          name: funcName,
-          dynamic: false,
-          nodes: [{
-            id: nextId('step'),
-            kind: 'step',
-            label: funcName,
-          }],
-        })
-      }
-    }
-  }
-
-  return branches
-}
-
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -714,7 +1052,7 @@ export class PythonParser implements Parser {
       id: 'node_end',
       kind: 'end',
       label: 'End',
-      sourceLine: lastContentLine(handlerBody, handlerOffset),
+      sourceLine: lastStatementLine(handlerBody, handlerOffset),
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)

@@ -40,6 +40,12 @@ export interface WorkflowNode {
   thenCount?: number
   /** For condition nodes, whether the then-branch ends with a return. */
   thenReturns?: boolean
+  /**
+   * For condition nodes followed by `elif`, `else` or `except` branches, how many
+   * nodes after the then-branch belong to those later branches. A then-branch that
+   * does not return skips over them and rejoins the flow after the last one.
+   */
+  thenSkip?: number
   /** For invoke nodes, the target function reference. */
   target?: string
   /** Retry strategy name if present. */
@@ -142,6 +148,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   // Track ranges of then-branch nodes so we can suppress the automatic
   // edge from the last then-node to the next sequential node.
   const thenRanges: { start: number; end: number; returns: boolean }[] = []
+  // For the last node of a then-branch followed by elif/else branches: how many
+  // nodes to jump over when it rejoins the flow.
+  const thenJumps = new Map<number, number>()
   // Index of the last body node for each loop, keyed by loop node index.
   const loopEnds = new Map<number, number>()
 
@@ -154,11 +163,24 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       thenRanges.push({ start: rangeStart, end: rangeEnd, returns })
       if (returns) {
         thenTerminals.add(rangeEnd)
+      } else if ((nodes[i].thenSkip ?? 0) > 0) {
+        thenJumps.set(rangeEnd, nodes[i].thenSkip as number)
       }
     } else if (nodes[i].kind === 'loop') {
       const bodyCount = Math.max(nodes[i].bodyCount ?? 1, 1)
       loopEnds.set(i, Math.min(i + bodyCount, nodes.length - 1))
     }
+  }
+
+  /**
+   * Follow rejoin jumps from the last node of a then-branch. When the target is
+   * also the end of an enclosing then-branch, that branch's later clauses are
+   * skipped too.
+   */
+  const jumpFrom = (index: number): number => {
+    let last = index
+    while (thenJumps.has(last)) last += thenJumps.get(last) as number
+    return last
   }
 
   /**
@@ -201,7 +223,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // Fan out from parallel node to each branch start
       const fanIn = thenTerminals.has(i) && endNode
         ? { target: endNode, back: false }
-        : flowAfter(i)
+        : flowAfter(jumpFrom(i))
       for (const branch of current.branches) {
         if (branch.nodes.length > 0) {
           // Skip edge label when it matches the target node label (avoids redundancy)
@@ -229,14 +251,17 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       edges.push({ from: current.id, to: next.id, label: 'yes' })
       // "no" edge → skip past then-branch (or back to the loop header when
       // the then-branch is the end of a loop body)
-      pushFlowEdge(current, flowAfter(i + thenCount), 'no')
+      // A condition with later elif/else clauses continues into them. Otherwise it
+      // may sit at the end of an enclosing branch, whose later clauses are skipped.
+      const noFrom = (current.thenSkip ?? 0) > 0 ? i + thenCount : jumpFrom(i + thenCount)
+      pushFlowEdge(current, flowAfter(noFrom), 'no')
     } else if (thenTerminals.has(i)) {
       // Last node in a then-branch that returns — connect to End
       if (endNode) {
         edges.push({ from: current.id, to: endNode.id })
       }
     } else {
-      pushFlowEdge(current, flowAfter(i))
+      pushFlowEdge(current, flowAfter(jumpFrom(i)))
     }
   }
 
