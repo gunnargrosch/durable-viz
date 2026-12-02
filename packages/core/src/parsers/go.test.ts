@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { GoParser } from './go.js'
 import { parseFile } from '../parser.js'
@@ -166,7 +167,7 @@ describe('GoParser', () => {
     assert.ok(start?.sourceLine, 'Start should have a source line')
     assert.ok(end?.sourceLine, 'End should have a source line')
     assert.ok(end!.sourceLine! > start!.sourceLine!, 'End should follow Start')
-    assert.equal(end!.sourceLine, 92, 'End should land on the last statement, not the closing brace')
+    assert.equal(end!.sourceLine, 88, 'End should land on the start of the final return, not a closing delimiter')
   })
 
   it('attaches operations inside child contexts', () => {
@@ -347,5 +348,163 @@ describe('GoParser', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'go_if_then_step.go'))
 
     assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'event == "vip"', 'vip-perk', 'charge', 'End'])
+  })
+})
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<GoParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+describe('GoParser parallel and map branches', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'go_named_branches.go'))
+  const sourceLines = readFileSync(resolve(fixturesDir, 'go_named_branches.go'), 'utf-8').split('\n')
+  const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+
+  it('labels the parallel node from its own name argument', () => {
+    assert.equal(parallel?.label, 'run-checks')
+    assert.equal(graph.nodes.find((n) => n.kind === 'map')?.label, 'score-items')
+  })
+
+  it('resolves branches given by function name to their steps in sequence', () => {
+    assert.ok(parallel?.branches)
+    assert.deepEqual(parallel.branches.map((b) => b.name), ['reserve', 'price', 'audit', 'missing', 'inline'])
+    assert.deepEqual(parallel.branches[0].nodes.map((n) => n.label), ['hold-stock', 'confirm-stock'])
+    assert.deepEqual(parallel.branches[1].nodes.map((n) => n.label), ['quote-price'])
+  })
+
+  it('resolves a function-valued factory to the closure it returns', () => {
+    assert.deepEqual(parallel?.branches?.[2].nodes.map((n) => n.label), ['audit-*'])
+  })
+
+  it('keeps inline closure branches as one node named after the branch', () => {
+    assert.deepEqual(parallel?.branches?.[4].nodes.map((n) => n.label), ['inline'])
+  })
+
+  it('does not repeat branch or map steps at the top level', () => {
+    const top = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['load-cart', 'finish'])
+  })
+
+  it('gives branch nodes real source lines', () => {
+    for (const branch of parallel?.branches ?? []) {
+      for (const node of branch.nodes) {
+        assert.ok(node.sourceLine, `${branch.name}/${node.label} should have a source line`)
+      }
+    }
+    const lineOf = (label: string) => sourceLines[(parallel?.branches?.flatMap((b) => b.nodes).find((n) => n.label === label)?.sourceLine ?? 1) - 1]
+    assert.ok(lineOf('hold-stock').includes('durable.Step(branch, "hold-stock"'))
+    assert.ok(lineOf('confirm-stock').includes('durable.Step(branch, "confirm-stock"'))
+    assert.ok(lineOf('quote-price').includes('durable.Step(branch, "quote-price"'))
+  })
+
+  it('uses the definition line for a branch whose function is not in the file', () => {
+    const missing = parallel?.branches?.find((b) => b.name === 'missing')
+    assert.equal(missing?.nodes.length, 1)
+    assert.ok(sourceLines[(missing?.nodes[0].sourceLine ?? 1) - 1].includes('externalBranch'))
+  })
+
+  it('chains steps inside a branch and joins every branch at the next node', () => {
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('hold-stock -> confirm-stock'))
+    assert.ok(edges.includes('confirm-stock -> score-items'))
+    assert.ok(edges.includes('quote-price -> score-items'))
+  })
+
+  it('resolves a map callback given by function name', () => {
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.deepEqual(map?.branches?.[0].nodes.map((n) => n.label), ['score-item'])
+    assert.ok(sourceLines[(map?.branches?.[0].nodes[0].sourceLine ?? 1) - 1].includes('"score-item"'))
+  })
+
+  it('ignores brackets in comments next to the branch list', () => {
+    assert.equal(parallel?.branches?.length, 5)
+  })
+
+  it('gives ParallelMixed branches a source line and no duplicated top-level steps', () => {
+    const mixed = parser.parseFile(resolve(examplesDir, 'order_parallel_mixed.go'))
+    const node = mixed.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(node?.branches?.map((b) => b.name), ['load-profile', 'count-orders', 'reserve-inventory'])
+    assert.ok(node?.branches?.every((b) => b.nodes.every((n) => n.sourceLine)))
+    assert.deepEqual(mixed.nodes.filter((n) => n.kind === 'step' || n.kind === 'wait'), [])
+  })
+
+  it('puts the End node at the start of the final return statement', () => {
+    const end = graph.nodes.find((n) => n.kind === 'end')
+    assert.ok(sourceLines[(end?.sourceLine ?? 1) - 1].trim().startsWith('return CheckResult{'))
+  })
+})
+
+describe('GoParser if / else if / else chains', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'go_else_chain.go'))
+  const sourceLines = readFileSync(resolve(fixturesDir, 'go_else_chain.go'), 'utf-8').split('\n')
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'chargeErr != nil',
+      'event.Vip',
+      'event.Amount > 100',
+      'not (event.Region == "eu")',
+      'event.Priority',
+      'event.Amount > 500',
+    ])
+  })
+
+  it('keeps the error-return condition exiting to End when it has an else branch', () => {
+    const condition = graph.nodes.find((n) => n.label === 'chargeErr != nil')
+    assert.equal(condition?.thenReturns, true)
+    assert.equal(condition?.thenSkip, undefined)
+    assert.ok(edges.includes('chargeErr != nil -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('chargeErr != nil -> receipt [no]'))
+    assert.ok(edges.includes('receipt -> event.Vip'))
+  })
+
+  it('lets each if / else if body skip the later clauses and rejoin at the next node', () => {
+    assert.ok(edges.includes('event.Vip -> vip-perk [yes]'))
+    assert.ok(edges.includes('event.Vip -> event.Amount > 100 [no]'))
+    assert.ok(edges.includes('event.Amount > 100 -> discount [yes]'))
+    assert.ok(edges.includes('event.Amount > 100 -> standard [no]'))
+    for (const step of ['vip-perk', 'discount', 'standard']) {
+      assert.ok(edges.includes(`${step} -> not (event.Region == "eu")`), step)
+    }
+  })
+
+  it('wraps an else in a negated condition when only the else has durable calls', () => {
+    assert.ok(edges.includes('not (event.Region == "eu") -> export-check [yes]'))
+    assert.ok(edges.includes('not (event.Region == "eu") -> event.Priority [no]'))
+    assert.ok(edges.includes('export-check -> event.Priority'))
+  })
+
+  it('rejoins a nested chain after the enclosing chain', () => {
+    assert.ok(edges.includes('event.Priority -> event.Amount > 500 [yes]'))
+    assert.ok(edges.includes('event.Priority -> queue [no]'))
+    assert.ok(edges.includes('escalate -> finish'))
+    assert.ok(edges.includes('fast-lane -> finish'))
+    assert.ok(edges.includes('queue -> finish'))
+  })
+
+  it('does not repeat clause bodies as top-level steps', () => {
+    const steps = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.equal(new Set(steps).size, steps.length)
+  })
+
+  it('points conditions at their header line and End at the final return', () => {
+    const condition = graph.nodes.find((n) => n.label === 'event.Amount > 100')
+    assert.ok(sourceLines[(condition?.sourceLine ?? 1) - 1].includes('else if event.Amount > 100'))
+    const end = graph.nodes.find((n) => n.kind === 'end')
+    assert.ok(sourceLines[(end?.sourceLine ?? 1) - 1].trim().startsWith('return RouteResult{'))
   })
 })
