@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.15.1] - 2026-12-02
+
+### Fixed
+
+- **Parallel and map branches show their own steps in every runtime.** A branch written as a named function, a method reference, a factory such as `func=make_branch(run)`, or an inline lambda or closure now contains its durable calls in order, each with a source line you can click. This covers Python (including `@durable_parallel_branch` and `ParallelBranch(...)`), TypeScript, Java, C#, Go and Rust. Before, such branches were empty placeholders, and the steps inside them were either repeated in the main flow or dropped. In diagrams of existing examples, the branch name moves to the edge and the nodes inside show the step names.
+- **`else if` and `else` chains** (`elif` in Python). Each clause is its own condition, and a branch that does not return rejoins the flow after the last clause. Before, TypeScript dropped the `else` bodies, and the other runtimes chained every body one after another.
+- An `else` branch that ends in a `return` or `throw` goes to End, and when the `else` has no durable calls the "no" path of the condition goes to End. Before, the diagram drew an edge to the next step that the run never takes.
+- **`try`/`catch` and `except` blocks** in Python, TypeScript, Java and C#. A catch becomes a condition such as "on PaymentError", and a block that ends in `return` or `throw` goes to End. Before, the error path was drawn as part of the main flow. Go and Rust early returns (`if err != nil`, `if x.is_err()`) keep working and now also work next to else branches.
+- A condition whose then-branch ends with a loop, such as an `except` block that undoes steps in a loop, no longer sends its "no" path into that loop. The "no" path now skips the whole branch.
+- A Java parallel opened in a `try (var p = ctx.parallel(...))` resource list keeps its node and branches.
+- A parallel or map node takes the call's own name, not the name of a step inside a branch (C#, Rust and Python).
+- Brackets and parentheses in comments near a call no longer confuse argument parsing. In Python, `# list[BatchItem]` used to become a branch.
+- A name built at runtime shows a `?` placeholder in Python f-strings, Go concatenations and `Sprintf` calls, and Java concatenations and `String.format` calls, as TypeScript already did.
+- Rust `map` callbacks show their steps as one dynamic branch, like the other runtimes. A callback can be a closure, a named function or a factory.
+- The End node points at the start of the final `return`, not at a closing parenthesis on its own line.
+- Java reads `nestingType`, `stepSemantics` and similar flags from the call's own text, so they no longer leak in from the next statement. Rust matches a step to the `.name(...)` in its own call chain, which fixes a step that took the name of a later step.
+
+### Added
+
+- Condition nodes accept an optional `thenSkip`, the number of later `elif`, `else` or catch nodes that a then-branch skips when it rejoins the flow, and an optional `elseReturns` for an `else` without durable calls that ends the run. Nodes accept an optional `exits` for a branch that ends the run.
+
+### Known limits
+
+- TypeScript catch clauses are labeled "on error", since a catch has no declared error type. A durable call inside an `if` condition is dropped when the same chain has other durable bodies.
+- C# draws a `finally` block after the catches, so a catch that returns skips it in the diagram. Catch `when (...)` filters are not shown.
+- Go does not read `if x, err := ...; cond {` initializer forms or multi-line `if` headers as conditions.
+- Rust `match` arms and calls to helper functions are not followed.
+- Branches added in a loop are not detected in Java and Go.
+
 ## [0.15.0] - 2026-11-26
 
 ### Added

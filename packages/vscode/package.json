@@ -2,7 +2,7 @@
   "name": "durable-viz",
   "displayName": "Durable Viz",
   "description": "Visualize AWS Lambda Durable Functions and MicroVM workflows. See steps, parallel branches, invokes, callbacks, sessions, and jobs as an interactive flowchart.",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "publisher": "gunnargrosch",
   "license": "MIT",
   "repository": {
