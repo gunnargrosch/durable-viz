@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { RustParser } from './rust.js'
 
@@ -89,7 +90,7 @@ describe('RustParser', () => {
     assert.ok(start?.sourceLine, 'Start should have a source line')
     assert.ok(end?.sourceLine, 'End should have a source line')
     assert.ok(end!.sourceLine! > start!.sourceLine!, 'End should follow Start')
-    assert.equal(end!.sourceLine, 55, 'End should land on the last statement, not the closing brace')
+    assert.equal(end!.sourceLine, 47, 'End should land on the start of the final if/else expression, not its closing brace')
   })
 
   it('generates valid edges', () => {
@@ -263,5 +264,140 @@ describe('RustParser', () => {
         assert.equal(graph.edges.filter((e) => e.from === loop.id && e.label === 'done').length, 1)
       }
     })
+  })
+})
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<RustParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+describe('RustParser parallel branches', () => {
+  const fixturePath = resolve(fixturesDir, 'rust_named_branches.rs')
+  const graph = parser.parseFile(fixturePath)
+  const sourceLines = readFileSync(fixturePath, 'utf-8').split('\n')
+  const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+
+  it('builds a branch from an async fn referenced by name', () => {
+    assert.ok(parallel?.branches)
+    assert.deepEqual(parallel.branches.map((b) => b.name), ['stock', 'risk', 'audit'])
+    assert.deepEqual(parallel.branches[0].nodes.map((n) => n.label), ['reserve-units', 'confirm-units'])
+  })
+
+  it('names a one-line closure step after its own .name and keeps it in the branch', () => {
+    assert.deepEqual(parallel?.branches?.[1].nodes.map((n) => n.label), ['score-risk'])
+    const top = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['load-order', 'record'])
+  })
+
+  it('takes the parallel label and config from the call itself', () => {
+    assert.equal(parallel?.label, 'run-checks')
+    assert.equal(parallel?.maxConcurrency, 3)
+  })
+
+  it('falls back to a placeholder when a branch function is not in the file', () => {
+    assert.equal(parallel?.branches?.[2].nodes.length, 1)
+    assert.equal(parallel?.branches?.[2].nodes[0].label, 'audit')
+    assert.ok(sourceLines[(parallel?.branches?.[2].nodes[0].sourceLine ?? 1) - 1].includes('external::audit_branch'))
+  })
+
+  it('gives branch nodes the line of their durable call', () => {
+    for (const branch of parallel?.branches ?? []) {
+      for (const node of branch.nodes) {
+        assert.ok(node.sourceLine, `${node.label} should have a source line`)
+      }
+    }
+    assert.ok(sourceLines[(parallel?.branches?.[0].nodes[0].sourceLine ?? 1) - 1].includes('.step('))
+    assert.ok(sourceLines[(parallel?.branches?.[1].nodes[0].sourceLine ?? 1) - 1].includes('score-risk'))
+  })
+
+  it('chains the steps inside a branch and joins every branch at the next step', () => {
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('reserve-units -> confirm-units'))
+    assert.ok(edges.includes('confirm-units -> record'))
+    assert.ok(edges.includes('score-risk -> record'))
+    assert.ok(edges.includes('audit -> record'))
+  })
+
+  it('shows the real steps of the inline closure branches in the shipped example', () => {
+    const example = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const prepared = example.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(prepared?.branches?.map((b) => b.name), ['check-inventory', 'reserve-payment'])
+    assert.deepEqual(prepared?.branches?.map((b) => b.nodes.map((n) => n.label)), [['inventory'], ['payment']])
+    assert.ok(prepared?.branches?.every((b) => b.nodes.every((n) => n.sourceLine)))
+  })
+
+  it('sets the End line at the start of the final expression', () => {
+    assert.equal(sourceLines[(graph.nodes[graph.nodes.length - 1].sourceLine ?? 1) - 1].trim(), 'Ok(order)')
+    const chains = parser.parseFile(resolve(fixturesDir, 'rust_else_chains.rs'))
+    const endLine = chains.nodes[chains.nodes.length - 1].sourceLine ?? 1
+    const chainLines = readFileSync(resolve(fixturesDir, 'rust_else_chains.rs'), 'utf-8').split('\n')
+    assert.equal(chainLines[endLine - 1].trim(), 'Ok(serde_json::json!({')
+  })
+})
+
+describe('RustParser if / else if / else', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_else_chains.rs'))
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'screening.is_err()',
+      'order["tier"] == "gold"',
+      'order["total"].as_i64().unwrap_or(0) > 500',
+      'order["tier"] == "silver"',
+      'not (order["gift"].as_bool().unwrap_or(false))',
+      'order["express"].as_bool().unwrap_or(false) && order["paid"].as_bool().unwrap_or(false)',
+    ])
+  })
+
+  it('sends an early return in an if body to End', () => {
+    assert.ok(edges.includes('screening.is_err() -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('screening.is_err() -> order["tier"] == "gold" [no]'))
+  })
+
+  it('reaches the else body through the last condition, and converges on the join step', () => {
+    assert.ok(edges.includes('order["tier"] == "silver" -> silver-perk [yes]'))
+    assert.ok(edges.includes('order["tier"] == "silver" -> standard [no]'))
+    assert.ok(edges.includes('order["tier"] == "gold" -> order["tier"] == "silver" [no]'))
+    const join = 'not (order["gift"].as_bool().unwrap_or(false))'
+    assert.ok(edges.includes(`silver-perk -> ${join}`))
+    assert.ok(edges.includes(`standard -> ${join}`))
+  })
+
+  it('rejoins a nested chain after the enclosing chain', () => {
+    const join = 'not (order["gift"].as_bool().unwrap_or(false))'
+    assert.ok(edges.includes('gold-perk -> order["total"].as_i64().unwrap_or(0) > 500'))
+    assert.ok(edges.includes(`gold-bonus -> ${join}`))
+    assert.ok(edges.includes(`gold-standard -> ${join}`))
+  })
+
+  it('wraps an else in a negated condition when the if body has no durable calls', () => {
+    const join = 'order["express"].as_bool().unwrap_or(false) && order["paid"].as_bool().unwrap_or(false)'
+    assert.ok(edges.includes('not (order["gift"].as_bool().unwrap_or(false)) -> ship-plain [yes]'))
+    assert.ok(edges.includes(`not (order["gift"].as_bool().unwrap_or(false)) -> ${join} [no]`))
+    assert.ok(edges.includes(`ship-plain -> ${join}`))
+  })
+
+  it('keeps a multi-line condition as one condition and reports its source line', () => {
+    const condition = graph.nodes.find((n) => n.label.startsWith('order["express"]'))
+    assert.equal(condition?.sourceLine, 39)
+  })
+
+  it('does not repeat steps from inside the bodies at the top level', () => {
+    const steps = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.equal(new Set(steps).size, steps.length)
   })
 })

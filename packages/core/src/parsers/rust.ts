@@ -18,7 +18,6 @@ import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { buildEdges, loopLabel } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
-import { lastContentLine } from '../source-lines.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -57,6 +56,206 @@ const PRIMITIVES: Record<string, PrimitiveInfo> = {
 }
 
 // ---------------------------------------------------------------------------
+// Text scanning helpers (comments, literals and brackets)
+// ---------------------------------------------------------------------------
+
+/**
+ * Return the index just after the string, raw string or char literal that
+ * starts at `index`, or -1 when no literal starts there. A lifetime such as
+ * `'a` is not a literal.
+ */
+function literalEnd(text: string, index: number): number {
+  const ch = text[index]
+  if (ch === '"') {
+    for (let i = index + 1; i < text.length; i++) {
+      if (text[i] === '\\') i++
+      else if (text[i] === '"') return i + 1
+    }
+    return text.length
+  }
+  if (ch === 'r' && (index === 0 || !/\w/.test(text[index - 1]))) {
+    const raw = /^r(#*)"/.exec(text.slice(index, index + 20))
+    if (raw) {
+      const closing = `"${raw[1]}`
+      const end = text.indexOf(closing, index + raw[0].length)
+      return end === -1 ? text.length : end + closing.length
+    }
+  }
+  if (ch === "'") {
+    const char = /^'(?:\\[^']*|[^\\'])'/.exec(text.slice(index, index + 16))
+    if (char) return index + char[0].length
+  }
+  return -1
+}
+
+/**
+ * Blank out `//` and nested block comments. Newlines and offsets are kept, so
+ * line numbers and character positions stay valid. String contents are left
+ * alone, so a `//` inside a URL string survives.
+ */
+function stripComments(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      out += text.slice(i, literal)
+      i = literal
+    } else if (text.startsWith('//', i)) {
+      while (i < text.length && text[i] !== '\n') {
+        out += ' '
+        i++
+      }
+    } else if (text.startsWith('/*', i)) {
+      let depth = 0
+      while (i < text.length) {
+        if (text.startsWith('/*', i)) {
+          depth++
+          out += '  '
+          i += 2
+        } else if (text.startsWith('*/', i)) {
+          depth--
+          out += '  '
+          i += 2
+          if (depth === 0) break
+        } else {
+          out += text[i] === '\n' ? '\n' : ' '
+          i++
+        }
+      }
+    } else {
+      out += text[i]
+      i++
+    }
+  }
+  return out
+}
+
+/** Index of the bracket that closes the one at `openIndex`, or -1. */
+function matchingClose(text: string, openIndex: number): number {
+  let depth = 0
+  for (let i = openIndex; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+/**
+ * Index of the `{` that opens the block after an `if` or fn header, skipping
+ * braces nested in parentheses. Returns -1 when a `;` or `}` comes first.
+ */
+function findBlockOpen(text: string, fromIndex: number): number {
+  let depth = 0
+  for (let i = fromIndex; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth--
+    else if (depth === 0 && ch === '{') return i
+    else if (depth === 0 && (ch === ';' || ch === '}')) return -1
+  }
+  return -1
+}
+
+/** The text inside the brace block whose `{` is at `openIndex`. */
+function extractBraceBlock(text: string, openIndex: number): string {
+  const close = matchingClose(text, openIndex)
+  return text.slice(openIndex + 1, close === -1 ? text.length : close)
+}
+
+/** 1-based line number of a character offset. */
+function lineOfOffset(text: string, offset: number): number {
+  let line = 1
+  for (let i = 0; i < offset && i < text.length; i++) {
+    if (text[i] === '\n') line++
+  }
+  return line
+}
+
+interface SplitPart {
+  text: string
+  /** Offset of the part within the text it was split from, plus the base offset. */
+  start: number
+}
+
+/**
+ * Split call arguments on top-level commas. Brackets, literals and closure
+ * parameter lists such as `|child, idx|` do not split.
+ */
+function splitArguments(text: string, baseOffset = 0): SplitPart[] {
+  const parts: SplitPart[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (depth === 0 && ch === '|' && /^(?:move)?$/.test(text.slice(start, i).trim())) {
+      const closing = text.indexOf('|', i + 1)
+      if (closing !== -1) i = closing
+    } else if (depth === 0 && ch === ',') {
+      parts.push({ text: text.slice(start, i), start: baseOffset + start })
+      start = i + 1
+    }
+  }
+  parts.push({ text: text.slice(start), start: baseOffset + start })
+  return parts.filter((part) => part.text.trim() !== '')
+}
+
+/**
+ * Offset where the last top-level statement or tail expression of a block
+ * starts. A statement ends at a top-level `;`, or at a closing brace that is
+ * not followed by `else`, a method call or an operator that continues it.
+ */
+function lastStatementStart(text: string): number {
+  let depth = 0
+  let current = -1
+  let last = 0
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i])) continue
+    if (depth === 0 && current === -1) {
+      current = i
+      last = i
+    }
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      depth--
+      if (depth === 0 && ch === '}' && !/^\s*(?:else\b|as\b|[.?;,)\]}])/.test(text.slice(i + 1, i + 12))) {
+        current = -1
+      }
+    } else if (depth === 0 && ch === ';') {
+      current = -1
+    }
+  }
+  return last
+}
+
+// ---------------------------------------------------------------------------
 // Rust-specific parsing
 // ---------------------------------------------------------------------------
 
@@ -66,14 +265,14 @@ function findCrateAlias(source: string): string {
   return match?.[1] ?? 'durable'
 }
 
+/** Names of parameters typed `DurableContext` in a parameter list. */
+function contextParamsOf(parameters: string): string[] {
+  return [...parameters.matchAll(/(\w+)\s*:\s*(?:&\s*(?:mut\s+)?)?(?:\w+::)*DurableContext/g)].map((match) => match[1])
+}
+
 /** Find DurableContext parameter names from `ctx: durable::DurableContext` signatures. */
 function findContextParam(source: string): string[] {
-  const names = new Set<string>()
-  const paramPattern = /(\w+)\s*:\s*(?:\w+::)?DurableContext/g
-  let match
-  while ((match = paramPattern.exec(source)) !== null) {
-    names.add(match[1])
-  }
+  const names = new Set<string>(contextParamsOf(source))
   if (names.size === 0) {
     names.add('ctx')
     names.add('context')
@@ -81,18 +280,29 @@ function findContextParam(source: string): string[] {
   return [...names]
 }
 
-/**
- * Extract a brace-delimited block starting just after an opening brace.
- */
-function extractBraceBlock(source: string, startIdx: number): string {
-  let depth = 1
-  let i = startIdx
-  while (i < source.length && depth > 0) {
-    if (source[i] === '{') depth++
-    else if (source[i] === '}') depth--
-    i++
+interface RustFunction {
+  /** 1-based line of the `fn` keyword. */
+  line: number
+  /** Names of the parameters typed DurableContext. */
+  contextNames: string[]
+  /** Offset of the opening brace of the body. */
+  bodyOpen: number
+}
+
+/** Find `fn name(...) { ... }` anywhere in the file. */
+function findFunction(source: string, name: string): RustFunction | undefined {
+  const match = new RegExp(`\\bfn\\s+${name}\\s*(?:<[^>(]*>)?\\s*\\(`).exec(source)
+  if (!match) return undefined
+  const open = match.index + match[0].length - 1
+  const close = matchingClose(source, open)
+  if (close === -1) return undefined
+  const bodyOpen = findBlockOpen(source, close + 1)
+  if (bodyOpen === -1) return undefined
+  return {
+    line: lineOfOffset(source, match.index),
+    contextNames: contextParamsOf(source.slice(open + 1, close)),
+    bodyOpen,
   }
-  return source.slice(startIdx, i - 1)
 }
 
 /** Find the handler body: either a named fn or an inline closure. */
@@ -112,81 +322,111 @@ function extractHandlerBody(
     const closureTail = source.slice(argStart)
     const asyncBlock = closureTail.match(/async(?:\s+move)?\s*\{/)
     if (!asyncBlock || asyncBlock.index == null) return null
-    const braceIdx = argStart + asyncBlock.index + asyncBlock[0].length
-    const body = extractBraceBlock(source, braceIdx)
-    return { body, offset: lineOfSubstring(source, body) }
+    const braceIdx = argStart + asyncBlock.index + asyncBlock[0].length - 1
+    return { body: extractBraceBlock(source, braceIdx), offset: lineOfOffset(source, braceIdx) }
   }
 
   // Named function: run(handler) → async fn handler(...) { ... }
   const nameMatch = argHead.match(/^\s*(\w+)\s*[,)]/)
   if (!nameMatch) return null
-  const fnName = nameMatch[1]
-  const fnPattern = new RegExp(`\\basync\\s+fn\\s+${fnName}\\s*\\([^)]*\\)[^{]*\\{`)
-  const fnMatch = fnPattern.exec(source)
-  if (!fnMatch) return null
+  const handlerFn = findFunction(source, nameMatch[1])
+  if (!handlerFn) return null
 
-  const body = extractBraceBlock(source, fnMatch.index + fnMatch[0].length)
-  return { body, offset: lineOfSubstring(source, body) }
+  return {
+    body: extractBraceBlock(source, handlerFn.bodyOpen),
+    offset: lineOfOffset(source, handlerFn.bodyOpen),
+  }
 }
 
-/** Compute the 1-based line number of a substring within the full source. */
-function lineOfSubstring(source: string, substring: string): number {
-  const idx = source.indexOf(substring)
-  if (idx === -1) return 0
-  return source.slice(0, idx).split('\n').length
+// ---------------------------------------------------------------------------
+// Builder chains
+// ---------------------------------------------------------------------------
+
+/** One `.method(args)` call of a builder chain. Offsets are in the chain's text. */
+interface ChainSegment {
+  name: string
+  /** Offset of the `.` that starts the call. */
+  start: number
+  /** Offset just after the opening parenthesis (equal to `argsEnd` when there are none). */
+  argsStart: number
+  /** Offset of the closing parenthesis. */
+  argsEnd: number
+  /** Offset just after the call. */
+  end: number
+}
+
+/** Read the `.method::<T>(args)` call whose `.` is at `dotIndex`. */
+function readSegment(text: string, dotIndex: number): ChainSegment | undefined {
+  let i = dotIndex + 1
+  while (/\s/.test(text[i] ?? '')) i++
+  const ident = /^[A-Za-z_]\w*/.exec(text.slice(i, i + 64))
+  if (!ident) return undefined
+  const name = ident[0]
+  i += name.length
+  const identEnd = i
+
+  let j = i
+  while (/\s/.test(text[j] ?? '')) j++
+  if (text.startsWith('::', j)) {
+    j += 2
+    while (/\s/.test(text[j] ?? '')) j++
+    if (text[j] === '<') {
+      let angleDepth = 0
+      for (; j < text.length; j++) {
+        if (text[j] === '<') angleDepth++
+        else if (text[j] === '>' && --angleDepth === 0) {
+          j++
+          break
+        }
+      }
+      while (/\s/.test(text[j] ?? '')) j++
+    }
+  }
+  if (text[j] === '(') {
+    const close = matchingClose(text, j)
+    if (close === -1) return undefined
+    return { name, start: dotIndex, argsStart: j + 1, argsEnd: close, end: close + 1 }
+  }
+  // A field access or `.await`: no argument list.
+  return { name, start: dotIndex, argsStart: identEnd, argsEnd: identEnd, end: identEnd }
 }
 
 /**
- * Collect the builder-chain lines from startIdx until the chain terminates.
- *
- * Termination is detected by brace depth, not indentation: the chain's own
- * `.await?`/`.future()`/`.spawn()`/`;` sits at brace depth 0, while nested
- * closures (parallel branches, child contexts, step bodies) push the depth
- * above 0 so their `.await` lines are collected rather than mistaken for the
- * end of the chain.
+ * Read a whole builder chain starting at the `.` of its first call, following
+ * `.method(...)`, `.await` and `?` across lines until the chain stops. Nested
+ * closures sit inside the argument parentheses, so their `.await` calls and
+ * `.name(...)` calls never become segments of this chain.
  */
-function collectChain(lines: string[], startIdx: number): string[] {
-  const parts: string[] = []
-  let depth = 0
-  for (let i = startIdx; i < lines.length; i++) {
-    const line = lines[i]
-    const trimmed = line.trim()
-    parts.push(line)
-
-    if (depth === 0) {
-      const isTerminal = /^\.await\b/.test(trimmed)
-        || /^\.future\b/.test(trimmed)
-        || /^\.spawn\b/.test(trimmed)
-        || trimmed.endsWith(';')
-      if (isTerminal) break
-    }
-
-    for (const ch of line) {
-      if (ch === '{') depth++
-      else if (ch === '}') depth--
-    }
+function readChain(text: string, dotIndex: number): ChainSegment[] {
+  const first = readSegment(text, dotIndex)
+  if (!first) return []
+  const segments = [first]
+  let position = first.end
+  for (;;) {
+    let next = position
+    while (/[\s?]/.test(text[next] ?? '')) next++
+    if (text[next] !== '.' || text[next + 1] === '.') break
+    const segment = readSegment(text, next)
+    if (!segment) break
+    segments.push(segment)
+    position = segment.end
   }
-  return parts
+  return segments
 }
 
 /**
- * Resolve the node's name from a `.name(...)` on the builder chain.
- *
- * The node's own name is the last `.name(...)` applied before the terminal
- * `.await?`; nested closures inside the method arguments appear earlier in the
- * chain. Resolution layers: string literal, local constant propagation,
- * identifier fallback.
+ * Resolve the node's name from the last `.name(...)` of its own chain.
+ * Resolution layers: string literal, local constant propagation, identifier
+ * fallback.
  */
-function extractNameArg(chain: string, source: string): string | undefined {
-  const strMatches = [...chain.matchAll(/\.name\(\s*"([^"]+)"\s*\)/g)]
-  if (strMatches.length > 0) return strMatches[strMatches.length - 1][1]
-
-  const varMatches = [...chain.matchAll(/\.name\(\s*&?\s*(\w+)\s*\)/g)]
-  if (varMatches.length > 0) {
-    const ident = varMatches[varMatches.length - 1][1]
-    const constValue = resolveConstBinding(source, ident)
-    return constValue ?? ident
-  }
+function extractNameArg(text: string, segments: ChainSegment[], source: string): string | undefined {
+  const nameSegment = segments.filter((segment) => segment.name === 'name').pop()
+  if (!nameSegment) return undefined
+  const argument = text.slice(nameSegment.argsStart, nameSegment.argsEnd).trim()
+  const literal = argument.match(/^"([^"]+)"$/)
+  if (literal) return literal[1]
+  const ident = argument.match(/^&?\s*(\w+)$/)
+  if (ident) return resolveConstBinding(source, ident[1]) ?? ident[1]
   return undefined
 }
 
@@ -250,36 +490,150 @@ function extractRustConfig(chain: string): RustConfigFlags {
   return flags
 }
 
-/** Extract parallel branch names from `Branch::new("name", ...)` or `BranchSet::add("name", ...)`. */
-function extractRustBranches(lines: string[], startLine: number, includeBranchSet = false): WorkflowBranch[] {
-  const branches: WorkflowBranch[] = []
-  const names: string[] = []
 
-  const forwardText = lines.slice(startLine, startLine + 40).join('\n')
-  for (const match of forwardText.matchAll(/Branch::new\s*\(\s*"([^"]+)"/g)) {
-    names.push(match[1])
-  }
+// ---------------------------------------------------------------------------
+// Parallel branches
+// ---------------------------------------------------------------------------
 
-  if (includeBranchSet) {
-    const surroundingText = lines.slice(Math.max(0, startLine - 40), startLine + 1).join('\n')
-    for (const match of surroundingText.matchAll(/\.add\s*\(\s*"([^"]+)"/g)) {
-      names.push(match[1])
-    }
-  }
+/** A `Branch::new(name, body)` or `set.add(name, body)` call found in the source. */
+interface BranchSpec {
+  name: string
+  /** The body expression: a closure, a function name or a factory call. */
+  bodyExpression?: string
+  /** 1-based line where the body expression starts, or the call line when there is none. */
+  bodyLine: number
+}
 
-  for (const name of names) {
-    branches.push({
+/** Names bound to a `BranchSet::new()` in the file. */
+function findBranchSetNames(source: string): string[] {
+  const pattern = /\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]+)?=\s*(?:[\w:]*::)?BranchSet::new\b/g
+  return [...source.matchAll(pattern)].map((match) => match[1])
+}
+
+/** Collect the calls matched by `pattern` (which ends at the opening parenthesis) as branch specs. */
+function collectBranchSpecs(
+  text: string,
+  from: number,
+  to: number,
+  pattern: RegExp,
+  lineAt: (offset: number) => number,
+  source: string,
+): BranchSpec[] {
+  const specs: BranchSpec[] = []
+  pattern.lastIndex = from
+  let skipUntil = -1
+  let match
+  while ((match = pattern.exec(text)) !== null && match.index < to) {
+    if (match.index < skipUntil) continue
+    const open = match.index + match[0].length - 1
+    const close = matchingClose(text, open)
+    if (close === -1) continue
+    skipUntil = close
+    const args = splitArguments(text.slice(open + 1, close), open + 1)
+    if (args.length === 0) continue
+
+    const nameText = args[0].text.trim()
+    const nameLiteral = nameText.match(/^"([^"]*)"$/)
+    const nameIdent = nameText.match(/^&?\s*(\w+)$/)
+    const name = nameLiteral?.[1]
+      ?? (nameIdent ? resolveConstBinding(source, nameIdent[1]) ?? nameIdent[1] : 'branch')
+
+    const body = args[1]
+    specs.push({
       name,
-      dynamic: false,
-      nodes: [{
-        id: nextId('step'),
-        kind: 'step',
-        label: name,
-      }],
+      bodyExpression: body?.text.trim(),
+      bodyLine: lineAt(body ? body.start + (body.text.length - body.text.trimStart().length) : match.index),
     })
   }
+  return specs
+}
 
-  return branches
+interface ResolvedBody {
+  nodes: WorkflowNode[]
+  /** Line of the function definition, when the body came from a named function. */
+  definitionLine?: number
+}
+
+/** Functions and closures currently being resolved, to stop recursive references. */
+const resolving = new Set<string>()
+
+/**
+ * Turn a branch or child-context body expression into nodes: an inline
+ * closure (`|child| async move { ... }`), the name of an `async fn`, or a
+ * factory call that returns a closure.
+ */
+function resolveBodyExpression(
+  expression: string,
+  expressionLine: number,
+  contextNames: string[],
+  source: string,
+): ResolvedBody {
+  const closure = /^(?:async\s+)?(?:move\s+)?\|([^|]*)\|\s*(?:->[^{]*)?/.exec(expression)
+  if (closure) {
+    const param = closure[1].split(',')[0].trim().replace(/^mut\s+/, '').split(':')[0].trim()
+    const rest = expression.slice(closure[0].length)
+    const restLine = expressionLine + (closure[0].match(/\n/g)?.length ?? 0)
+    const block = /^\s*(?:async(?:\s+move)?\s*)?\{/.exec(rest)
+    const names = [...new Set([...(param && param !== '_' ? [param] : []), ...contextNames])]
+    if (block) {
+      const open = block[0].length - 1
+      const inner = extractBraceBlock(rest, open)
+      const innerLine = restLine + (rest.slice(0, open).match(/\n/g)?.length ?? 0)
+      return { nodes: extractNodes(inner, names, source, innerLine) }
+    }
+    return { nodes: extractNodes(rest, names, source, restLine) }
+  }
+
+  const reference = /^(?:\w+::)*(\w+)\s*(\(|$)/.exec(expression)
+  if (!reference) return { nodes: [] }
+  const fnName = reference[1]
+  const definition = findFunction(source, fnName)
+  if (!definition) return { nodes: [] }
+  if (resolving.has(fnName)) return { nodes: [], definitionLine: definition.line }
+
+  resolving.add(fnName)
+  try {
+    const bodyText = extractBraceBlock(source, definition.bodyOpen)
+    const bodyLine = lineOfOffset(source, definition.bodyOpen)
+    const names = definition.contextNames.length > 0 ? definition.contextNames : contextNames
+
+    // A factory such as `make_branch(x)` returns the closure that holds the durable calls.
+    if (reference[2] === '(') {
+      const returned = /(?:move\s+)?\|[^|]*\|\s*(?:->[^{]*)?\s*(?:async|\{)/.exec(bodyText)
+      if (returned) {
+        const closureText = bodyText.slice(returned.index)
+        const closureLine = bodyLine + (bodyText.slice(0, returned.index).match(/\n/g)?.length ?? 0)
+        const fromClosure = resolveBodyExpression(closureText, closureLine, names, source)
+        if (fromClosure.nodes.length > 0) return { nodes: fromClosure.nodes, definitionLine: definition.line }
+      }
+    }
+    return { nodes: extractNodes(bodyText, names, source, bodyLine), definitionLine: definition.line }
+  } finally {
+    resolving.delete(fnName)
+  }
+}
+
+/** Build one parallel branch from its spec. */
+function buildBranch(
+  spec: BranchSpec,
+  contextNames: string[],
+  source: string,
+): WorkflowBranch {
+  const resolved: ResolvedBody = spec.bodyExpression
+    ? resolveBodyExpression(spec.bodyExpression, spec.bodyLine, contextNames, source)
+    : { nodes: [] }
+  return {
+    name: spec.name,
+    dynamic: false,
+    nodes: resolved.nodes.length > 0
+      ? resolved.nodes
+      : [{
+        id: nextId('step'),
+        kind: 'step',
+        label: spec.name,
+        sourceLine: resolved.definitionLine ?? spec.bodyLine,
+      }],
+  }
 }
 
 /** Count iterations for `for _ in 0..3` / `0..=3` ranges with literal bounds. */
@@ -290,32 +644,69 @@ function rustLoopIterations(header: string): number | undefined {
   return count > 0 ? count : undefined
 }
 
-/** Extract operations inside a Rust child-context or retry closure. */
-function extractNestedClosureNodes(
-  body: string,
-  lineStarts: number[],
-  methodIdx: number,
-  method: string,
-  source: string,
-  baseLineOffset: number,
-): WorkflowNode[] {
-  const callStart = lineStarts[methodIdx]
-  const methodAt = body.indexOf(method, callStart)
-  if (methodAt === -1) return []
+// ---------------------------------------------------------------------------
+// Statement scanning
+// ---------------------------------------------------------------------------
 
-  const braceIdx = body.indexOf('{', methodAt)
-  if (braceIdx === -1) return []
+type ClauseKind = 'if' | 'elif' | 'else'
 
-  const prefix = body.slice(callStart, braceIdx)
-  const params = prefix.match(/\|([^|]*)\|[^{}]*$/)
-  const childContextNames = params
-    ? [params[1].split(',')[0].trim()].filter(Boolean)
-    : ['ctx', 'child']
-  if (childContextNames.length === 0) return []
+interface Clause {
+  kind: ClauseKind
+  condition?: string
+  nodes: WorkflowNode[]
+  returns: boolean
+  /** Absolute source line of the clause header. */
+  line: number
+}
 
-  const childBody = extractBraceBlock(body, braceIdx)
-  const braceLine = baseLineOffset + body.slice(0, braceIdx).split('\n').length - 1
-  return extractNodes(childBody, childContextNames, source, braceLine)
+/**
+ * Turn an if / else if / else chain into flat nodes. A condition node is
+ * followed by its body. A body that does not return skips the later clauses
+ * through `thenSkip` and rejoins the flow after the last one. An else body
+ * follows the last condition as plain nodes, reached by its "no" edge. When no
+ * if or else if body has durable calls, the else gets a `not (...)` condition.
+ */
+function emitClauseChain(chain: Clause[]): WorkflowNode[] {
+  const guarded = chain.filter((clause) => clause.kind !== 'else')
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+
+  for (const clause of chain) {
+    if (clause.nodes.length === 0) continue
+    if (clause.kind === 'else' && hasCondition) {
+      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      continue
+    }
+    const label = clause.kind === 'else'
+      ? `not (${guarded.map((guard) => guard.condition).join(' or ')})`
+      : clause.condition ?? ''
+    segments.push({
+      cond: {
+        id: nextId('cond'),
+        kind: 'condition',
+        label,
+        condition: label,
+        thenCount: clause.nodes.length,
+        thenReturns: clause.returns,
+        sourceLine: clause.line,
+      },
+      nodes: clause.nodes,
+      returns: clause.returns,
+    })
+  }
+
+  const out: WorkflowNode[] = []
+  segments.forEach((segment, index) => {
+    if (segment.cond && !segment.returns) {
+      const skip = segments
+        .slice(index + 1)
+        .reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+      if (skip > 0) segment.cond.thenSkip = skip
+    }
+    if (segment.cond) out.push(segment.cond)
+    out.push(...segment.nodes)
+  })
+  return out
 }
 
 function extractNodes(
@@ -335,48 +726,132 @@ function extractNodes(
     offset += rawLine.length + 1
   }
 
+  /** Index in `lines` of the line that holds a character offset. */
+  const lineIndexAt = (charOffset: number): number => {
+    let low = 0
+    let high = lineStarts.length - 1
+    while (low < high) {
+      const middle = (low + high + 1) >> 1
+      if (lineStarts[middle] <= charOffset) low = middle
+      else high = middle - 1
+    }
+    return low
+  }
+  const lineAt = (charOffset: number): number => baseLineOffset + lineIndexAt(charOffset)
+
+  // Calls that are read as branches below: their text must not be scanned again as statements.
+  const consumed: Array<[number, number]> = []
+  const branchSetNames = findBranchSetNames(source)
+  const consumePatterns = [
+    /\bBranch::new\s*\(/g,
+    ...branchSetNames.map((name) => new RegExp(`(?<![\\w.])${name}\\s*\\.\\s*add\\s*\\(`, 'g')),
+  ]
+  for (const pattern of consumePatterns) {
+    for (const match of body.matchAll(pattern)) {
+      const close = matchingClose(body, match.index + match[0].length - 1)
+      if (close !== -1) consumed.push([match.index, close])
+    }
+  }
+  const isConsumed = (charOffset: number): boolean =>
+    consumed.some(([from, to]) => charOffset >= from && charOffset <= to)
+
+  /** Read an if / else if / else chain whose `if` keyword is at `ifOffset`. */
+  const readClauseChain = (ifOffset: number): { chain: Clause[]; endOffset: number } | undefined => {
+    const chain: Clause[] = []
+    let cursor = ifOffset
+    let endOffset = ifOffset
+
+    for (;;) {
+      const open = findBlockOpen(body, cursor + 2)
+      if (open === -1) break
+      const close = matchingClose(body, open)
+      if (close === -1) break
+      const clauseBody = body.slice(open + 1, close)
+      chain.push({
+        kind: chain.length === 0 ? 'if' : 'elif',
+        condition: body.slice(cursor + 2, open).replace(/\s+/g, ' ').trim(),
+        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open)),
+        returns: /^return\b/.test(clauseBody.slice(lastStatementStart(clauseBody))),
+        line: lineAt(cursor),
+      })
+      endOffset = close
+
+      const elseMatch = /^\s*else\b\s*/.exec(body.slice(close + 1))
+      if (!elseMatch) break
+      const afterElse = close + 1 + elseMatch[0].length
+      if (/^if[\s(]/.test(body.slice(afterElse, afterElse + 3))) {
+        cursor = afterElse
+        continue
+      }
+      if (body[afterElse] === '{') {
+        const elseClose = matchingClose(body, afterElse)
+        if (elseClose !== -1) {
+          const elseBody = body.slice(afterElse + 1, elseClose)
+          chain.push({
+            kind: 'else',
+            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse)),
+            returns: /^return\b/.test(elseBody.slice(lastStatementStart(elseBody))),
+            line: lineAt(close + 1 + elseMatch[0].search(/\S/)),
+          })
+          endOffset = elseClose
+        }
+      }
+      break
+    }
+    return chain.length > 0 ? { chain, endOffset } : undefined
+  }
+
+  /**
+   * Find the durable call that starts on line `index`: `ctx.step(` on one line,
+   * or rustfmt's split form with `ctx` ending the previous line and `.step(`
+   * starting this one. When several calls share a line the first one wins.
+   */
+  const findCall = (index: number): { method: string; dotIndex: number } | undefined => {
+    const line = lines[index]
+    let best: { method: string; dotIndex: number } | undefined
+    for (const method of Object.keys(PRIMITIVES)) {
+      for (const contextName of contextNames) {
+        const sameLine = new RegExp(`(?<![\\w.])${contextName}\\s*\\.\\s*${method}\\s*(?:::\\s*<|\\()`).exec(line)
+        let dotIndex = -1
+        if (sameLine) {
+          dotIndex = lineStarts[index] + sameLine.index + sameLine[0].indexOf('.')
+        } else if (
+          index > 0
+          && new RegExp(`^\\s*\\.\\s*${method}\\s*(?:::\\s*<|\\()`).test(line)
+          && new RegExp(`(?<![\\w.])${contextName}$`).test(lines[index - 1].trim())
+        ) {
+          dotIndex = lineStarts[index] + line.indexOf('.')
+        }
+        if (dotIndex === -1 || isConsumed(dotIndex)) continue
+        if (!best || dotIndex < best.dotIndex) best = { method, dotIndex }
+      }
+    }
+    return best
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
 
-    if (line.startsWith('//') || line.startsWith('/*') || line === '') continue
+    if (line === '') continue
 
-    // if <condition> { ... } → condition node
-    const ifMatch = line.match(/^if\s+(.+?)\s*\{/)
-    if (ifMatch) {
-      const braceIdx = body.indexOf('{', body.indexOf(lines[i])) + 1
-      if (braceIdx > 0) {
-        const condition = ifMatch[1].trim()
-        const ifBody = extractBraceBlock(body, braceIdx)
-        // The body text starts on the header line, so its first line is absLine
-        const ifBodyOffset = absLine
-        const thenNodes = extractNodes(ifBody, contextNames, source, ifBodyOffset)
-
-        if (thenNodes.length > 0) {
-          const thenReturns = ifBody.trim().split('\n').pop()?.trim().startsWith('return ') ?? false
-          nodes.push({
-            id: nextId('cond'),
-            kind: 'condition',
-            label: condition,
-            condition,
-            thenCount: thenNodes.length,
-            thenReturns,
-            sourceLine: absLine,
-          })
-          nodes.push(...thenNodes)
-          // Land on the closing brace line; the for loop's i++ moves past it.
-          i += ifBody.split('\n').length - 1
-          continue
-        }
+    // if / else if / else chain → one condition node per clause with durable calls
+    if (/^if[\s(]/.test(line)) {
+      const chainRead = readClauseChain(lineStarts[i] + lines[i].indexOf('if'))
+      if (chainRead) {
+        nodes.push(...emitClauseChain(chainRead.chain))
+        // Land on the closing brace line; the for loop's i++ moves past it.
+        i = lineIndexAt(chainRead.endOffset)
+        continue
       }
     }
 
     // for / while / loop → loop node followed by the loop body. The block opens
     // at the trailing brace; labeled loops (`'outer: for ...`) are supported.
-    const loopMatch = line.replace(/\s*\/\/.*$/, '').match(/^(?:'\w+:\s*)?(for|while|loop)\b\s*(.*?)\s*\{$/)
+    const loopMatch = line.match(/^(?:'\w+:\s*)?(for|while|loop)\b\s*(.*?)\s*\{$/)
     if (loopMatch) {
       const header = loopMatch[1] === 'loop' ? '' : loopMatch[2].trim()
-      const braceIdx = lineStarts[i] + lines[i].replace(/\s*\/\/.*$/, '').trimEnd().length
+      const braceIdx = lineStarts[i] + lines[i].trimEnd().length - 1
       const loopBody = extractBraceBlock(body, braceIdx)
       const bodyNodes = extractNodes(loopBody, contextNames, source, absLine)
 
@@ -398,95 +873,130 @@ function extractNodes(
       }
     }
 
-    // Durable primitive calls: ctx.<method>( — rustfmt may split the receiver
-    // and method across two lines (`ctx` on one line, `.step(` on the next).
-    let matched = false
-    for (const method of Object.keys(PRIMITIVES)) {
-      if (matched) break
-      for (const ctxName of contextNames) {
-        const methodIdx = findMethodLine(lines, i, ctxName, method)
-        if (methodIdx < 0) continue
+    // Durable primitive calls: ctx.<method>( with the full builder chain read
+    // as one unit, so the name and config come from this call and no other.
+    const call = findCall(i)
+    if (!call) continue
 
-        matched = true
-        const info = PRIMITIVES[method]
-        const chain = collectChain(lines, methodIdx).join('\n')
-        const label = extractNameArg(chain, source)
-        const config = extractRustConfig(chain)
+    const info = PRIMITIVES[call.method]
+    const segments = readChain(body, call.dotIndex)
+    if (segments.length === 0) continue
+    const primary = segments[0]
+    const ownSegments = segments.slice(1)
+    const chainText = ownSegments.map((segment) => body.slice(segment.start, segment.end)).join('\n')
+    const primaryText = body.slice(primary.start, primary.end)
+    const label = extractNameArg(body, ownSegments, source)
+    const config = extractRustConfig(chainText)
+    const callLine = lineAt(call.dotIndex)
 
-        const node: WorkflowNode = {
-          id: nextId(info.idPrefix),
-          kind: info.kind,
-          label: label ?? method.replace(/_/g, ' '),
-          sourceLine: baseLineOffset + methodIdx,
-        }
-
-        if (info.kind === 'invoke') {
-          const fnMatch = chain.match(/\.invoke::<[^>]*>\s*\(\s*&?\s*([^,\s]+)/)
-            ?? chain.match(/\.invoke\s*\(\s*&?\s*([^,\s]+)/)
-          if (fnMatch) node.target = fnMatch[1].replace(/^"|"$/g, '')
-          if (config.tenantId) node.tenantId = config.tenantId
-        }
-
-        if (info.kind === 'parallel' || info.kind === 'map') {
-          node.branches = extractRustBranches(lines, methodIdx, method === 'parallel_mixed')
-          if (config.nestingType) node.nestingType = config.nestingType
-          if (config.completionConfig) node.completionConfig = config.completionConfig
-          if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
-        }
-
-        if (info.kind === 'runInChildContext' || info.kind === 'withRetry') {
-          if (config.nestingType) node.nestingType = config.nestingType
-          node.children = extractNestedClosureNodes(
-            body,
-            lineStarts,
-            methodIdx,
-            method,
-            source,
-            baseLineOffset,
-          )
-        }
-
-        if (info.kind === 'step' || info.kind === 'withRetry') {
-          if (config.stepSemantics) node.stepSemantics = config.stepSemantics
-          if (config.retryStrategy) node.retryStrategy = config.retryStrategy
-          if (config.subType) node.subType = config.subType
-        }
-
-        if (info.kind === 'runInChildContext' && config.subType) {
-          node.subType = config.subType
-        }
-
-        if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
-          if (config.subType) node.subType = config.subType
-        }
-
-        nodes.push(node)
-        break
-      }
+    const node: WorkflowNode = {
+      id: nextId(info.idPrefix),
+      kind: info.kind,
+      label: label ?? call.method.replace(/_/g, ' '),
+      sourceLine: callLine,
     }
+
+    if (info.kind === 'invoke') {
+      const fnMatch = primaryText.match(/\.invoke::<[^>]*>\s*\(\s*&?\s*([^,\s]+)/)
+        ?? primaryText.match(/\.invoke\s*\(\s*&?\s*([^,\s]+)/)
+      if (fnMatch) node.target = fnMatch[1].replace(/^"|"$/g, '')
+      if (config.tenantId) node.tenantId = config.tenantId
+    }
+
+    if (info.kind === 'parallel' || info.kind === 'map') {
+      node.branches = extractRustBranches(body, primary, lineAt, source, contextNames)
+      if (config.nestingType) node.nestingType = config.nestingType
+      if (config.completionConfig) node.completionConfig = config.completionConfig
+      if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
+    }
+
+    if (info.kind === 'runInChildContext' || info.kind === 'withRetry') {
+      if (config.nestingType) node.nestingType = config.nestingType
+      const closureArgument = splitArguments(body.slice(primary.argsStart, primary.argsEnd), primary.argsStart)[0]
+      node.children = closureArgument
+        ? resolveBodyExpression(
+          closureArgument.text.trim(),
+          lineAt(closureArgument.start + (closureArgument.text.length - closureArgument.text.trimStart().length)),
+          contextNames,
+          source,
+        ).nodes
+        : []
+    }
+
+    if (info.kind === 'step' || info.kind === 'withRetry') {
+      if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+      if (config.retryStrategy) node.retryStrategy = config.retryStrategy
+      if (config.subType) node.subType = config.subType
+    }
+
+    if (info.kind === 'runInChildContext' && config.subType) {
+      node.subType = config.subType
+    }
+
+    if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
+      if (config.subType) node.subType = config.subType
+    }
+
+    nodes.push(node)
+
+    // The chain and its arguments were read above: do not scan them again.
+    const chainEnd = segments[segments.length - 1].end
+    i = Math.max(i, lineIndexAt(chainEnd - 1))
   }
 
   return nodes
 }
 
 /**
- * Locate the line index where `ctx.<method>(` starts, handling both the
- * same-line form (`ctx.step(`) and the rustfmt split form (`ctx` ending one
- * line, `.step(` starting the next). Returns -1 when absent.
+ * Branches of a `parallel` / `parallel_mixed` call. Each `Branch::new("name", body)`
+ * in the call arguments, in the initializer of the variable passed to the call,
+ * or each `set.add("name", body)` on a `BranchSet`, becomes a branch holding the
+ * steps of its body.
  */
-function findMethodLine(lines: string[], i: number, ctxName: string, method: string): number {
-  const line = lines[i].trim()
-  // Optional turbofish (::<...>) between the method name and the opening paren.
-  const turbofish = `(?:::<[^>]*>)?\\s*\\(`
+function extractRustBranches(
+  body: string,
+  primary: ChainSegment,
+  lineAt: (offset: number) => number,
+  source: string,
+  contextNames: string[],
+): WorkflowBranch[] {
+  const branchPattern = (): RegExp => /\bBranch::new\s*\(/g
+  let specs = collectBranchSpecs(body, primary.argsStart, primary.argsEnd, branchPattern(), lineAt, source)
 
-  if (new RegExp(`${ctxName}\\.${method}${turbofish}`).test(line)) return i
-
-  if (new RegExp(`^\\.${method}${turbofish}`).test(line) && i > 0) {
-    const prev = lines[i - 1].trim()
-    if (prev.endsWith(ctxName)) return i
+  const variable = body.slice(primary.argsStart, primary.argsEnd).trim().match(/^&?\s*(?:mut\s+)?(\w+)$/)?.[1]
+  if (specs.length === 0 && variable) {
+    const sourceLineAt = (offset: number): number => lineOfOffset(source, offset)
+    if (findBranchSetNames(source).includes(variable)) {
+      const addPattern = new RegExp(`(?<![\\w.])${variable}\\s*\\.\\s*add\\s*\\(`, 'g')
+      specs = collectBranchSpecs(source, 0, source.length, addPattern, sourceLineAt, source)
+    } else {
+      const binding = new RegExp(`\\blet\\s+(?:mut\\s+)?${variable}\\b[^=;]*=`).exec(source)
+      if (binding) {
+        const from = binding.index + binding[0].length
+        const to = findStatementEnd(source, from)
+        specs = collectBranchSpecs(source, from, to, branchPattern(), sourceLineAt, source)
+      }
+    }
   }
 
-  return -1
+  return specs.map((spec) => buildBranch(spec, contextNames, source))
+}
+
+/** Offset of the `;` that ends the statement starting at `from`. */
+function findStatementEnd(text: string, from: number): number {
+  let depth = 0
+  for (let i = from; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (depth === 0 && ch === ';') return i
+  }
+  return text.length
 }
 
 // ---------------------------------------------------------------------------
@@ -499,7 +1009,9 @@ export class RustParser implements Parser {
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
 
-    const source = readFileSync(filePath, 'utf-8')
+    resolving.clear()
+
+    const source = stripComments(readFileSync(filePath, 'utf-8'))
     const fileName = basename(filePath, '.rs')
     const name = options?.name ?? fileName
 
@@ -522,7 +1034,7 @@ export class RustParser implements Parser {
       id: 'node_end',
       kind: 'end',
       label: 'End',
-      sourceLine: lastContentLine(handler.body, handler.offset),
+      sourceLine: handler.offset + lineOfOffset(handler.body, lastStatementStart(handler.body)) - 1,
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
