@@ -385,7 +385,7 @@ describe('GoParser parallel and map branches', () => {
   })
 
   it('resolves a function-valued factory to the closure it returns', () => {
-    assert.deepEqual(parallel?.branches?.[2].nodes.map((n) => n.label), ['audit-*'])
+    assert.deepEqual(parallel?.branches?.[2].nodes.map((n) => n.label), ['audit-?'])
   })
 
   it('shows the steps of an inline closure branch with their source line', () => {

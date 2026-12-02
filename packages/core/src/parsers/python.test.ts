@@ -333,7 +333,7 @@ describe('PythonParser parallel and map branches', () => {
     assert.equal(map.label, 'enrich-items')
     assert.equal(map.branches.length, 1)
     assert.equal(map.branches[0].dynamic, true)
-    assert.deepEqual(map.branches[0].nodes.map((n) => n.label), ['enrich-*'])
+    assert.deepEqual(map.branches[0].nodes.map((n) => n.label), ['enrich-?'])
     assert.ok(!graph.nodes.some((n) => n.label === 'BatchItem'))
     assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['plan', 'write'])
   })

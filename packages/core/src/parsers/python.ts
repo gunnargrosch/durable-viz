@@ -348,7 +348,7 @@ function parseArgsAt(text: string, parenIdx: number): CallArg[] {
 function stringLiteral(expr: string): string | undefined {
   const match = expr.trim().match(/^(f?)(["'])([\s\S]*)\2$/)
   if (!match) return undefined
-  return match[1] ? match[3].replace(/\{[^}]*\}/g, '*') : match[3]
+  return match[1] ? match[3].replace(/\{[^}]*\}/g, '?') : match[3]
 }
 
 interface PythonDef {
@@ -929,7 +929,7 @@ function extractNameArg(line: string, lines: string[], lineIdx: number): string 
   const strMatch = callText.match(/name\s*=\s*(f?)(?:"([^"]+)"|'([^']+)')/)
   if (strMatch) {
     const text = strMatch[2] ?? strMatch[3]
-    return strMatch[1] ? text.replace(/\{[^}]*\}/g, '*') : text
+    return strMatch[1] ? text.replace(/\{[^}]*\}/g, '?') : text
   }
   // Function reference from first positional arg (more descriptive than unresolved variable)
   const fnMatch = callText.match(/\.\w+\s*\(\s*(\w+)\s*\(/)

@@ -488,11 +488,11 @@ function labelFromArg(arg: string | undefined, source?: string): string | undefi
   if (str) return str[1] || undefined
   const raw = arg.match(/^`([^`]*)`$/)
   if (raw) return raw[1] || undefined
-  // "audit-"+level and fmt.Sprintf("audit-%s", level) become "audit-*".
+  // "audit-"+level and fmt.Sprintf("audit-%s", level) become "audit-?".
   const concatenated = arg.match(/^"((?:[^"\\]|\\.)*)"\s*\+/)
-  if (concatenated) return `${concatenated[1]}*`
+  if (concatenated) return `${concatenated[1]}?`
   const formatted = arg.match(/^(?:\w+\.)?Sprintf\s*\(\s*"((?:[^"\\]|\\.)*)"\s*,/)
-  if (formatted) return formatted[1].replace(/%[-+# 0-9.]*[a-zA-Z]/g, '*')
+  if (formatted) return formatted[1].replace(/%[-+# 0-9.]*[a-zA-Z]/g, '?')
   if (/^[A-Za-z_][\w.]*$/.test(arg)) {
     if (source) {
       const resolved = resolveGoStringConst(source, arg)
