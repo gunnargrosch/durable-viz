@@ -33,6 +33,15 @@ function resetIds(): void {
   nodeCounter = 0
 }
 
+/**
+ * Absolute source lines that belong to a `parallel.branch(...)` call already
+ * read as a branch. They are not scanned again as top-level statements.
+ */
+let consumedLines = new Set<number>()
+
+/** Every method declared in the file, by name, to resolve method references and factories. */
+let methodIndex = new Map<string, MethodInfo>()
+
 // ---------------------------------------------------------------------------
 // Primitive mapping: Java method name → graph NodeKind
 // ---------------------------------------------------------------------------
@@ -61,6 +70,185 @@ const PRIMITIVES: Record<string, PrimitiveInfo> = {
   'parallel': { kind: 'parallel', idPrefix: 'parallel' },
   'withRetry': { kind: 'withRetry', idPrefix: 'retry' },
   'withRetryAsync': { kind: 'withRetry', idPrefix: 'retry' },
+}
+
+// ---------------------------------------------------------------------------
+// Text helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Return the index just past the string, text block or char literal that
+ * starts at `index`, or `index` itself when no literal starts there.
+ */
+function skipLiteral(text: string, index: number): number {
+  const quote = text[index]
+  if (quote !== '"' && quote !== "'") return index
+  if (text.startsWith('"""', index)) {
+    const end = text.indexOf('"""', index + 3)
+    return end === -1 ? text.length : end + 3
+  }
+  let cursor = index + 1
+  while (cursor < text.length && text[cursor] !== quote && text[cursor] !== '\n') {
+    cursor += text[cursor] === '\\' ? 2 : 1
+  }
+  return Math.min(cursor + 1, text.length)
+}
+
+/**
+ * Blank out comments while keeping every character offset and line break, so
+ * brackets or parentheses inside a comment never reach the argument parser.
+ */
+function stripJavaComments(source: string): string {
+  let output = ''
+  let index = 0
+  while (index < source.length) {
+    const literalEnd = skipLiteral(source, index)
+    if (literalEnd !== index) {
+      output += source.slice(index, literalEnd)
+      index = literalEnd
+      continue
+    }
+    if (source.startsWith('//', index)) {
+      while (index < source.length && source[index] !== '\n') {
+        output += ' '
+        index++
+      }
+      continue
+    }
+    if (source.startsWith('/*', index)) {
+      const end = source.indexOf('*/', index + 2)
+      const stop = end === -1 ? source.length : end + 2
+      output += source.slice(index, stop).replace(/[^\n]/g, ' ')
+      index = stop
+      continue
+    }
+    output += source[index]
+    index++
+  }
+  return output
+}
+
+/** 1-based line number of a character offset. */
+function lineAtOffset(text: string, offset: number): number {
+  return text.slice(0, offset).split('\n').length
+}
+
+interface CallArg {
+  /** Trimmed argument text. */
+  text: string
+  /** Offset of the first character of the argument in the parsed text. */
+  start: number
+}
+
+interface ParsedCall {
+  args: CallArg[]
+  /** Offset of the closing parenthesis. */
+  closeIdx: number
+}
+
+/** Split the arguments of the call whose opening parenthesis is at `openIdx`. */
+function parseCallArgs(text: string, openIdx: number): ParsedCall | undefined {
+  const args: CallArg[] = []
+  let depth = 0
+  let argStart = openIdx + 1
+  let index = openIdx + 1
+
+  const pushArg = (end: number): void => {
+    const raw = text.slice(argStart, end)
+    const trimmed = raw.trim()
+    if (trimmed !== '') {
+      args.push({ text: trimmed, start: argStart + (raw.length - raw.trimStart().length) })
+    }
+  }
+
+  while (index < text.length) {
+    const literalEnd = skipLiteral(text, index)
+    if (literalEnd !== index) {
+      index = literalEnd
+      continue
+    }
+    const ch = text[index]
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) {
+        if (ch !== ')') return undefined
+        pushArg(index)
+        return { args, closeIdx: index }
+      }
+      depth--
+    } else if (ch === ',' && depth === 0) {
+      pushArg(index)
+      argStart = index + 1
+    }
+    index++
+  }
+  return undefined
+}
+
+interface ChainedCall {
+  name: string
+  args: CallArg[]
+  /** Offset of the dot that starts the chained call. */
+  dotIdx: number
+}
+
+/** Read `.name(args)` calls chained after the call that closes at `closeIdx`. */
+function readCallChain(text: string, closeIdx: number): { calls: ChainedCall[]; endIdx: number } {
+  const calls: ChainedCall[] = []
+  let endIdx = closeIdx
+  for (;;) {
+    const next = /^\s*\.\s*(\w+)\s*\(/.exec(text.slice(endIdx + 1, endIdx + 200))
+    if (!next) break
+    const dotIdx = endIdx + 1 + next[0].indexOf('.')
+    const openIdx = endIdx + next[0].length
+    const parsed = parseCallArgs(text, openIdx)
+    if (!parsed) break
+    calls.push({ name: next[1], args: parsed.args, dotIdx })
+    endIdx = parsed.closeIdx
+  }
+  return { calls, endIdx }
+}
+
+/**
+ * Offset of the first character of the last statement in a block, or -1.
+ * A statement ends at a `;` or at the `}` that closes a block at depth zero.
+ */
+function lastStatementStart(text: string): number {
+  let parenDepth = 0
+  let braceDepth = 0
+  let atStart = true
+  let lastStart = -1
+  let index = 0
+  while (index < text.length) {
+    const ch = text[index]
+    if (atStart && ch !== ';' && !/\s/.test(ch)) {
+      lastStart = index
+      atStart = false
+    }
+    const literalEnd = skipLiteral(text, index)
+    if (literalEnd !== index) {
+      index = literalEnd
+      continue
+    }
+    if (ch === '(' || ch === '[') parenDepth++
+    else if (ch === ')' || ch === ']') parenDepth--
+    else if (ch === '{') braceDepth++
+    else if (ch === '}') {
+      braceDepth--
+      if (braceDepth === 0 && parenDepth === 0) atStart = true
+    } else if (ch === ';' && braceDepth === 0 && parenDepth === 0) {
+      atStart = true
+    }
+    index++
+  }
+  return lastStart
+}
+
+/** True when the last statement of a block is a return or a throw. */
+function endsWithJump(text: string): boolean {
+  const start = lastStatementStart(text)
+  return start !== -1 && /^(return|throw)\b/.test(text.slice(start))
 }
 
 // ---------------------------------------------------------------------------
@@ -138,9 +326,10 @@ function findHandleRequest(source: string): { index: number; length: number } | 
 }
 
 /**
- * Extract the handleRequest method body from a DurableHandler subclass.
+ * Extract the handleRequest method body from a DurableHandler subclass,
+ * with the 1-based line its first character sits on.
  */
-function extractHandlerBody(source: string): string | null {
+function extractHandlerBody(source: string): { body: string; line: number } | null {
   const classMatch = findDurableHandlerClass(source)
   if (!classMatch) return null
 
@@ -148,7 +337,7 @@ function extractHandlerBody(source: string): string | null {
   if (!methodMatch) return null
 
   const startIdx = methodMatch.index + methodMatch.length
-  return extractJavaBlock(source, startIdx)
+  return { body: extractJavaBlock(source, startIdx), line: lineAtOffset(source, startIdx) }
 }
 
 /**
@@ -159,6 +348,11 @@ function extractJavaBlock(source: string, startIdx: number): string {
   let i = startIdx
 
   while (i < source.length && depth > 0) {
+    const literalEnd = skipLiteral(source, i)
+    if (literalEnd !== i) {
+      i = literalEnd
+      continue
+    }
     if (source[i] === '{') depth++
     else if (source[i] === '}') depth--
     i++
@@ -167,11 +361,17 @@ function extractJavaBlock(source: string, startIdx: number): string {
   return source.slice(startIdx, i - 1)
 }
 
+interface HelperMethod {
+  body: string
+  /** 1-based line of the first character of the body. */
+  line: number
+}
+
 /**
  * Find helper methods that accept DurableContext and contain durable calls.
  */
-function findHelperMethods(source: string, contextNames: string[]): Map<string, string> {
-  const helpers = new Map<string, string>()
+function findHelperMethods(source: string, contextNames: string[]): Map<string, HelperMethod> {
+  const helpers = new Map<string, HelperMethod>()
   // Match methods with DurableContext parameter (not handleRequest)
   const methodPattern = /(?:private|protected|public)\s+\w+\s+(\w+)\s*\(([^)]*DurableContext[^)]*)\)\s*(?:throws\s+\w+\s*)?\{/g
   let match
@@ -190,20 +390,48 @@ function findHelperMethods(source: string, contextNames: string[]): Map<string, 
     )
 
     if (hasContextCall) {
-      helpers.set(methodName, body)
+      helpers.set(methodName, { body, line: lineAtOffset(source, startIdx) })
     }
   }
 
   return helpers
 }
 
-/**
- * Compute the 1-based line number of a substring within the full source.
- */
-function lineOfSubstring(source: string, substring: string): number {
-  const idx = source.indexOf(substring)
-  if (idx === -1) return 0
-  return source.slice(0, idx).split('\n').length
+interface MethodInfo {
+  body: string
+  /** 1-based line of the first character of the body. */
+  bodyLine: number
+  /** 1-based line of the method name. */
+  defLine: number
+  /** Name of the DurableContext parameter, when the method has one. */
+  contextParam?: string
+}
+
+const NON_METHOD_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'try', 'synchronized', 'return', 'new', 'else'])
+
+/** Index every method declaration in the file by name. */
+function indexMethods(source: string): Map<string, MethodInfo> {
+  const methods = new Map<string, MethodInfo>()
+  const pattern = /\b(\w+)\s*\(([^()]*)\)\s*(?:throws\s+[\w.,\s]+?)?\s*\{/g
+  let match
+  while ((match = pattern.exec(source)) !== null) {
+    const name = match[1]
+    if (NON_METHOD_KEYWORDS.has(name)) continue
+    // A declaration has a return type or modifier before the name.
+    const before = source.slice(Math.max(0, match.index - 40), match.index)
+    if (!/[\w>\]]\s+$/.test(before)) continue
+    const previousWord = before.match(/(\w+)\s+$/)?.[1]
+    if (previousWord && NON_METHOD_KEYWORDS.has(previousWord)) continue
+    if (methods.has(name)) continue
+    const bodyStart = match.index + match[0].length
+    methods.set(name, {
+      body: extractJavaBlock(source, bodyStart),
+      bodyLine: lineAtOffset(source, bodyStart),
+      defLine: lineAtOffset(source, match.index),
+      contextParam: match[2].match(/DurableContext\s+(\w+)/)?.[1],
+    })
+  }
+  return methods
 }
 
 /** Extract operations inside a Java child-context or retry block lambda. */
@@ -212,7 +440,7 @@ function extractNestedLambdaNodes(
   lineStarts: number[],
   methodIdx: number,
   method: string,
-  helpers: Map<string, string>,
+  helpers: Map<string, HelperMethod>,
   visited: Set<string>,
   source: string,
   baseLineOffset: number,
@@ -244,13 +472,64 @@ function extractNestedLambdaNodes(
   return extractNodes(childBody, [childContextName], helpers, visited, source, braceLine)
 }
 
+type ClauseKind = 'if' | 'elif' | 'else' | 'catch'
+
+interface Clause {
+  kind: ClauseKind
+  condition?: string
+  nodes: WorkflowNode[]
+  returns: boolean
+  /** Absolute source line of the clause header. */
+  line: number
+}
+
+/** A function argument split into its parameters and body text. */
+interface LambdaParts {
+  contextParam?: string
+  /** Offset of the body text within the lambda text. */
+  bodyOffset: number
+  bodyText: string
+}
+
+function readLambda(text: string): LambdaParts | undefined {
+  const head = text.match(/^(?:\(([^()]*)\)|(\w+))\s*->\s*/)
+  if (!head) return undefined
+  const params = (head[1] ?? head[2]).split(',').map((param) => param.trim().split(/\s+/).pop() ?? '').filter(Boolean)
+  const contextParam = params[params.length - 1]
+  if (text[head[0].length] === '{') {
+    const bodyText = extractJavaBlock(text, head[0].length + 1)
+    return { contextParam, bodyOffset: head[0].length + 1, bodyText }
+  }
+  return { contextParam, bodyOffset: head[0].length, bodyText: text.slice(head[0].length) }
+}
+
+const METHOD_REFERENCE = /^[\w.]+::(\w+)$/
+
+/** Label for a call from its first argument: a literal, a function name, a dotted name or a variable. */
+function nameFromArgText(argText: string): string | undefined {
+  const literal = argText.match(/^"([^"]+)"/)
+  if (literal) return literal[1]
+  const call = argText.match(/^(\w+)\s*\(/)
+  if (call) return call[1]
+  const dotted = argText.match(/^(\w+\.\w+)/)
+  if (dotted) return dotted[1]
+  const variable = argText.match(/^(\w+)$/)
+  if (variable && !['null', 'true', 'false', 'this'].includes(variable[1])) return variable[1]
+  return undefined
+}
+
+/** Whether an argument is a lambda or a method reference. */
+function isFunctionArg(argText: string): boolean {
+  return /^(?:\([^()]*\)|\w+)\s*->/.test(argText) || METHOD_REFERENCE.test(argText)
+}
+
 /**
  * Extract durable primitive calls from a block of Java code.
  */
 function extractNodes(
   body: string,
   contextNames: string[],
-  helpers: Map<string, string>,
+  helpers: Map<string, HelperMethod>,
   visited: Set<string>,
   source: string,
   baseLineOffset: number,
@@ -266,40 +545,339 @@ function extractNodes(
     offset += rawLine.length + 1
   }
 
+  /** Index in `lines` of the line holding a character offset. */
+  const lineIdxAt = (charOffset: number): number => {
+    let low = 0
+    let high = lineStarts.length - 1
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2)
+      if (lineStarts[middle] <= charOffset) low = middle
+      else high = middle - 1
+    }
+    return low
+  }
+  const absLineAt = (charOffset: number): number => baseLineOffset + lineIdxAt(charOffset)
+  const skipSpace = (from: number): number => {
+    let cursor = from
+    while (cursor < body.length && /\s/.test(body[cursor])) cursor++
+    return cursor
+  }
+  const keywordAt = (position: number, keyword: string): boolean =>
+    body.startsWith(keyword, position) && !/[\w$]/.test(body[position + keyword.length] ?? '')
+
+  /** Read the `{ ... }` block that starts at or after `from`. `end` is the offset of the closing brace. */
+  const readBlockAt = (from: number): { text: string; start: number; end: number } | undefined => {
+    const open = skipSpace(from)
+    if (body[open] !== '{') return undefined
+    const text = extractJavaBlock(body, open + 1)
+    return { text, start: open + 1, end: open + 1 + text.length }
+  }
+
+  const blockNodes = (block: { text: string; start: number }): WorkflowNode[] =>
+    extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start))
+
+  /** Read an if / else if / else chain whose `if` is the first thing on line `start`. */
+  const readIfChain = (start: number): { clauses: Clause[]; endOffset: number } | undefined => {
+    const clauses: Clause[] = []
+    let keywordPos = lineStarts[start] + lines[start].indexOf('if')
+    let kind: ClauseKind = 'if'
+    let endOffset = -1
+
+    for (;;) {
+      const open = skipSpace(keywordPos + 2)
+      const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
+      const block = head ? readBlockAt(head.closeIdx + 1) : undefined
+      if (!head || !block) break
+      const condition = body.slice(open + 1, head.closeIdx).replace(/\s+/g, ' ').trim()
+      clauses.push({
+        kind,
+        condition,
+        nodes: blockNodes(block),
+        returns: endsWithJump(block.text),
+        line: absLineAt(keywordPos),
+      })
+      endOffset = block.end
+
+      const afterBlock = skipSpace(block.end + 1)
+      if (!keywordAt(afterBlock, 'else')) break
+      const afterElse = skipSpace(afterBlock + 4)
+      if (keywordAt(afterElse, 'if')) {
+        keywordPos = afterElse
+        kind = 'elif'
+        continue
+      }
+      const elseBlock = readBlockAt(afterElse)
+      if (elseBlock) {
+        clauses.push({
+          kind: 'else',
+          nodes: blockNodes(elseBlock),
+          returns: endsWithJump(elseBlock.text),
+          line: absLineAt(afterBlock),
+        })
+        endOffset = elseBlock.end
+      }
+      break
+    }
+    return clauses.length > 0 ? { clauses, endOffset } : undefined
+  }
+
+  const catchLabel = (rawParam: string): string => {
+    const types = rawParam
+      .replace(/@\w+(?:\([^)]*\))?/g, ' ')
+      .replace(/\bfinal\b/g, ' ')
+      .trim()
+      .replace(/\s+\w+$/, '')
+      .split('|')
+      .map((type) => type.trim())
+      .filter(Boolean)
+      .join(', ')
+    return types ? `on ${types}` : 'on error'
+  }
+
+  /** Read a try block with its catch clauses and optional finally block, starting on line `start`. */
+  const readTryChain = (start: number): {
+    tryNodes: WorkflowNode[]
+    catches: Clause[]
+    finallyNodes: WorkflowNode[]
+    endOffset: number
+  } | undefined => {
+    let cursor = skipSpace(lineStarts[start] + lines[start].indexOf('try') + 3)
+    if (body[cursor] === '(') {
+      const resources = parseCallArgs(body, cursor)
+      if (!resources) return undefined
+      cursor = resources.closeIdx + 1
+    }
+    const tryBlock = readBlockAt(cursor)
+    if (!tryBlock) return undefined
+
+    const tryNodes = blockNodes(tryBlock)
+    const catches: Clause[] = []
+    let finallyNodes: WorkflowNode[] = []
+    let endOffset = tryBlock.end
+    for (;;) {
+      const next = skipSpace(endOffset + 1)
+      if (keywordAt(next, 'catch')) {
+        const open = skipSpace(next + 5)
+        const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
+        const block = head ? readBlockAt(head.closeIdx + 1) : undefined
+        if (!head || !block) break
+        catches.push({
+          kind: 'catch',
+          condition: catchLabel(body.slice(open + 1, head.closeIdx)),
+          nodes: blockNodes(block),
+          returns: endsWithJump(block.text),
+          line: absLineAt(next),
+        })
+        endOffset = block.end
+        continue
+      }
+      if (keywordAt(next, 'finally')) {
+        const block = readBlockAt(next + 7)
+        if (block) {
+          finallyNodes = blockNodes(block)
+          endOffset = block.end
+        }
+      }
+      break
+    }
+    return { tryNodes, catches, finallyNodes, endOffset }
+  }
+
+  /**
+   * Turn a clause chain into flat nodes. A condition node is followed by its
+   * body. A body that does not return skips the later clauses via `thenSkip`.
+   */
+  const emitClauseChain = (chain: Clause[]): WorkflowNode[] => {
+    const guarded = chain.filter((clause) => clause.kind !== 'else')
+    const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+    const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+
+    for (const clause of chain) {
+      if (clause.nodes.length === 0) continue
+      if (clause.kind === 'else' && hasCondition) {
+        segments.push({ nodes: clause.nodes, returns: clause.returns })
+        continue
+      }
+      const label = clause.kind === 'else'
+        ? `not (${guarded.map((guard) => guard.condition).join(' or ')})`
+        : clause.condition ?? ''
+      segments.push({
+        cond: {
+          id: nextId('cond'),
+          kind: 'condition',
+          label,
+          condition: label,
+          thenCount: clause.nodes.length,
+          thenReturns: clause.returns,
+          sourceLine: clause.line,
+        },
+        nodes: clause.nodes,
+        returns: clause.returns,
+      })
+    }
+
+    const out: WorkflowNode[] = []
+    segments.forEach((segment, index) => {
+      if (segment.cond && !segment.returns) {
+        const skip = segments
+          .slice(index + 1)
+          .reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+        if (skip > 0) segment.cond.thenSkip = skip
+      }
+      if (segment.cond) out.push(segment.cond)
+      out.push(...segment.nodes)
+    })
+    return out
+  }
+
+  /** Nodes for a lambda, method reference or factory argument, or the line to point a placeholder at. */
+  const resolveFunctionArg = (
+    arg: CallArg,
+    fallbackLine: number,
+  ): { nodes: WorkflowNode[]; placeholderLine: number } => {
+    const runBody = (text: string, firstLine: number, contextParam?: string): WorkflowNode[] =>
+      extractNodes(
+        text,
+        [...new Set([...(contextParam ? [contextParam] : []), ...contextNames])],
+        helpers,
+        new Set(visited),
+        source,
+        firstLine,
+      )
+
+    const lambda = readLambda(arg.text)
+    if (lambda) {
+      const lambdaLine = absLineAt(arg.start + lambda.bodyOffset)
+      return { nodes: runBody(lambda.bodyText, lambdaLine, lambda.contextParam), placeholderLine: fallbackLine }
+    }
+
+    const reference = arg.text.match(METHOD_REFERENCE)
+    if (reference) {
+      const method = methodIndex.get(reference[1])
+      if (!method) return { nodes: [], placeholderLine: fallbackLine }
+      return {
+        nodes: runBody(method.body, method.bodyLine, method.contextParam),
+        placeholderLine: method.defLine,
+      }
+    }
+
+    // A factory such as makeBranch(order) that returns the lambda
+    const factory = arg.text.match(/^(?:[\w.]+\.)?(\w+)\s*\(/)
+    const factoryMethod = factory ? methodIndex.get(factory[1]) : undefined
+    if (factoryMethod) {
+      const returned = [...factoryMethod.body.matchAll(/\breturn\s+([^;]+);/g)].pop()
+      const returnedLambda = returned ? readLambda(returned[1].trim()) : undefined
+      if (returned && returnedLambda) {
+        const returnedOffset = (returned.index ?? 0) + returned[0].indexOf(returned[1].trim())
+        const lambdaLine = factoryMethod.bodyLine
+          + factoryMethod.body.slice(0, returnedOffset + returnedLambda.bodyOffset).split('\n').length - 1
+        return {
+          nodes: runBody(returnedLambda.bodyText, lambdaLine, returnedLambda.contextParam),
+          placeholderLine: factoryMethod.defLine,
+        }
+      }
+      return { nodes: [], placeholderLine: factoryMethod.defLine }
+    }
+    return { nodes: [], placeholderLine: fallbackLine }
+  }
+
+  /** Find the function argument of a `branch(...)` or `map(...)` call. */
+  const findFunctionArg = (args: CallArg[]): CallArg | undefined =>
+    args.slice(1).find((arg) => isFunctionArg(arg.text))
+    ?? args.slice(2).find((arg) =>
+      /^(?:[\w.]+\.)?\w+\s*\(/.test(arg.text) && !/Config\b|\.builder\s*\(|TypeToken/.test(arg.text)
+    )
+
+  const buildParallelBranch = (args: CallArg[], callOffset: number): WorkflowBranch => {
+    const callLine = absLineAt(callOffset)
+    const name = (args[0] && nameFromArgText(args[0].text)) || 'branch'
+    const functionArg = findFunctionArg(args)
+    const resolved = functionArg ? resolveFunctionArg(functionArg, callLine) : undefined
+    const branchNodes = resolved?.nodes ?? []
+    return {
+      name,
+      dynamic: false,
+      nodes: branchNodes.length > 0
+        ? branchNodes
+        : [{ id: nextId('step'), kind: 'step', label: name, sourceLine: resolved?.placeholderLine ?? callLine }],
+    }
+  }
+
+  /**
+   * Read the `branch(...)` calls of a ctx.parallel(...) call: the ones chained onto
+   * the call itself, and the ones made later on the variable it was assigned to.
+   * Returns the branches and the offset where the call's own statement ends.
+   */
+  const buildParallelBranches = (
+    lineIdx: number,
+    matchIndex: number,
+    call: ParsedCall,
+  ): { branches: WorkflowBranch[]; endOffset: number } => {
+    const branches: WorkflowBranch[] = []
+    const chain = readCallChain(body, call.closeIdx)
+    for (const chained of chain.calls) {
+      if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx))
+    }
+    const statementEnd = chain.endIdx
+
+    const variable = lines[lineIdx].slice(0, matchIndex).match(/(\w+)\s*=\s*$/)?.[1]
+    if (variable) {
+      const branchPattern = new RegExp(`(?<![\\w$.])${variable}\\s*\\.\\s*branch\\s*\\(`, 'g')
+      const reassigned = new RegExp(`(?<![\\w$.])${variable}\\s*=\\s*\\w+\\s*\\.\\s*parallel\\s*\\(`, 'g')
+      reassigned.lastIndex = statementEnd + 1
+      const limit = reassigned.exec(body)?.index ?? body.length
+      branchPattern.lastIndex = statementEnd + 1
+      let match
+      while ((match = branchPattern.exec(body)) !== null && match.index < limit) {
+        const parsed = parseCallArgs(body, match.index + match[0].length - 1)
+        if (!parsed) continue
+        branches.push(buildParallelBranch(parsed.args, match.index))
+        const later = readCallChain(body, parsed.closeIdx)
+        for (const chained of later.calls) {
+          if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx))
+        }
+        for (let consumed = lineIdxAt(match.index); consumed <= lineIdxAt(later.endIdx); consumed++) {
+          consumedLines.add(baseLineOffset + consumed)
+        }
+        branchPattern.lastIndex = later.endIdx + 1
+      }
+    }
+    return { branches, endOffset: statementEnd }
+  }
+
+  /** The branch of a ctx.map(...) call: its function argument, as one dynamic branch. */
+  const buildMapBranches = (call: ParsedCall, callOffset: number): WorkflowBranch[] => {
+    const functionArg = findFunctionArg(call.args)
+    if (!functionArg) return []
+    const { nodes: branchNodes } = resolveFunctionArg(functionArg, absLineAt(callOffset))
+    if (branchNodes.length === 0) return []
+    return [{ name: branchNodes[0].label, dynamic: true, nodes: branchNodes }]
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
 
-    // Skip comments and empty lines
-    if (line.startsWith('//') || line.startsWith('/*') || line === '') continue
+    // Skip comments, empty lines and the branch calls already read for a parallel node
+    if (line === '' || consumedLines.has(absLine)) continue
 
-    // Check for if-statements wrapping durable calls
-    const ifMatch = line.match(/^if\s*\((.+?)\)\s*\{/)
-    if (ifMatch) {
-      const condition = ifMatch[1]
-      const blockStartIdx = body.indexOf(lines[i]) + lines[i].length
-      const braceIdx = body.indexOf('{', blockStartIdx - lines[i].length) + 1
-      const ifBody = extractJavaBlock(body, braceIdx)
-      // The body text starts on the header line, so its first line is absLine
-      const ifBodyOffset = absLine
-      const thenNodes = extractNodes(ifBody, contextNames, helpers, visited, source, ifBodyOffset)
-
-      if (thenNodes.length > 0) {
-        const thenReturns = ifBody.trim().split('\n').pop()?.trim().startsWith('return ') ?? false
-
-        nodes.push({
-          id: nextId('cond'),
-          kind: 'condition',
-          label: condition,
-          condition,
-          thenCount: thenNodes.length,
-          thenReturns,
-          sourceLine: absLine,
-        })
-        nodes.push(...thenNodes)
-
+    // if / else if / else chains
+    if (/^if\s*\(/.test(line)) {
+      const chain = readIfChain(i)
+      if (chain) {
+        nodes.push(...emitClauseChain(chain.clauses))
         // Land on the closing brace line; the for loop's i++ moves past it.
-        i += ifBody.split('\n').length - 1
+        i = lineIdxAt(chain.endOffset)
+        continue
+      }
+    }
+
+    // try / catch / finally: the try body runs inline, each catch becomes a condition
+    if (/^try\s*[({]/.test(line)) {
+      const chain = readTryChain(i)
+      if (chain) {
+        nodes.push(...chain.tryNodes, ...emitClauseChain(chain.catches), ...chain.finallyNodes)
+        i = lineIdxAt(chain.endOffset)
         continue
       }
     }
@@ -337,11 +915,15 @@ function extractNodes(
     for (const contextName of contextNames) {
       if (matched) break
       for (const [method, info] of Object.entries(PRIMITIVES)) {
-        const callPattern = new RegExp(`${contextName}\\.${method}\\s*\\(`)
-        if (!callPattern.test(line)) continue
+        const callPattern = new RegExp(`(?<![\\w$])${contextName}\\.${method}\\s*\\(`)
+        const callMatch = callPattern.exec(lines[i])
+        if (!callMatch) continue
 
         matched = true
-        const nameArg = extractNameArg(line, lines, i)
+        const openIdx = lineStarts[i] + callMatch.index + callMatch[0].length - 1
+        const call = parseCallArgs(body, openIdx)
+        const callText = call ? body.slice(openIdx, call.closeIdx + 1) : lines.slice(i, i + 15).join('\n')
+        const nameArg = call?.args[0] ? nameFromArgText(call.args[0].text) : undefined
 
         const node: WorkflowNode = {
           id: nextId(info.idPrefix),
@@ -354,20 +936,31 @@ function extractNodes(
           const fnMatch = line.match(/\.invoke(?:Async)?\s*\(\s*"[^"]*"\s*,\s*"([^"]+)"/)
             ?? line.match(/\.invoke(?:Async)?\s*\(\s*"([^"]+)"/)
           if (fnMatch) node.target = fnMatch[1]
-          const config = extractJavaConfig(lines, i)
+          const config = extractJavaConfig(callText)
           if (config.tenantId) node.tenantId = config.tenantId
         }
 
-        if (info.kind === 'parallel' || info.kind === 'map') {
-          node.branches = extractJavaBranches(lines, i)
-          const config = extractJavaConfig(lines, i)
+        if ((info.kind === 'parallel' || info.kind === 'map') && call) {
+          let endOffset = call.closeIdx
+          if (info.kind === 'parallel') {
+            const parallel = buildParallelBranches(i, callMatch.index, call)
+            node.branches = parallel.branches
+            endOffset = parallel.endOffset
+          } else {
+            node.branches = buildMapBranches(call, openIdx)
+          }
+          const config = extractJavaConfig(callText)
           if (config.nestingType) node.nestingType = config.nestingType
           if (config.completionConfig) node.completionConfig = config.completionConfig
           if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
+          // The arguments were read as branches, so do not scan them again line by line.
+          i = Math.max(i, lineIdxAt(endOffset))
+        } else if (info.kind === 'parallel' || info.kind === 'map') {
+          node.branches = []
         }
 
         if (info.kind === 'runInChildContext') {
-          const config = extractJavaConfig(lines, i)
+          const config = extractJavaConfig(callText)
           if (config.nestingType) node.nestingType = config.nestingType
           node.children = extractNestedLambdaNodes(
             body, lineStarts, i, method, helpers, visited, source, baseLineOffset
@@ -381,7 +974,7 @@ function extractNodes(
         }
 
         if (info.kind === 'step') {
-          const config = extractJavaConfig(lines, i)
+          const config = extractJavaConfig(callText)
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
         }
 
@@ -399,7 +992,7 @@ function extractNodes(
         matched = true
         const searchText = lines.slice(i, i + 5).join(' ')
         const nameMatch = searchText.match(/(?:withRetry|\.withRetry)\s*\([^,]*,\s*"([^"]+)"/)
-        const config = extractJavaConfig(lines, i)
+        const config = extractJavaConfig(lines.slice(i, i + 15).join(' '))
         nodes.push({
           id: nextId('retry'),
           kind: 'withRetry',
@@ -441,11 +1034,10 @@ function extractNodes(
     }
 
     if (!matched) {
-      for (const [methodName, helperBody] of helpers) {
+      for (const [methodName, helper] of helpers) {
         if (line.includes(`${methodName}(`) && !visited.has(methodName)) {
           visited.add(methodName)
-          const helperOffset = lineOfSubstring(source, helperBody)
-          const inlined = extractNodes(helperBody, contextNames, helpers, visited, source, helperOffset)
+          const inlined = extractNodes(helper.body, contextNames, helpers, visited, source, helper.line)
           nodes.push(...inlined)
           visited.delete(methodName)
         }
@@ -457,40 +1049,7 @@ function extractNodes(
 }
 
 /**
- * Extract the first string or variable argument (step/invoke name) from a Java call.
- * Handles string literals, dotted identifiers, function calls, and variable references.
- */
-function extractNameArg(line: string, lines: string[], lineIdx: number): string | undefined {
-  // Build the full call text by matching parentheses from this line (handles multi-line)
-  let depth = 0
-  let started = false
-  const parts: string[] = []
-  for (let i = lineIdx; i < lines.length; i++) {
-    parts.push(lines[i])
-    for (const ch of lines[i]) {
-      if (ch === '(') { started = true; depth++ }
-      else if (ch === ')') depth--
-    }
-    if (started && depth === 0) break
-  }
-  const callText = parts.join(' ')
-  // String literal: ctx.method("name"
-  const strMatch = callText.match(/\.\w+\s*\(\s*"([^"]+)"/)
-  if (strMatch) return strMatch[1]
-  // Function call as first arg: ctx.method(funcName(...)
-  const fnMatch = callText.match(/\.\w+\s*\(\s*(\w+)\s*\(/)
-  if (fnMatch) return fnMatch[1]
-  // Dotted identifier: ctx.method(comp.name
-  const dottedMatch = callText.match(/\.\w+\s*\(\s*(\w+\.\w+)/)
-  if (dottedMatch) return dottedMatch[1]
-  // Variable reference: ctx.method(varName,
-  const varMatch = callText.match(/\.\w+\s*\(\s*(\w+)\s*[,)]/)
-  if (varMatch && !['null', 'true', 'false', 'this'].includes(varMatch[1])) return varMatch[1]
-  return undefined
-}
-
-/**
- * Extract config-level flags from a Java durable call's surrounding lines.
+ * Extract config-level flags from the text of a Java durable call.
  */
 interface JavaConfigFlags {
   nestingType?: string
@@ -500,9 +1059,8 @@ interface JavaConfigFlags {
   maxConcurrency?: number
 }
 
-function extractJavaConfig(lines: string[], lineIdx: number): JavaConfigFlags {
+function extractJavaConfig(searchText: string): JavaConfigFlags {
   const flags: JavaConfigFlags = {}
-  const searchText = lines.slice(lineIdx, lineIdx + 15).join(' ')
 
   const nesting = searchText.match(/\.nestingType\s*\(\s*NestingType\.(\w+)\s*\)/)
     ?? searchText.match(/\.isVirtual\s*\(\s*true\s*\)/)
@@ -525,32 +1083,6 @@ function extractJavaConfig(lines: string[], lineIdx: number): JavaConfigFlags {
   return flags
 }
 
-/**
- * Try to extract branch names from a parallel() call.
- * The Java SDK uses a builder pattern: ctx.parallel("name") followed by
- * .branch("branchName", ...) calls. We scan subsequent lines for .branch() calls.
- */
-function extractJavaBranches(lines: string[], startLine: number): WorkflowBranch[] {
-  const branches: WorkflowBranch[] = []
-  const searchText = lines.slice(startLine, startLine + 30).join('\n')
-
-  const branchPattern = /\.branch\s*\(\s*"([^"]+)"/g
-  let match
-  while ((match = branchPattern.exec(searchText)) !== null) {
-    branches.push({
-      name: match[1],
-      dynamic: false,
-      nodes: [{
-        id: nextId('step'),
-        kind: 'step',
-        label: match[1],
-      }],
-    })
-  }
-
-  return branches
-}
-
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -560,21 +1092,32 @@ export class JavaParser implements Parser {
 
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
+    consumedLines = new Set()
 
-    const source = readFileSync(filePath, 'utf-8')
+    const originalSource = readFileSync(filePath, 'utf-8')
+    // Comments are blanked out so brackets inside them never confuse argument parsing.
+    const source = stripJavaComments(originalSource)
     const fileName = basename(filePath, '.java')
     const name = options?.name ?? fileName
 
-    const handlerBody = extractHandlerBody(source)
-    if (!handlerBody) {
+    const handler = extractHandlerBody(source)
+    if (!handler) {
       throw new Error(`No DurableHandler subclass found in ${filePath}`)
     }
 
     const contextNames = findContextParam(source)
     const helpers = findHelperMethods(source, contextNames)
+    methodIndex = indexMethods(source)
 
-    const handlerOffset = lineOfSubstring(source, handlerBody)
-    const workflowNodes = extractNodes(handlerBody, contextNames, helpers, new Set(), source, handlerOffset)
+    const handlerOffset = handler.line
+    const workflowNodes = extractNodes(handler.body, contextNames, helpers, new Set(), source, handlerOffset)
+
+    // The End node points at the start of the final return, not at a closing line of it.
+    const finalStatement = lastStatementStart(handler.body)
+    const endsWithReturn = finalStatement !== -1 && /^(return|throw)\b/.test(handler.body.slice(finalStatement))
+    const endLine = endsWithReturn
+      ? handlerOffset + handler.body.slice(0, finalStatement).split('\n').length - 1
+      : lastContentLine(handler.body, handlerOffset)
 
     const startNode: WorkflowNode = {
       id: 'node_start',
@@ -586,11 +1129,11 @@ export class JavaParser implements Parser {
       id: 'node_end',
       kind: 'end',
       label: 'End',
-      sourceLine: lastContentLine(handlerBody, handlerOffset),
+      sourceLine: endLine,
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
-    const otel = detectJavaOtel(source, filePath)
+    const otel = detectJavaOtel(originalSource, filePath)
 
     return { name, nodes: allNodes, edges, ...(otel ? { otel } : {}) }
   }

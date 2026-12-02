@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { JavaParser } from './java.js'
 
@@ -285,5 +286,164 @@ describe('JavaParser', () => {
         assert.equal(graph.edges.filter((e) => e.from === loop.id && e.label === 'done').length, 1)
       }
     })
+  })
+})
+
+/** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
+function edgeLines(graph: ReturnType<JavaParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  for (const node of graph.nodes) {
+    labels.set(node.id, node.label)
+    for (const branch of node.branches ?? []) {
+      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+    }
+  }
+  return graph.edges.map((edge) => {
+    const suffix = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
+  })
+}
+
+function sourceLinesOf(fileName: string): string[] {
+  return readFileSync(resolve(fixturesDir, fileName), 'utf-8').split('\n')
+}
+
+describe('JavaParser parallel and map branches', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaParallelBranches.java'))
+  const sourceLines = sourceLinesOf('JavaParallelBranches.java')
+  const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+
+  it('labels the parallel node from its own name argument', () => {
+    assert.equal(parallel?.label, 'run-checks')
+    assert.equal(graph.nodes.find((n) => n.kind === 'map')?.label, 'enrich-lines')
+  })
+
+  it('resolves method references, block lambdas, expression lambdas and factories', () => {
+    assert.deepEqual(parallel?.branches?.map((b) => b.name), ['stock', 'fraud', 'tax', 'audit', 'shipping'])
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [
+      ['check-stock'],
+      ['load-profile', 'score-fraud'],
+      ['compute-tax'],
+      ['audit'],
+      ['quote-shipping'],
+    ])
+  })
+
+  it('does not repeat branch steps at the top level', () => {
+    const top = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(top, ['load-basket', 'finish'])
+  })
+
+  it('gives real source lines to resolved branch steps', () => {
+    for (const branch of parallel?.branches ?? []) {
+      if (branch.name === 'audit') continue
+      for (const node of branch.nodes) {
+        assert.ok(node.sourceLine, `${node.label} should have a source line`)
+        assert.ok(sourceLines[(node.sourceLine ?? 1) - 1].includes(`step("${node.label}"`), node.label)
+      }
+    }
+  })
+
+  it('points an unresolved branch at the method definition', () => {
+    const audit = parallel?.branches?.find((b) => b.name === 'audit')
+    assert.ok(sourceLines[(audit?.nodes[0].sourceLine ?? 1) - 1].includes('Boolean auditBranch('))
+  })
+
+  it('chains the steps inside a branch and joins every branch at the next node', () => {
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('load-profile -> score-fraud'))
+    assert.ok(edges.includes('check-stock -> enrich-lines'))
+    assert.ok(edges.includes('score-fraud -> enrich-lines'))
+    assert.ok(edges.includes('quote-shipping -> enrich-lines'))
+  })
+
+  it('shows the steps of a map lambda as one dynamic branch', () => {
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.equal(map?.branches?.length, 1)
+    assert.equal(map?.branches?.[0].dynamic, true)
+    assert.ok(sourceLines[(map?.branches?.[0].nodes[0].sourceLine ?? 1) - 1].includes('lineCtx.step('))
+  })
+
+  it('shows the steps inside the branches of the OrderProcessor example', () => {
+    const order = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const orderParallel = order.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(orderParallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['reserve'], ['charge']])
+    assert.ok(!order.nodes.some((n) => n.label === 'reserve' || n.label === 'charge'))
+  })
+
+  it('keeps placeholder branches for lambdas without durable calls', () => {
+    const futures = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const futuresParallel = futures.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(futuresParallel?.branches?.map((b) => b.nodes[0].label), ['reserve-inventory', 'process-payment'])
+    for (const branch of futuresParallel?.branches ?? []) assert.ok(branch.nodes[0].sourceLine)
+  })
+})
+
+describe('JavaParser if / else if / else and try / catch', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaElseIfTry.java'))
+  const edges = edgeLines(graph)
+
+  it('emits one condition per clause, in order', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions, [
+      'on PaymentException',
+      'basket.isVip()',
+      'basket.getTotal() > 100',
+      'on NotifyException',
+      'on QueueException, TimeoutException',
+      'not (basket.isGift())',
+    ])
+  })
+
+  it('sends a catch block that returns to End', () => {
+    assert.ok(edges.includes('on PaymentException -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('on PaymentException -> basket.isVip() [no]'))
+  })
+
+  it('lets each if and else if body rejoin at the step after the chain', () => {
+    assert.ok(edges.includes('basket.isVip() -> vip-perk [yes]'))
+    assert.ok(edges.includes('basket.isVip() -> basket.getTotal() > 100 [no]'))
+    assert.ok(edges.includes('basket.getTotal() > 100 -> discount [yes]'))
+    assert.ok(edges.includes('basket.getTotal() > 100 -> standard [no]'))
+    assert.ok(edges.includes('vip-perk -> not (basket.isGift())'))
+    assert.ok(edges.includes('standard -> not (basket.isGift())'))
+  })
+
+  it('rejoins after a nested catch chain that ends an else if body', () => {
+    assert.ok(edges.includes('notify -> on NotifyException'))
+    assert.ok(edges.includes('on NotifyException -> log-failure [yes]'))
+    assert.ok(edges.includes('on NotifyException -> on QueueException, TimeoutException [no]'))
+    assert.ok(edges.includes('log-failure -> not (basket.isGift())'))
+    assert.ok(edges.includes('log-other -> not (basket.isGift())'))
+    assert.ok(edges.includes('on QueueException, TimeoutException -> not (basket.isGift()) [no]'))
+    assert.ok(!edges.includes('log-failure -> standard'))
+  })
+
+  it('wraps an else that has durable calls when the if body has none', () => {
+    assert.ok(edges.includes('not (basket.isGift()) -> plain-wrap [yes]'))
+    assert.ok(edges.includes('not (basket.isGift()) -> finish [no]'))
+    assert.ok(edges.includes('plain-wrap -> finish'))
+  })
+
+  it('keeps every node reachable', () => {
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+  })
+})
+
+describe('JavaParser source lines for End', () => {
+  it('points End at the start of a multi-line return statement', () => {
+    const lines = sourceLinesOf('JavaParallelBranches.java')
+    const end = parser.parseFile(resolve(fixturesDir, 'JavaParallelBranches.java')).nodes.find((n) => n.kind === 'end')
+    assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return new BasketResult('))
+  })
+
+  it('points End at the final return of the else if fixture', () => {
+    const lines = sourceLinesOf('JavaElseIfTry.java')
+    const end = parser.parseFile(resolve(fixturesDir, 'JavaElseIfTry.java')).nodes.find((n) => n.kind === 'end')
+    assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return new BasketResult("completed"'))
   })
 })
