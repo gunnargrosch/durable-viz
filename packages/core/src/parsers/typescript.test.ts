@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { parseFile } from '../parser.js'
 import { TypeScriptParser } from './typescript.js'
 import { renderMermaid } from '../renderers/mermaid.js'
 
@@ -225,7 +226,7 @@ describe('TypeScriptParser', () => {
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
-    assert.equal(parallel.completionConfig, 'first successful')
+    assert.equal(parallel.completionConfig, 'min successful: 1')
   })
 
   it('detects nestingType on map node', () => {
@@ -234,13 +235,13 @@ describe('TypeScriptParser', () => {
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map, 'Should find map node')
     assert.equal(map.nestingType, 'FLAT')
-    assert.equal(map.completionConfig, 'all completed')
+    assert.equal(map.completionConfig, 'tolerated failure percentage: 100')
   })
 
   it('detects tenantId on invoke node', () => {
     const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
 
-    const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'fulfillment-service')
+    const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'tenant-fulfillment')
     assert.ok(invoke, 'Should find invoke node')
     assert.equal(invoke.tenantId, 'tenant-abc-123')
   })
@@ -532,5 +533,20 @@ describe('TypeScriptParser source lines for End', () => {
     const lines = readFileSync(file, 'utf-8').split('\n')
     const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
     assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return runMicrovmSession('))
+  })
+})
+
+describe('TypeScriptParser: SDK 3.x config objects', () => {
+  const graph = parseFile(resolve(fixturesDir, 'typescript_sdk3_config.ts'))
+  const byKind = (kind: string) => graph.nodes.find((node) => node.kind === kind)
+
+  it('should read nesting and threshold completion configs', () => {
+    assert.equal(byKind('parallel')?.nestingType, 'FLAT')
+    assert.equal(byKind('parallel')?.completionConfig, 'min successful: 1')
+    assert.equal(byKind('map')?.completionConfig, 'tolerated failure percentage: 25, tolerated failure count: 2')
+  })
+
+  it('should treat withRetry without a child context as FLAT', () => {
+    assert.equal(byKind('withRetry')?.nestingType, 'FLAT')
   })
 })

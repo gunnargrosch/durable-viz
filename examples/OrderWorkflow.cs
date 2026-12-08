@@ -11,6 +11,7 @@ using Amazon.Lambda.Core;
 using Amazon.Lambda.DurableExecution;
 using Amazon.Lambda.RuntimeSupport;
 using Amazon.Lambda.Serialization.SystemTextJson;
+using Microsoft.Extensions.Logging;
 
 namespace OrderProcessor;
 
@@ -60,7 +61,7 @@ public class Function
 
         // Wait for warehouse processing
         await ctx.WaitAsync(
-            TimeSpan.FromHours(2),
+            TimeSpan.FromMinutes(5),
             name: "warehouse-processing");
 
         // High-value orders need manager approval

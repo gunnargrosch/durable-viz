@@ -47,7 +47,7 @@ async fn handler(
 
     // A chained invoke of another durable function, tenant-isolated.
     let delegated = ctx
-        .invoke::<serde_json::Value>("fulfillment-service", serde_json::json!({ "order": event }))
+        .invoke::<serde_json::Value>("tenant-fulfillment", serde_json::json!({ "order": event }))
         .name("delegate-fulfillment")
         .tenant_id("tenant-abc-123")
         .await?;

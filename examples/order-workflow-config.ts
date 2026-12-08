@@ -12,7 +12,6 @@ import {
   withRetry,
   defaultSerdes,
   NestingType,
-  CompletionConfig,
   StepSemantics,
   type DurableContext,
 } from '@aws/durable-execution-sdk-js'
@@ -53,8 +52,8 @@ export const handler = withDurableExecution(async (
       },
     },
   ], {
-    nestingType: NestingType.FLAT,
-    completionConfig: CompletionConfig.firstSuccessful(),
+    nesting: NestingType.FLAT,
+    completionConfig: { minSuccessful: 1 },
   })
 
   // Map with FLAT nesting and allCompleted completion
@@ -65,13 +64,13 @@ export const handler = withDurableExecution(async (
       })
     },
     {
-      nestingType: NestingType.FLAT,
-      completionConfig: CompletionConfig.allCompleted(),
+      nesting: NestingType.FLAT,
+      completionConfig: { toleratedFailurePercentage: 100 },
     },
   )
 
   // Invoke with tenant isolation
-  const shipment = await context.invoke('fulfillment-service', 'fulfillment-service',
+  const shipment = await context.invoke('fulfillment-service', 'tenant-fulfillment',
     {
       orderId: event.orderId,
     },
@@ -88,7 +87,7 @@ export const handler = withDurableExecution(async (
       })
     },
     {
-      isVirtual: true,
+      virtualContext: true,
       subType: 'Settlement',
     },
   )
@@ -104,7 +103,7 @@ export const handler = withDurableExecution(async (
     },
     {
       retryStrategy: createRetryStrategy({ maxAttempts: 3 }),
-      virtualContext: true,
+      wrapWithRunInChildContext: false,
     },
   ) as unknown
 

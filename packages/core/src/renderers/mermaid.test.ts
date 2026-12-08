@@ -79,7 +79,7 @@ describe('renderMermaid', () => {
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation')
-    assert.ok(output.includes('first successful'), 'Should show completion config annotation')
+    assert.ok(output.includes('min successful: 1'), 'Should show completion config annotation')
     assert.ok(output.includes('AtMostOncePerRetry'), 'Should show step semantics annotation')
     assert.ok(output.includes('tenant tenant-abc-123'), 'Should show tenant ID annotation')
   })

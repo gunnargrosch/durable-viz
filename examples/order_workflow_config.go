@@ -94,7 +94,7 @@ func handler(ctx durable.Context, event OrderEvent) (any, error) {
 	charge := durable.StepAsync(ctx, "charge-async", func(sc durable.StepContext) (string, error) {
 		return "charge-1", nil
 	})
-	notify := durable.InvokeAsync[string](ctx, "notify-async", "notify-fn:$LATEST", event.OrderID)
+	notify := durable.InvokeAsync[string](ctx, "notify-async", "notify-async-fn:$LATEST", event.OrderID)
 
 	if _, err := durable.All(ctx, "await-all", []*durable.Future[string]{charge, notify}); err != nil {
 		return nil, err

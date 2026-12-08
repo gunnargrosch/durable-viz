@@ -110,7 +110,7 @@ describe('CSharpParser', () => {
     assert.ok(start?.sourceLine, 'Start should have a source line')
     assert.ok(end?.sourceLine, 'End should have a source line')
     assert.ok(end!.sourceLine! > start!.sourceLine!, 'End should follow Start')
-    assert.equal(end!.sourceLine, 84, 'End should land on the last statement, not the closing brace')
+    assert.equal(end!.sourceLine, 85, 'End should land on the last statement, not the closing brace')
   })
 
   it('parses nullable and array generic types in WrapAsync and the workflow signature', () => {

@@ -187,6 +187,8 @@ function getNestingType(call: CallExpression): string | undefined {
   if (text.includes('NestingType.FLAT') || text.includes('nestingType\\s*:\\s*[\'"]FLAT[\'"]') || text.match(/nestingType\s*:\s*['"]FLAT['"]/)) return 'FLAT'
   if (text.match(/isVirtual\s*:\s*true/)) return 'FLAT'
   if (text.includes('virtualContext') && text.match(/virtualContext\s*:\s*true/)) return 'FLAT'
+  // withRetry in SDK 3.x: attempts stay in the parent context unless wrapped in a child context.
+  if (text.match(/wrapWithRunInChildContext\s*:\s*false/)) return 'FLAT'
   return undefined
 }
 
@@ -197,8 +199,13 @@ function getCompletionConfig(call: CallExpression): string | undefined {
   const text = codeText(lastArg)
   const methodMatch = text.match(/CompletionConfig\.(\w+)\(/)
   if (methodMatch) return methodMatch[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
-  const propMatch = text.match(/completionConfig\s*:\s*\{[^}]*?\}/)
-  if (propMatch) return propMatch[0].replace(/\s+/g, ' ')
+  const propMatch = text.match(/completionConfig\s*:\s*\{([^}]*?)\}/)
+  if (propMatch) {
+    // SDK 3.x threshold form, for example { minSuccessful: 1 } becomes "min successful: 1".
+    const fields = [...propMatch[1].matchAll(/(\w+)\s*:\s*([^,]+)/g)]
+      .map(([, key, value]) => `${key.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${value.trim()}`)
+    return fields.length > 0 ? fields.join(', ') : propMatch[0].replace(/\s+/g, ' ')
+  }
   return undefined
 }
 

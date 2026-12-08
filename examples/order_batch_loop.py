@@ -3,8 +3,37 @@
 Run: npx durable-viz examples/order_batch_loop.py --open
 """
 
-from aws_durable_execution_sdk_python import DurableContext, durable_execution
+from aws_durable_execution_sdk_python import DurableContext, StepContext, durable_execution, durable_step
 from aws_durable_execution_sdk_python.config import Duration
+
+
+@durable_step
+def load_batch(step_context: StepContext, event: dict) -> dict:
+    return {"count": len(event["orders"])}
+
+
+@durable_step
+def validate_order(step_context: StepContext, order: dict) -> dict:
+    return {"id": order["id"], "valid": True}
+
+
+@durable_step
+def charge_order(step_context: StepContext, order: dict) -> dict:
+    return {"id": order["id"], "charged": True}
+
+
+@durable_step
+def check_settlement(step_context: StepContext, event: dict) -> dict:
+    return {"settled": False}
+
+
+@durable_step
+def send_summary(step_context: StepContext, event: dict) -> dict:
+    return {"status": "completed"}
+
+
+def notify_manager(callback_id: str) -> None:
+    print(f"Approval needed: {callback_id}")
 
 
 @durable_execution

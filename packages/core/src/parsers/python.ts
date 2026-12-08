@@ -284,6 +284,8 @@ function splitTopLevel(text: string): { text: string; start: number }[] {
   let depth = 0
   let quote: string | null = null
   let start = 0
+  // Inside a lambda's parameter list (`lambda ctx, item: ...`), commas don't end the argument.
+  let inLambdaParams = false
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
     if (quote) {
@@ -295,7 +297,12 @@ function splitTopLevel(text: string): { text: string; start: number }[] {
       depth++
     } else if (ch === ')' || ch === ']' || ch === '}') {
       depth--
-    } else if (ch === ',' && depth === 0) {
+    } else if (depth === 0 && !inLambdaParams && /^lambda\b/.test(text.slice(i)) && !/\w/.test(text[i - 1] ?? '')) {
+      inLambdaParams = true
+      i += 'lambda'.length - 1
+    } else if (ch === ':' && depth === 0 && inLambdaParams) {
+      inLambdaParams = false
+    } else if (ch === ',' && depth === 0 && !inLambdaParams) {
       parts.push({ text: text.slice(start, i), start })
       start = i + 1
     }
@@ -808,9 +815,19 @@ function extractNodes(
         }
 
         if (info.kind === 'invoke') {
-          const fnMatch = line.match(/function_name\s*=\s*["']([^"']+)["']/)
-            ?? line.match(/invoke\s*\(\s*["']([^"']+)["']/)
-          if (fnMatch) node.target = fnMatch[1]
+          // invoke(function_name, payload, name=None, config=None): The label is the
+          // operation name, the target is the function. Arguments can span lines.
+          const span = callSpan(lines, i)
+          const openIdx = span.text.search(/\.invoke\s*\(/)
+          const callArgs = openIdx === -1 ? [] : parseArgsAt(span.text, span.text.indexOf('(', openIdx))
+          const positional = callArgs.filter((arg) => arg.keyword === undefined)
+          const functionArg = callArgs.find((arg) => arg.keyword === 'function_name') ?? positional[0]
+          const nameValue = callArgs.find((arg) => arg.keyword === 'name') ?? positional[2]
+          const target = functionArg && stringLiteral(functionArg.value)
+          const operationName = nameValue && stringLiteral(nameValue.value)
+          if (target) node.target = target
+          if (operationName) node.label = operationName
+          else if (target) node.label = target
           const tenantMatch = extractPythonConfig(lines, i).tenantId
           if (tenantMatch) node.tenantId = tenantMatch
         }

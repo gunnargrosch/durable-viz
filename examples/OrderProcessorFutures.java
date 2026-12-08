@@ -3,8 +3,6 @@ package com.example.orders;
 import software.amazon.lambda.durable.DurableHandler;
 import software.amazon.lambda.durable.DurableContext;
 import software.amazon.lambda.durable.DurableFuture;
-import software.amazon.lambda.durable.StepContext;
-import software.amazon.lambda.durable.config.Duration;
 import software.amazon.lambda.durable.config.StepConfig;
 import software.amazon.lambda.durable.config.StepSemantics;
 import software.amazon.lambda.durable.config.InvokeConfig;
@@ -19,7 +17,7 @@ import software.amazon.lambda.durable.config.RunInChildContextConfig;
 public class OrderProcessorFutures extends DurableHandler<Order, OrderResult> {
 
     @Override
-    protected OrderResult handleRequest(Order order, DurableContext ctx) {
+    public OrderResult handleRequest(Order order, DurableContext ctx) {
         // Step with AtMostOncePerRetry semantics
         ctx.step("validate-order", Order.class,
             stepCtx -> validateOrder(order),
@@ -51,7 +49,7 @@ public class OrderProcessorFutures extends DurableHandler<Order, OrderResult> {
                 .build());
 
         // Invoke with tenant isolation
-        var shipment = ctx.invoke("fulfillment-service",
+        var shipment = ctx.invoke("fulfillment-service", "tenant-fulfillment",
             new ShipmentRequest(order.getId()),
             ShipmentResult.class,
             InvokeConfig.builder()
@@ -60,30 +58,30 @@ public class OrderProcessorFutures extends DurableHandler<Order, OrderResult> {
 
         // withRetry with FLAT child context
         var retryResult = ctx.withRetry("retry-fulfillment",
-            (attempt, retryCtx) -> retryCtx.step("fulfillment-attempt-" + attempt, OrderResult.class,
-                sc -> validateOrder(order)),
+            (attempt, retryCtx) -> retryCtx.step("fulfillment-attempt-" + attempt, String.class,
+                sc -> validateOrder(order).getId()),
             WithRetryConfig.builder()
                 .wrapInChildContext(true)
                 .build());
 
         // Run in child context with FLAT nesting
-        var childResult = ctx.runInChildContext("isolated-logic", OrderResult.class,
-            childCtx -> childCtx.step("inner-step", OrderResult.class,
+        var childResult = ctx.runInChildContext("isolated-logic", Order.class,
+            childCtx -> childCtx.step("inner-step", Order.class,
                 sc -> validateOrder(order)),
             RunInChildContextConfig.builder()
                 .isVirtual(true)
                 .build());
 
         // DurableFuture.allOf - combine multiple async operations
-        var future1 = ctx.stepAsync("async-validate", Order.class,
-            stepCtx -> validateOrder(order));
-        var future2 = ctx.invokeAsync("async-fulfillment",
+        var future1 = ctx.stepAsync("async-validate", ShipmentResult.class,
+            stepCtx -> new ShipmentResult());
+        var future2 = ctx.invokeAsync("async-fulfillment", "async-fulfillment",
             new ShipmentRequest(order.getId()),
             ShipmentResult.class);
         var allResults = DurableFuture.allOf(future1, future2);
 
         // DurableFuture.anyOf - wait for first async operation to complete
-        var asyncInv = ctx.invokeAsync("any-fulfillment",
+        var asyncInv = ctx.invokeAsync("any-fulfillment", "any-fulfillment",
             new ShipmentRequest(order.getId()),
             ShipmentResult.class);
         var firstResult = DurableFuture.anyOf(asyncInv);
@@ -99,13 +97,29 @@ public class OrderProcessorFutures extends DurableHandler<Order, OrderResult> {
     private Reservation reserveInventory(Order order) { return new Reservation(); }
     private Payment processPayment(Order order) { return new Payment(); }
     private OrderResult processItem(Order order) { return new OrderResult("processed", order.getId()); }
-    private void sendConfirmation(Order order) { }
+    private Void sendConfirmation(Order order) { return null; }
 }
 
 // Stub types for compilation
-class Order { String getId() { return ""; } java.util.List<Order> getItems() { return java.util.List.of(); } }
-class OrderResult { OrderResult(String s, String id) {} }
-class Reservation {}
-class Payment {}
-class ShipmentRequest { ShipmentRequest(String id) {} }
-class ShipmentResult {}
+class Order {
+    private String id = "";
+    private java.util.List<Order> items = java.util.List.of();
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public java.util.List<Order> getItems() { return items; }
+    public void setItems(java.util.List<Order> items) { this.items = items; }
+}
+class OrderResult {
+    public String status;
+    public String orderId;
+    public OrderResult() {}
+    OrderResult(String status, String orderId) { this.status = status; this.orderId = orderId; }
+}
+class Reservation { public boolean reserved = true; }
+class Payment { public boolean charged = true; }
+class ShipmentRequest {
+    public String orderId;
+    public ShipmentRequest() {}
+    ShipmentRequest(String orderId) { this.orderId = orderId; }
+}
+class ShipmentResult { public boolean ok; }
