@@ -81,7 +81,7 @@ describe('JavaParser', () => {
     assert.ok(start?.sourceLine, 'Start should have a source line')
     assert.ok(end?.sourceLine, 'End should have a source line')
     assert.ok(end!.sourceLine! > start!.sourceLine!, 'End should follow Start')
-    assert.equal(end!.sourceLine, 53, 'End should land on the last statement, not the closing brace')
+    assert.equal(end!.sourceLine, 59, 'End should land on the last statement, not the closing brace')
   })
 
   it('detects the OpenTelemetry plugin registration', () => {
@@ -176,7 +176,7 @@ describe('JavaParser', () => {
   it('extracts tenantId from invoke config', () => {
     const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
 
-    const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'fulfillment-service')
+    const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'tenant-fulfillment')
     assert.ok(invoke, 'Should find invoke node')
     assert.equal(invoke.tenantId, 'tenant-abc-123')
   })

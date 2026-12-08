@@ -13,7 +13,6 @@ from aws_durable_execution_sdk_python.config import (
     Duration,
     CallbackConfig,
     StepConfig,
-    create_retry_strategy,
 )
 
 

@@ -19,8 +19,10 @@ from aws_durable_execution_sdk_python.config import (
     NestingType,
     ParallelBranch,
     MapConfig,
-    create_retry_strategy,
+    ParallelConfig,
+    InvokeConfig,
 )
+from aws_durable_execution_sdk_python.retries import RetryStrategyConfig, create_retry_strategy
 
 
 @durable_step
@@ -56,10 +58,10 @@ def handler(event: dict, context: DurableContext) -> dict:
             ParallelBranch(func=lambda ctx: ctx.step(lambda sc: {}, name="process-payment"), name="process-payment"),
         ],
         name="prepare-order",
-        config={
-            "nesting_type": NestingType.FLAT,
-            "completion_config": CompletionConfig.first_successful(),
-        },
+        config=ParallelConfig(
+            nesting_type=NestingType.FLAT,
+            completion_config=CompletionConfig.first_successful(),
+        ),
     )
 
     # Map with FLAT nesting and completion config
@@ -77,10 +79,10 @@ def handler(event: dict, context: DurableContext) -> dict:
 
     # Invoke with tenant isolation
     context.invoke(
-        function_name="fulfillment-service",
+        function_name="tenant-fulfillment",
         payload={"order_id": order_id},
         name="invoke_fulfillment",
-        config={"tenant_id": "tenant-abc-123"},
+        config=InvokeConfig(tenant_id="tenant-abc-123"),
     )
 
     # with_retry for a flaky external call
@@ -96,7 +98,7 @@ def handler(event: dict, context: DurableContext) -> dict:
         context,
         retry_fulfill,
         WithRetryConfig(
-            retry_strategy=create_retry_strategy(max_attempts=3),
+            retry_strategy=create_retry_strategy(RetryStrategyConfig(max_attempts=3)),
         ),
         name="retry-fulfillment",
     )

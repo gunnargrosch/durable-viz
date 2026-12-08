@@ -2,7 +2,7 @@
  * Render a WorkflowGraph as a Mermaid flowchart.
  */
 
-import { buildEdges, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
+import { buildEdges, edgeKey, type NodeKind, type OverlayNode, type RunOverlay, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
 import { cardGroupForKind, cardIconForKind, cardKindLabel } from './card-theme.js'
 
 export interface MermaidOptions {
@@ -13,6 +13,73 @@ export interface MermaidOptions {
    * card theme CSS (see card-theme.ts). Defaults to "classic".
    */
   style?: 'classic' | 'card'
+  /**
+   * A deployed run to draw on the graph (card style only). Nodes get a status
+   * class and run details, and nodes and edges the run did not reach are dimmed.
+   */
+  overlay?: RunOverlay
+}
+
+const RUN_STATUS_LABEL: Record<OverlayNode['status'], string> = {
+  running: 'running',
+  retrying: 'retrying',
+  waiting: 'waiting',
+  callback: 'waiting for callback',
+  succeeded: 'succeeded',
+  failed: 'failed',
+  timedOut: 'timed out',
+  stopped: 'stopped',
+  cancelled: 'cancelled',
+  notRun: 'not run',
+}
+
+/** Run kinds from @durable-viz/runtime, drawn with the closest static kind's icon. */
+const RUN_KIND_AS_NODE_KIND: Record<string, NodeKind> = {
+  step: 'step',
+  wait: 'wait',
+  callback: 'createCallback',
+  waitForCallback: 'waitForCallback',
+  waitForCondition: 'waitForCondition',
+  invoke: 'invoke',
+  parallel: 'parallel',
+  branch: 'runInChildContext',
+  map: 'map',
+  iteration: 'runInChildContext',
+  context: 'runInChildContext',
+}
+
+/** Format a duration for a card, for example 850 ms, 4.2 s, 3 min. */
+export function formatDuration(ms: number): string {
+  if (ms < 1) return '<1 ms'
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`
+  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(ms < 600_000 ? 1 : 0)} min`
+  return `${(ms / 3_600_000).toFixed(1)} h`
+}
+
+/** Run details for a card: status, how many times it ran, attempts and time. */
+function runMeta(run: OverlayNode): string {
+  const parts = [RUN_STATUS_LABEL[run.status]]
+  if (run.runIds.length > 1) parts.push(`x${run.runIds.length}`)
+  if (run.attempts > Math.max(run.runIds.length, 1)) parts.push(`${run.attempts} attempts`)
+  if (run.durationMs !== undefined) parts.push(formatDuration(run.durationMs))
+  return `<span class='dv-run'><span class='dv-run-dot'></span>${escQuoted(parts.join(' · '))}</span>`
+}
+
+/** Hover text for a card with run details: Status, runs, attempts, time and the last error. */
+function runTooltip(run: OverlayNode): string {
+  const lines = [`Status: ${RUN_STATUS_LABEL[run.status]}`]
+  if (run.runIds.length > 1) lines.push(`Ran ${run.runIds.length} times`)
+  if (run.attempts > 0) lines.push(`Attempts: ${run.attempts}`)
+  if (run.durationMs !== undefined) lines.push(`Time: ${formatDuration(run.durationMs)}`)
+  if (run.error) lines.push(`Error: ${run.error}`)
+  // Mermaid entity codes keep quotes and line breaks out of the label syntax.
+  return escQuoted(lines.join('\n')).replace(/'/g, '#39;').replace(/\n/g, '#10;')
+}
+
+/** CSS class for a run status, for example dv-run-timedout. */
+function runClass(status: OverlayNode['status']): string {
+  return `dv-run-${status.toLowerCase()}`
 }
 
 /** Escape text for use inside Mermaid node labels. */
@@ -69,7 +136,7 @@ function buildCardMeta(node: WorkflowNode): string {
 }
 
 /** Card-style node: terminals are circles, everything else is a rectangle with an icon and two text lines. */
-function cardShape(node: WorkflowNode): string {
+function cardShape(node: WorkflowNode, run?: OverlayNode): string {
   if (node.kind === 'start' || node.kind === 'end') {
     return `(("<span class='dv-terminal-label'>${escQuoted(node.label)}</span>"))`
   }
@@ -77,7 +144,9 @@ function cardShape(node: WorkflowNode): string {
   const iconHtml = icon ? `<span class='dv-icon dv-i-${icon}'></span>` : ''
   const name = escQuoted(node.label)
   const kindLabel = cardKindLabel(node)
-  return `["<div class='dv-card'>${iconHtml}<span class='dv-text'><span class='dv-kind'>${kindLabel}</span><span class='dv-name'>${name}</span>${buildCardMeta(node)}</span></div>"]`
+  const runHtml = run ? runMeta(run) : ''
+  const tooltip = run ? ` title='${runTooltip(run)}'` : ''
+  return `["<div class='dv-card'${tooltip}>${iconHtml}<span class='dv-text'><span class='dv-kind'>${kindLabel}</span><span class='dv-name'>${name}</span>${buildCardMeta(node)}${runHtml}</span></div>"]`
 }
 
 function shapeForKind(node: WorkflowNode): string {
@@ -184,8 +253,21 @@ function styleForKind(node: WorkflowNode): string | undefined {
 export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): string {
   const direction = options?.direction ?? 'TD'
   const card = options?.style === 'card'
-  const shape = card ? cardShape : shapeForKind
+  const overlay = card ? options?.overlay : undefined
+  const shape = card
+    ? (node: WorkflowNode) => cardShape(node, overlay?.nodes[node.id])
+    : shapeForKind
   const lines: string[] = [`graph ${direction}`]
+
+  // Mermaid numbers links in the order they are written. Untaken ones are dimmed by index.
+  const takenEdges = new Set(overlay?.takenEdges ?? [])
+  let linkIndex = 0
+  const dimmedLinks: number[] = []
+  const pushEdge = (indent: string, edge: WorkflowEdge, key: string) => {
+    lines.push(`${indent}${renderEdge(edge)}`)
+    if (overlay && !takenEdges.has(key)) dimmedLinks.push(linkIndex)
+    linkIndex++
+  }
   if (graph.otel) {
     const mode = graph.otel.environmentVariable
       ? `selected by ${graph.otel.environmentVariable}${graph.otel.modes?.length ? ` (${graph.otel.modes.join(' or ')})` : ''}`
@@ -236,7 +318,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       const subId = `sub_${node.id}`
       lines.push(`  subgraph ${subId}[" "]`)
       lines.push(`    ${node.id}${shape(node)}`)
-      lines.push(`    ${node.id} -.-> ${node.children![0].id}`)
+      pushEdge('  ', { from: node.id, to: node.children![0].id, style: 'back' }, edgeKey({ from: node.id, to: node.children![0].id }))
       for (const child of node.children!) {
         allNodes.push(child)
         lines.push(`    ${child.id}${shape(child)}`)
@@ -245,7 +327,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       for (const child of node.children!) childExits.set(child.id, exitIds(child))
       for (const edge of buildEdges(node.children!)) {
         for (const from of childExits.get(edge.from) ?? [edge.from]) {
-          lines.push(`  ${renderEdge({ ...edge, from })}`)
+          pushEdge('  ', { ...edge, from }, edgeKey(edge))
         }
       }
       lines.push('  end')
@@ -275,8 +357,30 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // nested operation, not from the container node itself.
   for (const edge of graph.edges) {
     for (const from of topLevelExits.get(edge.from) ?? [edge.from]) {
-      lines.push(renderEdge({ ...edge, from }))
+      pushEdge('', { ...edge, from }, edgeKey(edge))
     }
+  }
+
+  // Run operations that match nothing in the source, in a group of their own.
+  const unmatchedRuns = new Map<string, OverlayNode>()
+  if (overlay && overlay.unmatched.length > 0) {
+    lines.push(`  subgraph sub_unmatched["Not in source"]`)
+    overlay.unmatched.forEach((run, index) => {
+      const node: WorkflowNode = {
+        id: `unmatched_${index}`,
+        kind: RUN_KIND_AS_NODE_KIND[run.kind] ?? 'step',
+        label: run.name ?? run.kind,
+      }
+      const runNode: OverlayNode = { runIds: [run.id], status: run.status, attempts: 0 }
+      allNodes.push(node)
+      unmatchedRuns.set(node.id, runNode)
+      lines.push(`    ${node.id}${cardShape(node, runNode)}`)
+    })
+    lines.push('  end')
+  }
+
+  if (dimmedLinks.length > 0) {
+    lines.push(`  linkStyle ${dimmedLinks.join(',')} stroke-opacity:0.25`)
   }
 
   lines.push('')
@@ -285,15 +389,21 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   for (const node of allNodes) {
     if (card) {
       lines.push(`  class ${node.id} dv-${cardGroupForKind(node.kind)}`)
+      const run = overlay?.nodes[node.id] ?? unmatchedRuns.get(node.id)
+      if (run) lines.push(`  class ${node.id} ${runClass(run.status)}`)
       continue
     }
     const style = styleForKind(node)
     if (style) lines.push(`  ${style}`)
   }
 
-  // Click callbacks for nodes with source lines
+  // Click callbacks. With a run drawn, a node with run data opens its details
+  // (onRunNodeClick with the node id). Other nodes jump to their source line.
   for (const node of allNodes) {
-    if (node.sourceLine != null) {
+    // Start and End open the details of the execution as a whole.
+    if (overlay && (overlay.nodes[node.id] || unmatchedRuns.has(node.id) || node.kind === 'start' || node.kind === 'end')) {
+      lines.push(`  click ${node.id} call onRunNodeClick("${node.id}")`)
+    } else if (node.sourceLine != null) {
       lines.push(`  click ${node.id} call onNodeClick(${node.sourceLine})`)
     }
   }

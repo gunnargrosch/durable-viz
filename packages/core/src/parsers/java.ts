@@ -451,12 +451,6 @@ function extractNestedLambdaNodes(
 
   const arrowIdx = body.indexOf('->', methodAt)
   if (arrowIdx === -1) return []
-  const braceIdx = body.indexOf('{', arrowIdx)
-  if (braceIdx === -1) return []
-
-  // Stop if the brace belongs to a later chain or another method.
-  const nextTerminator = body.indexOf(';', arrowIdx)
-  if (nextTerminator !== -1 && nextTerminator < braceIdx) return []
 
   const prefix = body.slice(callStart, arrowIdx).trimEnd()
   const parenParams = prefix.match(/\(([^()]*)\)\s*$/)
@@ -466,6 +460,28 @@ function extractNestedLambdaNodes(
   const paramIndex = /withRetry/i.test(method) ? 1 : 0
   const childContextName = params[paramIndex]
   if (!childContextName) return []
+
+  const bodyStart = arrowIdx + 2 + (body.slice(arrowIdx + 2).length - body.slice(arrowIdx + 2).trimStart().length)
+  if (body[bodyStart] !== '{') {
+    // An expression body, as in `childCtx -> childCtx.step(...)`, runs to the comma or
+    // parenthesis that closes the lambda argument.
+    let depth = 0
+    let end = bodyStart
+    for (; end < body.length; end++) {
+      const ch = body[end]
+      if (ch === '"') {
+        end = body.indexOf('"', end + 1)
+        if (end === -1) return []
+      } else if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        if (depth === 0) break
+        depth--
+      } else if ((ch === ',' || ch === ';') && depth === 0) break
+    }
+    const expressionLine = baseLineOffset + body.slice(0, bodyStart).split('\n').length - 1
+    return extractNodes(body.slice(bodyStart, end), [childContextName], helpers, visited, source, expressionLine)
+  }
+  const braceIdx = bodyStart
 
   const childBody = extractJavaBlock(body, braceIdx + 1)
   const braceLine = baseLineOffset + body.slice(0, braceIdx).split('\n').length - 1

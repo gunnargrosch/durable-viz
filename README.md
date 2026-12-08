@@ -8,9 +8,9 @@
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-green)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Visualize and build [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Turn your handler code into a flowchart, or design a workflow from scratch and generate boilerplate code — no deployment or execution required.
+Visualize and build [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Turn your handler code into a flowchart, or design a workflow from scratch and generate boilerplate code. Neither needs a deployment. When you have one, you can also [draw a deployed execution](#deployed-executions) on top of the handler, to see which path it took, what failed and what retried.
 
-Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.0, Python 3.0, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
+Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
 
 <p align="center">
   <picture>
@@ -26,6 +26,7 @@ Read the [blog post](https://dev.to/gunnargrosch/visualizing-aws-lambda-durable-
 - [Quick Start](#quick-start)
 - [VS Code Extension](#vs-code-extension)
 - [CLI Reference](#cli-reference)
+- [Deployed Executions](#deployed-executions)
 - [Supported Primitives](#supported-primitives)
 - [How It Works](#how-it-works)
 - [Examples](#examples)
@@ -118,6 +119,7 @@ code --install-extension durable-viz-*.vsix
 | --- | --- | --- |
 | **View** | `Durable Viz: Open Lambda Durable Function Workflow` | Code → Diagram. Parses the active file and renders a Mermaid flowchart. |
 | **Build** | `Durable Viz: Build Workflow Diagram` | Diagram → Code. Visual canvas for designing workflows and generating handler boilerplate. |
+| **Execution** | `Durable Viz: Show Execution` | Deployed run → Diagram. Draws a durable execution over the open handler. See [Deployed Executions](#deployed-executions). |
 
 ### View Mode Usage
 
@@ -139,10 +141,11 @@ The diagram appears in a side panel. It auto-refreshes when you save the file.
 | **Direction toggle** | Switch between top-down (TD) and left-right (LR) layout |
 | **Save PNG** | Export the diagram as a high-resolution transparent PNG |
 | **Source view** | View the raw Mermaid syntax or JSON graph |
+| **Execution** | Pick a deployed execution and draw it on the diagram |
 
 ### Build Mode
 
-Build mode is a visual workflow designer that runs in a VS Code webview panel. It does not require a source file — the canvas is blank when you start.
+Build mode is a visual workflow designer that runs in a VS Code webview panel. It does not require a source file. The canvas is blank when you start.
 
 #### Workflow
 
@@ -179,19 +182,26 @@ The extension activates for `.ts`, `.js`, `.py`, `.java`, `.cs`, `.rs`, and `.go
 ## CLI Reference
 
 ```
-Usage: durable-viz [options] <file>
+Usage: durable-viz [options] [file]
 
 Arguments:
-  file                  Path to a durable function handler file
+  file                          Path to a durable function handler file
 
 Options:
-  -d, --direction <dir> Graph direction: TD (top-down) or LR (left-right) (default: "TD")
-  -n, --name <name>     Override the workflow name
-  --json                Output the raw workflow graph as JSON
-  -o, --open            Open the diagram in your browser
-  -V, --version         Output the version number
-  -h, --help            Display help
+  -d, --direction <dir>         Graph direction: TD (top-down) or LR (left-right) (default: "TD")
+  -n, --name <name>             Override the workflow name
+  --json                        Output the raw workflow graph as JSON
+  -o, --open                    Open the diagram in your browser
+  --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
+  --history <file>              Show an execution from a saved get-durable-execution-history file
+  --profile <name>              AWS profile (defaults to AWS_PROFILE, then default)
+  --region <region>             AWS Region (defaults to the region in the ARN)
+  --date-format <format>        Date format on the --open page of a run, locale or iso (default: "locale")
+  -V, --version                 Output the version number
+  -h, --help                    Display help
 ```
+
+The file is optional when you pass `--durable-execution-arn` or `--history`.
 
 ### Output Formats
 
@@ -212,6 +222,106 @@ durable-viz handler.ts --open
 ```shell
 durable-viz handler.ts --json
 ```
+
+## Deployed Executions
+
+The static diagram shows every path a handler can take. To see the path a real run took, draw a deployed durable execution over the handler. Each operation gets its status, how many times it ran, its attempts and its time. Operations the run never reached are dimmed, and so are the edges it didn't follow. A failed step gets a red border, and hovering a node shows its last error.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/execution-overlay-dark.png">
+    <img src="docs/execution-overlay-light.png" alt="The step-retries handler with a failed run drawn over it: record-start succeeded, flaky-call succeeded after 3 attempts, and broken-call failed after 2 attempts with a red border" width="640">
+  </picture>
+</p>
+
+Everything here is read-only. durable-viz doesn't send callbacks, stop executions or change anything in your account.
+
+### From the CLI
+
+```shell
+# Over the handler: a text summary in the terminal
+npx durable-viz src/handler.ts --durable-execution-arn arn:aws:lambda:us-east-1:123456789012:function:orders:3/durable-execution/run-42/abc123
+
+# The same in the browser
+npx durable-viz src/handler.ts --durable-execution-arn <arn> --open
+
+# Without source: the run on its own
+npx durable-viz --durable-execution-arn <arn> --open
+
+# Graph, overlay and run as JSON
+npx durable-viz src/handler.ts --durable-execution-arn <arn> --json
+```
+
+Credentials come from the same chain as the AWS CLI: `--profile`, then `AWS_PROFILE`, environment variables, SSO and assume-role profiles. The region comes from the ARN. If you pass `--region` and it doesn't match the ARN, the command stops with an error.
+
+You can also work offline from a saved history:
+
+```shell
+aws lambda get-durable-execution-history --durable-execution-arn <arn> > history.json
+npx durable-viz src/handler.ts --history history.json --open
+```
+
+### From VS Code
+
+Run **Durable Viz: Show Execution**, or click **Execution** in the diagram panel. Pick a profile, a region and a durable function, and the panel opens on its newest execution. Your choices are remembered per workspace. The `durable-viz.aws.profile` and `durable-viz.aws.region` settings set the first choice.
+
+The banner above the diagram has the run's controls:
+
+| Control | What it does |
+| --- | --- |
+| Execution dropdown | Switches between the function's 50 most recent executions |
+| **Live** | Shown while a run is going. Reads the run again every 5 seconds, slowing to 30 seconds while nothing changes, and updates the panel in place without moving your zoom. Pauses while the panel is hidden and stops when the run finishes |
+| **Details** | The execution as a whole (see below) |
+| **Console** | Opens the execution in the Lambda console |
+| **Refresh** | Loads the run and the execution list again |
+| **Clear** | Back to the plain diagram |
+
+**Live** is on by default. The `durable-viz.aws.livePolling` setting changes that, and the panel remembers your last choice. If a check fails, for example because an SSO session expired, polling stops and shows the error once. Check the box again to restart it.
+
+### Run details
+
+With a run drawn, clicking a node opens its details instead of jumping to the code:
+- **Status and timing:** Status, start time and duration of each run. Loop iterations and map items are listed one by one.
+- **Attempts:** Every attempt of a step, with its result, its error and the retry delay.
+- **Other fields:** The invoke target and tenant, the callback id, any custom sub type, and the operation id.
+- **Go to line:** Jumps to the operation in the handler.
+- **Load input and result:** Fetches the operation's payloads, error data and stack traces. Nothing is fetched until you click it.
+
+Click **Start**, **End** or **Details** for the execution as a whole: Status, timing, invocations, name, invocation ID, ARN, function, version, timeout, retention, X-Ray trace header, KMS key and pause details. **Load input and result** fetches the execution's own input, result and error.
+
+Nodes without run data, such as conditions, still jump to their line. The `--open` page from the CLI has the same panel, with the source line as text and no payload button, since the page doesn't call AWS.
+
+Dates use your system time zone. Their format follows VS Code's display language, or the browser's on the `--open` page, not your OS regional settings. For `2026-12-08 13:27:24` everywhere, set `durable-viz.dateFormat` to `iso`, or pass `--date-format iso`.
+
+### Versions and source drift
+
+A run is pinned to the function version it started on, but the file in your editor may be newer. The banner shows the run's version and when that version was deployed. durable-viz warns when the handler file was committed after that deploy, has uncommitted changes, or (outside git) was modified after it. Operations in the run that don't match anything in the file are drawn in a separate **Not in source** group.
+
+Lambda only returns the deployment package (a bundle, jar or binary), not your source, so durable-viz compares times rather than code.
+
+### IAM permissions
+
+The read-only views need these actions on the functions you look at:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": [
+    "lambda:ListFunctions",
+    "lambda:ListDurableExecutionsByFunction",
+    "lambda:GetDurableExecution",
+    "lambda:GetDurableExecutionHistory",
+    "lambda:GetFunctionConfiguration"
+  ],
+  "Resource": "arn:aws:lambda:us-east-1:123456789012:function:orders*"
+}
+```
+
+`lambda:ListFunctions` only supports `"Resource": "*"`, so give it its own statement if you scope the others. Without `lambda:GetFunctionConfiguration` the overlay still works, but the banner can't show when the version was deployed or check for drift.
+
+### How runs are matched to source
+
+Operations are matched container by container: Steps inside a parallel branch against that branch, steps inside a child context against its body, and so on. Within one container, an operation matches a node of the same kind with the same name. A `?` in a diagram name, as in `process-?`, matches any text, so every map item lands on the one item branch. Unnamed operations match unnamed nodes of the same kind, in order. Loop iterations all land on the same node, which then shows `x3` for three runs.
 
 ## Supported Primitives
 
@@ -325,7 +435,7 @@ Regex-based parser. Finds `durable::run(handler)` entry points (also `run_with_o
 
 ### Go
 
-Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument — `durable.Step(ctx, "greet", ...)` — so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; map callbacks are summarized as an `each item` branch containing their inner operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. Go initializer-style `if` statements (`if x, err := f(); err != nil`) are skipped so ordinary error handling is not mistaken for a workflow condition.
+Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument (`durable.Step(ctx, "greet", ...)`), so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; map callbacks are summarized as an `each item` branch containing their inner operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. Go initializer-style `if` statements (`if x, err := f(); err != nil`) are skipped so ordinary error handling is not mistaken for a workflow condition.
 
 ### Conditionals
 
@@ -394,13 +504,25 @@ durable-viz/
           mermaid.ts              # Mermaid flowchart renderer
           codegen.ts              # Handler code generation (TS/Python/Java/C#/Rust/Go)
         index.ts                  # Public API
+    runtime/                      # Deployed executions: AWS client, history fold, matching to source
+      src/
+        aws/                      # Lambda client, profiles and regions, error messages
+        fold.ts                   # GetDurableExecutionHistory events -> run tree
+        reconcile.ts              # Run tree -> overlay on a WorkflowGraph
+        render.ts                 # Standalone run graph, text summary, run banner
+        details.ts                # What the details panel shows for each node
+        details-panel.ts          # Details panel markup, CSS and script, shared by VS Code and the CLI page
+        drift.ts                  # Source changed since the deployed version?
+      test-fixtures/histories/    # Recorded runs of the examples, used by the tests
     cli/                          # npx CLI
       src/
         bin.ts                    # CLI entry point + browser HTML template
     vscode/                       # VS Code extension
       src/
-         extension.ts              # Webview panels for View and Build modes
+        extension.ts              # Webview panels for View and Build modes, live updates
+        execution.ts              # Picking and loading a deployed execution
   examples/                       # Sample handlers for each language
+  recording/                      # Deploys the examples and records their histories (see recording/README.md)
   pnpm-workspace.yaml
   tsconfig.base.json
 ```
@@ -419,10 +541,11 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 ## Limitations
 
 - **Same-file only.** Function-reference following resolves functions defined in the same file. Imported helpers from other files are not followed.
-- **Static analysis.** The parser sees all possible paths, not a specific execution. Dynamic parallel branches (from `.map()`) show all registered targets, even if a given execution only uses a subset.
+- **Static analysis.** The diagram shows all possible paths. To see the one a run took, [draw a deployed execution](#deployed-executions) over it. Dynamic parallel branches (from `.map()`) show all registered targets, even if a given execution only uses a subset.
 - **Mermaid rendering.** Arrow routing for fan-in (multiple edges converging on one node) is controlled by Mermaid's layout engine. Complex workflows with many parallel branches may have overlapping edges.
 - **Loops show structure, not control flow.** `break`, `continue`, and `else` clauses are not drawn. Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
+- **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
 - **MicroVM support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, and `vm.invoke` operations. It does not expand the extension's internal callback, launch, request, or terminate steps.
 
 ## Contributing
@@ -439,7 +562,7 @@ pnpm build
 Run the CLI locally:
 
 ```shell
-node packages/cli/dist/bin.js examples/order-workflow.ts --open
+node packages/cli/dist/bin.cjs examples/order-workflow.ts --open
 ```
 
 Test the VS Code extension by pressing `F5` in the `packages/vscode` directory to launch the Extension Development Host.

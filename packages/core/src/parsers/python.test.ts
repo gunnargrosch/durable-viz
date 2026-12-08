@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { parseFile } from '../parser.js'
 import { PythonParser } from './python.js'
 
 const parser = new PythonParser()
@@ -69,7 +70,7 @@ describe('PythonParser', () => {
 
     // Python has no closing brace, so End must land on the last statement,
     // not on a trailing blank line after it.
-    assert.equal(end!.sourceLine, 84, 'End should land on the last statement')
+    assert.equal(end!.sourceLine, 83, 'End should land on the last statement')
     const lines = readFileSync(resolve(examplesDir, 'order_processor.py'), 'utf-8').split('\n')
     assert.notEqual(lines[end!.sourceLine! - 1].trim(), '')
   })
@@ -408,5 +409,31 @@ describe('PythonParser source lines for End', () => {
     const lines = readFileSync(file, 'utf-8').split('\n')
     const end = parser.parseFile(file).nodes.find((n) => n.kind === 'end')
     assert.ok(!lines[(end?.sourceLine ?? 1) - 1].trim().startsWith(')'))
+  })
+})
+
+describe('PythonParser: lambda arguments and invoke labels', () => {
+  const graph = parseFile(resolve(fixturesDir, 'python_map_lambda_invoke.py'))
+  const byLabel = (label: string) => graph.nodes.find((node) => node.label === label)
+
+  it('should keep a lambda with several parameters as one map callback', () => {
+    const map = byLabel('batch-process')
+    assert.equal(map?.branches?.length, 1)
+    assert.equal(map?.branches?.[0].nodes[0].label, 'process-?')
+    assert.equal(map?.branches?.[0].nodes[0].sourceLine, 9)
+    assert.equal(byLabel('ship-all')?.branches?.[0].nodes[0].label, 'ship-?')
+  })
+
+  it('should label an invoke with its operation name and keep the function as target', () => {
+    const invoke = byLabel('invoke_fulfillment')
+    assert.equal(invoke?.kind, 'invoke')
+    assert.equal(invoke?.target, 'fulfillment-service')
+    assert.equal(invoke?.tenantId, 'tenant-1')
+  })
+
+  it('should fall back to the function name for an invoke without a name', () => {
+    const invoke = byLabel('audit-fn')
+    assert.equal(invoke?.kind, 'invoke')
+    assert.equal(invoke?.target, 'audit-fn')
   })
 })

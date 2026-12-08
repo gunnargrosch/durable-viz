@@ -1,13 +1,126 @@
 import * as vscode from 'vscode'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type WorkflowOtel } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel } from '@durable-viz/core'
 import { generateCode } from '@durable-viz/core'
+import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
+import { loadExecution, pickExecution, showAwsError, type ActiveRun } from './execution.js'
 
+let extensionContext: vscode.ExtensionContext | undefined
 let currentPanel: vscode.WebviewPanel | undefined
 let currentFilePath: string | undefined
 let currentSourceFile: string | undefined
 let currentDirection: 'TD' | 'LR' = 'TD'
+/** The deployed execution drawn on the panel, if one was picked. */
+let currentRun: ActiveRun | undefined
+/** Payloads already read, per execution ARN and operation id. Reading them means reading the whole history. */
+const payloadCache = new Map<string, Record<string, OperationPayloads>>()
+
+/**
+ * Live updates of an unfinished run. The run is read again every 5 seconds,
+ * slowing down to every 30 seconds while nothing changes, and only while the
+ * panel is visible. Polling stops when the run finishes.
+ */
+const LIVE_STATE_KEY = 'durable-viz.livePolling'
+const LIVE_MIN_DELAY_MS = 5_000
+const LIVE_MAX_DELAY_MS = 30_000
+let liveTimer: ReturnType<typeof setTimeout> | undefined
+let liveDelayMs = LIVE_MIN_DELAY_MS
+/** Bumped whenever the panel is rebuilt, so a poll that was in flight is dropped. */
+let panelGeneration = 0
+
+/** The Live checkbox: The last choice made in the panel, else the setting. */
+function liveEnabled(): boolean {
+  const remembered = extensionContext?.globalState.get<boolean>(LIVE_STATE_KEY)
+  return remembered ?? vscode.workspace.getConfiguration('durable-viz.aws').get<boolean>('livePolling', true)
+}
+
+function stopLive(): void {
+  if (liveTimer) clearTimeout(liveTimer)
+  liveTimer = undefined
+}
+
+function scheduleLive(delayMs = liveDelayMs): void {
+  stopLive()
+  if (!currentRun || !currentPanel?.visible || !isExecutionActive(currentRun.tree.status) || !liveEnabled()) return
+  liveTimer = setTimeout(() => void pollLive(), delayMs)
+}
+
+/** What a live update can change on the panel: Statuses, attempts and the execution list. */
+function runSignature(run: ActiveRun): string {
+  return JSON.stringify([
+    run.tree.status,
+    run.tree.invocations,
+    walkRun(run.tree.root).map((node) => [node.id, node.status, node.attempts.length, node.endedAt]),
+    run.executions.map((execution) => [execution.executionArn, execution.status]),
+  ])
+}
+
+async function pollLive(): Promise<void> {
+  liveTimer = undefined
+  const run = currentRun
+  const panel = currentPanel
+  const generation = panelGeneration
+  if (!run || !panel) return
+  let next: ActiveRun
+  try {
+    next = await loadExecution(run, run.executions, { quiet: true })
+  } catch (error) {
+    // Stop instead of repeating the same error every few seconds. Refresh or the checkbox starts it again.
+    if (generation === panelGeneration) void panel.webview.postMessage({ type: 'liveFailed' })
+    showAwsError(error, run.profile)
+    return
+  }
+  // The user switched, refreshed or closed the run while this poll was out.
+  if (generation !== panelGeneration || currentRun !== run || currentPanel !== panel) return
+  if (runSignature(next) === runSignature(run)) {
+    liveDelayMs = Math.min(liveDelayMs * 2, LIVE_MAX_DELAY_MS)
+  } else {
+    liveDelayMs = LIVE_MIN_DELAY_MS
+    currentRun = next
+    postRunUpdate(panel)
+  }
+  scheduleLive()
+}
+
+/**
+ * The Lambda console page of a run:
+ * `#/functions/<function>/versions/<version>/executions/<name>/<id>`. Without a
+ * version, it opens the function's Durable executions tab (`?tab=durable`).
+ */
+function consoleUrl(executionArn: string, version?: string): string | undefined {
+  const parsed = parseExecutionArn(executionArn)
+  if (!parsed) return undefined
+  const host = parsed.region.startsWith('cn-') ? 'console.amazonaws.cn' : 'console.aws.amazon.com'
+  const functionPage = `https://${parsed.region}.${host}/lambda/home?region=${parsed.region}#/functions/${encodeURIComponent(parsed.functionName)}`
+  const ids = executionArn.match(/\/durable-execution\/([^/]+)\/([^/]+)$/)
+  const runVersion = parsed.qualifier && /^\d+$/.test(parsed.qualifier) ? parsed.qualifier : version
+  if (!ids || !runVersion) return `${functionPage}?tab=durable`
+  return `${functionPage}/versions/${encodeURIComponent(runVersion)}/executions/${encodeURIComponent(ids[1])}/${encodeURIComponent(ids[2])}`
+}
+
+/** Payloads for some operations of the current run, from the cache or one history read. */
+async function payloadsFor(run: ActiveRun, operationIds: string[]): Promise<Record<string, OperationPayloads>> {
+  const cached = payloadCache.get(run.executionArn) ?? {}
+  const missing = operationIds.filter((id) => !(id in cached))
+  if (missing.length > 0) {
+    const client = createLambdaClient({ profile: run.profile, region: run.region })
+    // A finished run doesn't change, so read every operation once. A running one is read again next time.
+    const loaded = await loadPayloads(client, run.executionArn, missing, { profile: run.profile })
+    for (const id of missing) cached[id] = loaded[id] ?? { errors: [], truncated: false }
+    if (run.tree.status !== 'RUNNING') payloadCache.set(run.executionArn, cached)
+  }
+  return Object.fromEntries(operationIds.map((id) => [id, cached[id]]))
+}
+
+const HANDLER_LANGUAGES = new Set(['typescript', 'javascript', 'python', 'java', 'csharp', 'rust', 'go'])
+
+/** The file in the active editor, when it is in a language durable-viz parses. */
+function activeHandlerFile(): string | undefined {
+  const document = vscode.window.activeTextEditor?.document
+  return document && HANDLER_LANGUAGES.has(document.languageId) ? document.uri.fsPath : undefined
+}
 
 export function activate(context: vscode.ExtensionContext) {
+  extensionContext = context
   const openCommand = vscode.commands.registerCommand('durable-viz.open', () => {
     const editor = vscode.window.activeTextEditor
     if (!editor) {
@@ -16,6 +129,8 @@ export function activate(context: vscode.ExtensionContext) {
     }
 
     const filePath = editor.document.uri.fsPath
+    // A run belongs to the handler it was picked for.
+    if (filePath !== currentFilePath) currentRun = undefined
     openPanel(context, filePath)
   })
 
@@ -23,7 +138,22 @@ export function activate(context: vscode.ExtensionContext) {
     openBuildPanel()
   })
 
-  context.subscriptions.push(openCommand, buildCommand)
+  // Pick a deployed execution and draw it over the open handler, or on its own without one.
+  const showExecutionCommand = vscode.commands.registerCommand('durable-viz.showExecution', async () => {
+    const handlerPath = currentFilePath ?? activeHandlerFile()
+    let profile: string | undefined
+    try {
+      const selected = await pickExecution(context)
+      if (!selected) return
+      profile = selected.profile
+      currentRun = await loadExecution(selected)
+      openPanel(context, handlerPath)
+    } catch (error) {
+      showAwsError(error, profile)
+    }
+  })
+
+  context.subscriptions.push(openCommand, buildCommand, showExecutionCommand)
 
   // Auto-refresh on save
   context.subscriptions.push(
@@ -31,11 +161,17 @@ export function activate(context: vscode.ExtensionContext) {
       if (currentPanel && currentFilePath) {
         updatePanel(currentPanel, currentFilePath)
       }
-    })
+    }),
+    // A new date format applies to the open panel right away.
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (currentPanel && currentRun && event.affectsConfiguration('durable-viz.dateFormat')) {
+        updatePanel(currentPanel, currentFilePath)
+      }
+    }),
   )
 }
 
-function openPanel(context: vscode.ExtensionContext, filePath: string) {
+function openPanel(context: vscode.ExtensionContext, filePath: string | undefined) {
   currentFilePath = filePath
 
   if (currentPanel) {
@@ -55,9 +191,21 @@ function openPanel(context: vscode.ExtensionContext, filePath: string) {
   )
 
   currentPanel.onDidDispose(() => {
+    stopLive()
     currentPanel = undefined
     currentFilePath = undefined
     currentSourceFile = undefined
+    currentRun = undefined
+  })
+
+  // Poll only while the panel can be seen. Coming back checks right away.
+  currentPanel.onDidChangeViewState(({ webviewPanel }) => {
+    if (!webviewPanel.visible) {
+      stopLive()
+      return
+    }
+    liveDelayMs = LIVE_MIN_DELAY_MS
+    scheduleLive(0)
   })
 
   // Handle messages from webview
@@ -84,27 +232,169 @@ function openPanel(context: vscode.ExtensionContext, filePath: string) {
       }
     } else if (message.type === 'directionChanged') {
       currentDirection = message.direction
+    } else if (message.type === 'showExecution') {
+      await vscode.commands.executeCommand('durable-viz.showExecution')
+    } else if (message.type === 'selectExecution' && currentRun && currentPanel) {
+      const { profile, region, executions } = currentRun
+      try {
+        currentRun = await loadExecution({ executionArn: message.executionArn, profile, region }, executions)
+        updatePanel(currentPanel, currentFilePath)
+      } catch (error) {
+        void currentPanel?.webview.postMessage({ type: 'executionLoadFailed' })
+        showAwsError(error, profile)
+      }
+    } else if (message.type === 'openConsole' && currentRun) {
+      const url = consoleUrl(currentRun.executionArn, currentRun.tree.version)
+      if (url) await vscode.env.openExternal(vscode.Uri.parse(url))
+    } else if (message.type === 'loadPayloads' && currentRun && currentPanel) {
+      const panel = currentPanel
+      try {
+        const payloads = await payloadsFor(currentRun, message.operationIds as string[])
+        void panel.webview.postMessage({ type: 'payloadsLoaded', nodeId: message.nodeId, payloads })
+      } catch (error) {
+        void panel.webview.postMessage({ type: 'payloadsFailed', nodeId: message.nodeId })
+        showAwsError(error, currentRun?.profile)
+      }
+    } else if (message.type === 'refreshExecution' && currentRun && currentPanel) {
+      payloadCache.delete(currentRun.executionArn)
+      try {
+        currentRun = await loadExecution(currentRun, currentRun.executions)
+        updatePanel(currentPanel, currentFilePath)
+      } catch (error) {
+        void currentPanel?.webview.postMessage({ type: 'executionLoadFailed' })
+        showAwsError(error, currentRun?.profile)
+      }
+    } else if (message.type === 'setLive') {
+      await extensionContext?.globalState.update(LIVE_STATE_KEY, message.enabled === true)
+      liveDelayMs = LIVE_MIN_DELAY_MS
+      if (message.enabled === true) scheduleLive(0)
+      else stopLive()
+    } else if (message.type === 'clearExecution' && currentPanel) {
+      currentRun = undefined
+      if (currentFilePath) updatePanel(currentPanel, currentFilePath)
+      else currentPanel.dispose()
     }
   })
 
   updatePanel(currentPanel, filePath)
 }
 
-function updatePanel(panel: vscode.WebviewPanel, filePath: string) {
+interface PanelView {
+  graph: WorkflowGraph
+  banner: string
+  details?: Record<string, NodeDetail>
+  mermaid: string
+  classicMermaid: string
+  json: string
+  title: string
+}
+
+/** The diagram, banner and details for the handler, the current run, or both. Throws when there is nothing to show. */
+function renderView(filePath: string | undefined): PanelView {
+  let graph: WorkflowGraph
+  let overlay: RunOverlay | undefined
+  let banner = ''
+  let details: Record<string, NodeDetail> | undefined
+  if (currentRun) {
+    if (filePath) {
+      graph = parseFile(filePath)
+      overlay = reconcile(graph, currentRun.tree)
+    } else {
+      ({ graph, overlay } = runTreeToGraph(currentRun.tree))
+    }
+    details = overlayDetails(graph, overlay, currentRun.tree)
+    const drift = filePath ? checkSourceDrift(filePath, currentRun.deployed) : undefined
+    const live = isExecutionActive(currentRun.tree.status)
+      ? `<label class="run-live" title="Read the execution again every 5 to 30 seconds while it runs and this panel is visible"><input type="checkbox" id="live-toggle"${liveEnabled() ? ' checked' : ''}>Live</label>`
+      : ''
+    banner = runBannerHtml(currentRun.tree, {
+      titleHtml: executionSelectHtml(currentRun),
+      deployed: currentRun.deployed,
+      drift,
+      unmatched: overlay.unmatched.length,
+      actions: [
+        live,
+        '<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>',
+        consoleUrl(currentRun.executionArn, currentRun.tree.version) ? '<button id="open-console" title="Open this execution in the Lambda console">Console</button>' : '',
+        '<button id="refresh-execution" title="Load the execution again">Refresh</button>',
+        '<button id="clear-execution" title="Back to the diagram without a run">Clear</button>',
+      ].join(''),
+    })
+  } else if (filePath) {
+    graph = parseFile(filePath)
+  } else {
+    throw new Error('Open a handler file or pick an execution.')
+  }
+  return {
+    graph,
+    banner,
+    details,
+    mermaid: renderMermaid(graph, { direction: currentDirection, style: 'card', overlay }),
+    classicMermaid: renderMermaid(graph, { direction: currentDirection }),
+    json: JSON.stringify(overlay ? { graph, overlay } : graph, null, 2),
+    title: currentRun ? `Durable Viz: ${currentRun.tree.name ?? graph.name}` : `Durable Viz: ${graph.name}`,
+  }
+}
+
+function updatePanel(panel: vscode.WebviewPanel, filePath: string | undefined) {
+  panelGeneration++
+  liveDelayMs = LIVE_MIN_DELAY_MS
   try {
-    const graph = parseFile(filePath)
-    currentSourceFile = graph.sourceFile
-    const mermaid = renderMermaid(graph, { direction: currentDirection, style: 'card' })
-    const classicMermaid = renderMermaid(graph, { direction: currentDirection })
-    panel.title = `Durable Viz: ${graph.name}`
-    panel.webview.html = buildWebviewHtml(mermaid, classicMermaid, graph.name, JSON.stringify(graph, null, 2), currentDirection, graph.otel, renderOtelTree(graph))
+    const view = renderView(filePath)
+    currentSourceFile = view.graph.sourceFile
+    panel.title = view.title
+    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     panel.webview.html = buildErrorHtml(message)
   }
+  scheduleLive()
 }
 
-function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string): string {
+/**
+ * Send a live update to the open panel without rebuilding it, so pan, zoom and
+ * an open details panel stay. Falls back to a rebuild if rendering fails.
+ */
+function postRunUpdate(panel: vscode.WebviewPanel): void {
+  let view: PanelView
+  try {
+    view = renderView(currentFilePath)
+  } catch {
+    updatePanel(panel, currentFilePath)
+    return
+  }
+  panel.title = view.title
+  void panel.webview.postMessage({
+    type: 'runUpdated',
+    banner: view.banner,
+    mermaid: view.mermaid,
+    classicMermaid: view.classicMermaid,
+    graphJson: view.json,
+    details: view.details,
+  })
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** A dropdown of the function's recent executions, with the shown one selected. */
+function executionSelectHtml(run: ActiveRun): string {
+  const options = run.executions.map((execution) => {
+    const label = [execution.name ?? execution.executionArn.split('/').at(-2), execution.status].filter(Boolean).join(' · ')
+    const selected = execution.executionArn === run.executionArn ? ' selected' : ''
+    // The start time is formatted in the webview, in the date format setting.
+    const time = execution.startedAt
+      ? ` data-time="${escapeHtml(execution.startedAt)}" data-time-prefix="${escapeHtml(`${label} · `)}"`
+      : ''
+    const text = execution.startedAt ? `${label} · ${plainDateTime(execution.startedAt)}` : label
+    return `<option value="${escapeHtml(execution.executionArn)}"${selected}${time}>${escapeHtml(text)}</option>`
+  })
+  return `<select id="execution-select" title="Recent executions of this function">${options.join('')}</select>`
+}
+
+function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>): string {
+
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -196,6 +486,35 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
     }
     .mermaid .node { cursor: pointer; }
     ${cardDiagramCss()}
+    ${runBannerCss()}
+    .run-actions button {
+      background: var(--vscode-button-secondaryBackground, #333);
+      border: none;
+      color: var(--vscode-button-secondaryForeground, #ccc);
+      padding: 2px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .run-actions button:hover { background: var(--vscode-button-secondaryHoverBackground, #444); }
+    .run-live { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 12px; color: var(--dv-fg); cursor: pointer; user-select: none; }
+    .run-live input { margin: 0; accent-color: var(--vscode-checkbox-background, #1f6feb); cursor: pointer; }
+    .run-loading .diagram-wrapper.ready { opacity: 0.35; }
+    .run-loading .run-banner::after { content: 'Loading\\2026'; order: 1; font-size: 11px; }
+    .run-actions { order: 2; }
+    .run-banner .run-error, .run-banner .run-drift { order: 3; }
+    button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+    #execution-select {
+      max-width: 420px;
+      background: var(--vscode-dropdown-background, #3c3c3c);
+      color: var(--vscode-dropdown-foreground, #ccc);
+      border: 1px solid var(--vscode-dropdown-border, #555);
+      border-radius: 3px;
+      padding: 2px 4px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
     .legend {
       display: flex;
       gap: 12px;
@@ -211,6 +530,7 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
       align-items: center;
       gap: 4px;
     }
+    ${detailsPanelCss()}
     .source-panel {
       display: none;
       position: absolute;
@@ -261,8 +581,10 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
       <button id="toggle-direction">${direction === 'TD' ? 'LR' : 'TD'}</button>
       <button id="download-png">Save PNG</button>
       <button id="toggle-source">Source</button>
+      <button id="show-execution" title="Draw a deployed execution on this diagram">Execution</button>
     </div>
   </header>
+  ${runBanner}
   <div class="diagram-container" id="container">
     <div class="diagram-wrapper" id="wrapper">
       <pre class="mermaid">
@@ -277,11 +599,13 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
       </div>
       <div class="source-content" id="source-content"></div>
     </div>
+    ${detailsPanelHtml()}
   </div>
   <div class="legend">
     ${cardLegendHtml()}
   </div>
   <script type="application/json" id="graph-json">${graphJson}</script>
+  <script type="application/json" id="run-details">${detailsJson(runDetails)}</script>
   <script type="module">
     import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
 
@@ -293,6 +617,63 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
         vscode.postMessage({ type: 'goToLine', line: Number(otelBadgeEl.dataset.line) });
       };
     }
+
+    document.getElementById('show-execution').onclick = () => vscode.postMessage({ type: 'showExecution' });
+
+    // Run details panel, shared with the CLI page. VS Code adds going to source and loading payloads.
+    window.durableVizHost = {
+      dateFormat: '${vscode.workspace.getConfiguration('durable-viz').get<string>('dateFormat') === 'iso' ? 'iso' : 'locale'}',
+      goToLine: (line) => vscode.postMessage({ type: 'goToLine', line }),
+      loadPayloads: (nodeId, operationIds) => vscode.postMessage({ type: 'loadPayloads', nodeId, operationIds }),
+    };
+${detailsPanelScript()}
+    window.addEventListener('message', (event) => {
+      const message = event.data || {};
+      if (message.type === 'payloadsLoaded') window.durableVizDetails.showPayloads(message.nodeId, message.payloads);
+      if (message.type === 'payloadsFailed') window.durableVizDetails.payloadsFailed(message.nodeId);
+    });
+
+    // Run banner controls. A live update replaces the banner, so they are bound again after it.
+    // While another execution loads, the diagram fades and the run controls lock. The panel is
+    // replaced when the load finishes; a failed load restores it.
+    let loading = false;
+    let shownExecution;
+    const byId = (id) => document.getElementById(id);
+    const runControls = () => ['execution-select', 'refresh-execution', 'clear-execution', 'open-console', 'live-toggle', 'show-execution'].map(byId).filter(Boolean);
+    function setLoading(next) {
+      loading = next;
+      document.body.classList.toggle('run-loading', next);
+      runControls().forEach((control) => { control.disabled = next; });
+    }
+    function bindRunBanner() {
+      const executionSelect = byId('execution-select');
+      shownExecution = executionSelect ? executionSelect.value : undefined;
+      if (executionSelect) executionSelect.onchange = () => {
+        setLoading(true);
+        vscode.postMessage({ type: 'selectExecution', executionArn: executionSelect.value });
+      };
+      const bind = (id, handler) => { const control = byId(id); if (control) control.onclick = handler; };
+      bind('execution-details', () => window.durableVizDetails.show('__execution'));
+      bind('open-console', () => vscode.postMessage({ type: 'openConsole' }));
+      bind('refresh-execution', () => { setLoading(true); vscode.postMessage({ type: 'refreshExecution' }); });
+      bind('clear-execution', () => vscode.postMessage({ type: 'clearExecution' }));
+      const liveToggle = byId('live-toggle');
+      if (liveToggle) liveToggle.onchange = () => vscode.postMessage({ type: 'setLive', enabled: liveToggle.checked });
+    }
+    bindRunBanner();
+    window.addEventListener('message', (event) => {
+      const message = event.data || {};
+      if (message.type === 'executionLoadFailed') {
+        const executionSelect = byId('execution-select');
+        if (executionSelect && shownExecution) executionSelect.value = shownExecution;
+        setLoading(false);
+      }
+      // Polling stopped on an error. Checking the box again starts it.
+      if (message.type === 'liveFailed') {
+        const liveToggle = byId('live-toggle');
+        if (liveToggle) liveToggle.checked = false;
+      }
+    });
 
     // Mermaid click callback - called when a node with a source line is clicked
     window.onNodeClick = function(line) {
@@ -502,7 +883,7 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
     };
 
     function getMermaidSource() { return classicRaw; }
-    const jsonSource = document.getElementById('graph-json').textContent;
+    let jsonSource = document.getElementById('graph-json').textContent;
     const otelSource = ${JSON.stringify(otelTree ?? '')};
     const sourcePanel = document.getElementById('source-panel');
     const sourceContent = document.getElementById('source-content');
@@ -523,6 +904,38 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
       toggleBtn.textContent = visible ? 'Diagram' : 'Source';
       if (visible) sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
     };
+
+    // Live update of a running execution. The new diagram is rendered off screen and swapped
+    // in, so pan and zoom stay, and an open details panel is refreshed in place.
+    let liveRenders = 0;
+    window.addEventListener('message', async (event) => {
+      const message = event.data || {};
+      if (message.type !== 'runUpdated' || loading) return;
+      const banner = document.querySelector('.run-banner');
+      if (banner) {
+        banner.outerHTML = message.banner;
+        bindRunBanner();
+        window.durableVizDetails.formatTimes();
+      }
+      // Keep the direction the panel shows, in case the toggle and the update crossed.
+      const direction = mermaidRaw.startsWith('graph LR') ? 'graph LR' : 'graph TD';
+      mermaidRaw = message.mermaid.replace(/^graph (TD|LR)/, direction);
+      classicRaw = message.classicMermaid.replace(/^graph (TD|LR)/, direction);
+      jsonSource = message.graphJson;
+      if (sourcePanel.classList.contains('visible')) {
+        sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
+      }
+      try {
+        const { svg, bindFunctions } = await mermaid.render('dv-live-' + (++liveRenders), mermaidRaw);
+        const mermaidEl = wrapper.querySelector('.mermaid');
+        mermaidEl.innerHTML = svg;
+        mermaidEl.setAttribute('data-processed', 'true');
+        if (bindFunctions) bindFunctions(mermaidEl);
+      } catch (error) {
+        console.error('durable-viz: live update failed to render', error);
+      }
+      window.durableVizDetails.update(message.details);
+    });
 
     setTimeout(() => {
       fitToView();

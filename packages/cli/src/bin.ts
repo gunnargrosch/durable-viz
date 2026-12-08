@@ -3,7 +3,8 @@ import { resolve, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { exec, execSync } from 'node:child_process'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type WorkflowOtel } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel } from '@durable-viz/core'
+import type { LoadedRun, SourceDrift } from '@durable-viz/runtime'
 import { version } from '../package.json'
 
 function isWSL(): boolean {
@@ -43,7 +44,19 @@ function openInBrowser(filePath: string): void {
   }
 }
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string): string {
+/** The parts of the page that show a deployed run: Its banner, and the details panel for clicked nodes. */
+interface RunPage {
+  banner: string
+  css: string
+  panelHtml: string
+  panelScript: string
+  detailsJson: string
+  dateFormat: DateFormat
+}
+
+type DateFormat = 'locale' | 'iso'
+
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -132,6 +145,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
       height: auto !important;
     }
     ${cardDiagramCss()}
+    ${run?.css ?? ''}
     footer {
       display: flex;
       align-items: center;
@@ -207,6 +221,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
       <button id="toggle-source">Source</button>
     </div>
   </header>
+  ${run?.banner ?? ''}
   <div class="diagram-container" id="container">
     <div class="diagram-wrapper" id="wrapper">
       <pre class="mermaid">
@@ -221,6 +236,7 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
       </div>
       <div class="source-content" id="source-content"></div>
     </div>
+    ${run?.panelHtml ?? ''}
   </div>
   <footer>
     <div class="legend">
@@ -229,10 +245,20 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
     <a href="https://github.com/gunnargrosch/durable-viz" target="_blank">github.com/gunnargrosch/durable-viz</a>
   </footer>
   <script type="application/json" id="graph-json">${graphJson}</script>
+  ${run ? `<script type="application/json" id="run-details">${run.detailsJson}</script>
+  <script>
+    // Run details panel. The page has no editor and no AWS access, so the panel
+    // shows the source line as text and has no payload button.
+    window.durableVizHost = { dateFormat: '${run.dateFormat}' };
+${run.panelScript}
+    document.getElementById('execution-details').onclick = () => window.durableVizDetails.show('__execution');
+  </script>` : ''}
   <script type="module">
     import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
     mermaid.initialize({
       startOnLoad: true,
+      // Node clicks open the run details panel, which needs Mermaid's click callbacks.
+      ${run ? "securityLevel: 'loose'," : ''}
       theme: window.matchMedia('(prefers-color-scheme: light)').matches ? 'default' : 'dark',
       flowchart: { curve: 'basis', padding: 12, nodeSpacing: 40, rankSpacing: 50, htmlLabels: true },
       themeVariables: { nodePadding: 12 },
@@ -432,44 +458,151 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
 </html>`
 }
 
+interface CliOptions {
+  direction: string
+  name?: string
+  json?: boolean
+  open?: boolean
+  durableExecutionArn?: string
+  history?: string
+  profile?: string
+  region?: string
+  dateFormat: string
+}
+
+class UsageError extends Error {}
+
+/** A run from AWS (--durable-execution-arn) or from a saved history file (--history). */
+async function loadRunForCli(options: CliOptions): Promise<LoadedRun> {
+  const runtime = await import('@durable-viz/runtime')
+  if (options.history) {
+    const saved = JSON.parse(readFileSync(resolve(options.history), 'utf-8')) as {
+      Events?: unknown[]
+      events?: unknown[]
+      execution?: Record<string, unknown>
+    }
+    const events = saved.Events ?? saved.events
+    if (!Array.isArray(events)) {
+      throw new UsageError(`${options.history} has no Events. Save it with: aws lambda get-durable-execution-history --durable-execution-arn <arn> > history.json`)
+    }
+    return { tree: runtime.foldHistory(events as never, (saved.execution ?? {}) as never) }
+  }
+  const executionArn = options.durableExecutionArn as string
+  if (!runtime.parseExecutionArn(executionArn)) {
+    throw new UsageError(`Not a durable execution ARN: ${executionArn}`)
+  }
+  const profile = runtime.resolveProfile(options.profile)
+  const region = await runtime.resolveRegion({ region: options.region, profile, executionArn })
+  const client = runtime.createLambdaClient({ profile, region })
+  try {
+    return await runtime.loadRun(client, executionArn, { profile })
+  } catch (error) {
+    throw runtime.describeAwsError(error, 'lambda:GetDurableExecution', profile)
+  }
+}
+
+function openPage(html: string): void {
+  const tmpPath = resolve(getTempDir(), `durable-viz-${Date.now()}.html`)
+  writeFileSync(tmpPath, html)
+  openInBrowser(tmpPath)
+  console.log(`Opened: ${tmpPath}`)
+}
+
+async function runCommand(file: string | undefined, options: CliOptions): Promise<void> {
+  const direction = options.direction as 'TD' | 'LR'
+  const wantsRun = Boolean(options.durableExecutionArn || options.history)
+
+  if (!file && !wantsRun) throw new UsageError('Pass a handler file, --durable-execution-arn, or both.')
+  if (options.dateFormat !== 'locale' && options.dateFormat !== 'iso') {
+    throw new UsageError(`--date-format must be locale or iso, not ${options.dateFormat}.`)
+  }
+  const dateFormat: DateFormat = options.dateFormat
+
+  if (!wantsRun) {
+    const filePath = resolve(file as string)
+    const graph = parseFile(filePath, { name: options.name })
+    if (options.json) {
+      console.log(JSON.stringify(graph, null, 2))
+      return
+    }
+    const mermaid = renderMermaid(graph, { direction })
+    if (options.open) {
+      const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
+      const title = options.name ?? basename(filePath, '.ts')
+      openPage(buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph)))
+    } else {
+      console.log(mermaid)
+    }
+    return
+  }
+
+  const runtime = await import('@durable-viz/runtime')
+  const { tree, deployed } = await loadRunForCli(options)
+
+  let graph: WorkflowGraph
+  let overlay: RunOverlay
+  let drift: SourceDrift | undefined
+  let title: string
+  if (file) {
+    const filePath = resolve(file)
+    graph = parseFile(filePath, { name: options.name })
+    overlay = runtime.reconcile(graph, tree)
+    drift = runtime.checkSourceDrift(filePath, deployed)
+    title = options.name ?? basename(filePath)
+  } else {
+    ({ graph, overlay } = runtime.runTreeToGraph(tree))
+    title = options.name ?? tree.name ?? 'execution'
+  }
+
+  if (options.json) {
+    console.log(JSON.stringify({ graph, overlay, run: tree, deployed, drift }, null, 2))
+    return
+  }
+  if (options.open) {
+    const cardMermaid = renderMermaid(graph, { direction, style: 'card', overlay })
+    const classic = renderMermaid(graph, { direction })
+    const runPage: RunPage = {
+      banner: runtime.runBannerHtml(tree, {
+        deployed,
+        drift,
+        unmatched: overlay.unmatched.length,
+        actions: '<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>',
+      }),
+      css: runtime.runBannerCss() + runtime.detailsPanelCss(),
+      panelHtml: runtime.detailsPanelHtml(),
+      panelScript: runtime.detailsPanelScript(),
+      detailsJson: runtime.detailsJson(runtime.overlayDetails(graph, overlay, tree)),
+      dateFormat,
+    }
+    openPage(buildHtml(cardMermaid, classic, title, JSON.stringify({ graph, overlay }, null, 2), graph.otel, renderOtelTree(graph), runPage))
+    return
+  }
+  console.log(runtime.formatRunText(tree, file ? { overlay, graph } : {}))
+  if (drift?.message) console.log(`\nNote: ${drift.message}`)
+}
+
 const program = new Command()
   .name('durable-viz')
   .description('Visualize AWS Lambda Durable Functions workflows')
   .version(version)
-  .argument('<file>', 'Path to a file containing a durable function handler')
+  .argument('[file]', 'Path to a file containing a durable function handler')
   .option('-d, --direction <dir>', 'Graph direction: TD (top-down) or LR (left-right)', 'TD')
   .option('-n, --name <name>', 'Override the workflow name')
   .option('--json', 'Output the raw workflow graph as JSON instead of Mermaid')
   .option('-o, --open', 'Open the diagram in your browser')
-  .action((file: string, options: { direction: string; name?: string; json?: boolean; open?: boolean }) => {
-    const filePath = resolve(file)
-
+  .option('--durable-execution-arn <arn>', 'Show a deployed execution: Over the handler file when one is given, on its own otherwise')
+  .option('--history <file>', 'Show an execution from a saved get-durable-execution-history JSON file instead of calling AWS')
+  .option('--profile <name>', 'AWS profile (defaults to AWS_PROFILE, then default)')
+  .option('--region <region>', 'AWS Region (defaults to the region in the ARN)')
+  .option('--date-format <format>', 'Date format on the --open page of a run, locale (the browser language) or iso (2026-12-08 13:27:24)', 'locale')
+  .action(async (file: string | undefined, options: CliOptions) => {
     try {
-      const graph = parseFile(filePath, { name: options.name })
-
-      if (options.json) {
-        console.log(JSON.stringify(graph, null, 2))
-        return
-      }
-
-      const direction = options.direction as 'TD' | 'LR'
-      const mermaid = renderMermaid(graph, { direction })
-      const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
-
-      if (options.open) {
-        const title = options.name ?? basename(filePath, '.ts')
-        const html = buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph))
-        const tmpPath = resolve(getTempDir(), `durable-viz-${Date.now()}.html`)
-        writeFileSync(tmpPath, html)
-        openInBrowser(tmpPath)
-        console.log(`Opened: ${tmpPath}`)
-      } else {
-        console.log(mermaid)
-      }
+      await runCommand(file, options)
     } catch (err) {
       console.error(`Error: ${err instanceof Error ? err.message : String(err)}`)
-      process.exit(1)
+      const awsError = err instanceof Error && ['DurableVizAwsError', 'RegionError'].includes(err.constructor.name)
+      process.exit(err instanceof UsageError ? 1 : awsError ? 2 : 1)
     }
   })
 
-program.parse()
+program.parseAsync()

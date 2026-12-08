@@ -1,0 +1,240 @@
+{
+  "example": "step-retries.ts",
+  "runtime": "typescript",
+  "case": "failed",
+  "input": {
+    "failAtEnd": true
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-step-retries:1/durable-execution/failed-1796749187537/a505ea47-371f-301c-8771-8e6ccaad9e18",
+    "DurableExecutionName": "failed-1796749187537",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-08T16:59:48.908Z",
+    "EndTimestamp": "2026-12-08T16:59:55.317Z",
+    "Error": {
+      "ErrorMessage": "This call always fails",
+      "ErrorType": "StepError"
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "a505ea47-371f-301c-8771-8e6ccaad9e18",
+      "Name": "failed-1796749187537",
+      "EventTimestamp": "2026-12-08T16:59:48.908Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "record-start",
+      "EventTimestamp": "2026-12-08T16:59:49.905Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "record-start",
+      "EventTimestamp": "2026-12-08T16:59:49.905Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:49.985Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:49.985Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1,
+          "NextAttemptDelaySeconds": 2
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 6,
+      "EventTimestamp": "2026-12-08T16:59:50.011Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:48.955Z",
+        "EndTimestamp": "2026-12-08T16:59:50.008Z",
+        "RequestId": "6be695ca-686c-4d75-95a1-c8f060e82d49"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:52.085Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:52.085Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 2,
+          "NextAttemptDelaySeconds": 2
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2026-12-08T16:59:52.105Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:52.020Z",
+        "EndTimestamp": "2026-12-08T16:59:52.102Z",
+        "RequestId": "756512d6-674a-4d6a-b2ec-ae086ca3148f"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 10,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:54.173Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 11,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "flaky-call",
+      "EventTimestamp": "2026-12-08T16:59:54.173Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 3
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "broken-call",
+      "EventTimestamp": "2026-12-08T16:59:54.204Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "broken-call",
+      "EventTimestamp": "2026-12-08T16:59:54.204Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1,
+          "NextAttemptDelaySeconds": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2026-12-08T16:59:54.265Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:54.120Z",
+        "EndTimestamp": "2026-12-08T16:59:54.262Z",
+        "RequestId": "b83653ea-db6b-4883-a354-73e2449e6a22"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 15,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "broken-call",
+      "EventTimestamp": "2026-12-08T16:59:55.300Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 16,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "broken-call",
+      "EventTimestamp": "2026-12-08T16:59:55.300Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 2
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 17,
+      "EventTimestamp": "2026-12-08T16:59:55.317Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:55.242Z",
+        "EndTimestamp": "2026-12-08T16:59:55.314Z",
+        "RequestId": "dcac0fbd-857b-406c-8545-b4017ac15c8a"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 18,
+      "Id": "a505ea47-371f-301c-8771-8e6ccaad9e18",
+      "Name": "failed-1796749187537",
+      "EventTimestamp": "2026-12-08T16:59:55.317Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

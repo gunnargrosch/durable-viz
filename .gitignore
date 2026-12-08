@@ -6,3 +6,15 @@ dist/
 .DS_Store
 .aws-sam
 packages/vscode/CHANGELOG.md
+
+# Recording: build output and per-example copies that prepare.ts generates
+recording/.build/
+recording/template.yaml
+recording/samconfig.toml
+recording/python/.deps/
+recording/rust/target/
+recording/rust/src/
+recording/go/cmd/
+recording/java/
+recording/csharp/
+recording/typescript/src/

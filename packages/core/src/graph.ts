@@ -130,6 +130,66 @@ export interface WorkflowGraph {
   otel?: WorkflowOtel
 }
 
+/** Status of an operation in a deployed run. */
+export type RunStatus =
+  | 'running'
+  | 'retrying'
+  | 'waiting'
+  | 'callback'
+  | 'succeeded'
+  | 'failed'
+  | 'timedOut'
+  | 'stopped'
+  | 'cancelled'
+
+/** Status of a whole durable execution, as GetDurableExecution reports it. */
+export type ExecutionStatus =
+  | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'TIMED_OUT'
+  | 'STOPPED'
+  | 'PAUSING'
+  | 'PAUSED'
+  | 'DELETING'
+
+/** What one static node did in a run. */
+export interface OverlayNode {
+  /** Ids of the run operations matched to this node. Several for loops and map items. */
+  runIds: string[]
+  /** Worst status across the matched operations, or notRun for a finished run that never reached it. */
+  status: RunStatus | 'notRun'
+  /** Step attempts across all matched operations. */
+  attempts: number
+  /** Total time across the matched operations. */
+  durationMs?: number
+  /** Last error message, when the history was read with execution data. */
+  error?: string
+}
+
+/**
+ * A deployed run laid over a parsed workflow graph. Built by @durable-viz/runtime
+ * and drawn by the card renderer.
+ */
+export interface RunOverlay {
+  executionArn: string
+  executionName?: string
+  executionStatus: ExecutionStatus
+  /** Function version the run executed. */
+  version?: string
+  /** Static node id to what happened there. Nodes the run never touched are absent while it runs. */
+  nodes: Record<string, OverlayNode>
+  /** Edge keys ("from->to") that the run followed. */
+  takenEdges: string[]
+  /** Run operations that matched nothing in the source, as "kind name" labels. */
+  unmatched: Array<{ id: string; kind: string; name?: string; status: RunStatus }>
+}
+
+/** Key for an edge in RunOverlay.takenEdges. */
+export function edgeKey(edge: Pick<WorkflowEdge, 'from' | 'to'>): string {
+  return `${edge.from}->${edge.to}`
+}
+
 /** Build the display label for a loop node. */
 export function loopLabel(header: string, iterations?: number): string {
   const text = header.replace(/\s+/g, ' ').trim()

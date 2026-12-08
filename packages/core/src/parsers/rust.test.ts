@@ -197,7 +197,7 @@ describe('RustParser', () => {
     const invoke = graph.nodes.find((n) => n.kind === 'invoke')
     assert.ok(invoke)
     assert.equal(invoke.tenantId, 'tenant-abc-123')
-    assert.equal(invoke.target, 'fulfillment-service')
+    assert.equal(invoke.target, 'tenant-fulfillment')
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
     assert.ok(child)

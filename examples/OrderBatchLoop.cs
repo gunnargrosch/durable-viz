@@ -6,6 +6,9 @@
 
 using Amazon.Lambda.Core;
 using Amazon.Lambda.DurableExecution;
+using Amazon.Lambda.Serialization.SystemTextJson;
+
+[assembly: LambdaSerializer(typeof(DefaultLambdaJsonSerializer))]
 
 namespace OrderBatch;
 
@@ -26,7 +29,7 @@ public class Function
 
             if (order.Total > 10000)
             {
-                await ctx.WaitForCallbackAsync(
+                await ctx.WaitForCallbackAsync<object>(
                     async (callbackId, _, _) => await NotifyManager(callbackId, order),
                     name: "manager-approval");
             }
@@ -43,4 +46,36 @@ public class Function
 
         return await ctx.StepAsync(async (_, _) => await SendSummary(batch), name: "send-summary");
     }
+
+    private static Task<int> LoadBatch(Batch batch) => Task.FromResult(batch.Orders.Length);
+
+    private static Task<bool> Validate(Order order) => Task.FromResult(!string.IsNullOrEmpty(order.Id));
+
+    private static Task<bool> Charge(Order order) => Task.FromResult(order.Total > 0);
+
+    private static Task<bool> CheckSettlement(Batch batch) => Task.FromResult(false);
+
+    private static Task<BatchResult> SendSummary(Batch batch) => Task.FromResult(new BatchResult { Status = "completed" });
+
+    private static Task NotifyManager(string callbackId, Order order)
+    {
+        Console.WriteLine($"Approval needed for {order.Id}: {callbackId}");
+        return Task.CompletedTask;
+    }
+}
+
+public class Batch
+{
+    public Order[] Orders { get; set; } = [];
+}
+
+public class Order
+{
+    public string Id { get; set; } = "";
+    public decimal Total { get; set; }
+}
+
+public class BatchResult
+{
+    public string? Status { get; set; }
 }

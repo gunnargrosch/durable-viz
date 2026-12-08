@@ -4,13 +4,23 @@
 package main
 
 import (
+	"log"
 	"time"
 
 	"github.com/aws/aws-durable-execution-sdk-go/durable"
 )
 
+type Order struct {
+	ID    string  `json:"id"`
+	Total float64 `json:"total"`
+}
+
 type Batch struct {
 	Orders []Order `json:"orders"`
+}
+
+type Approval struct {
+	Approved bool `json:"approved"`
 }
 
 func handler(ctx durable.Context, batch Batch) (string, error) {
@@ -25,7 +35,7 @@ func handler(ctx durable.Context, batch Batch) (string, error) {
 		})
 
 		if order.Total > 10000 {
-			durable.WaitForCallback(ctx, "manager-approval", func(cc durable.CallbackContext, callbackID string) error {
+			durable.WaitForCallback[Approval](ctx, "manager-approval", func(sc durable.StepContext, callbackID string) error {
 				return notifyManager(callbackID, order)
 			})
 		}
@@ -46,6 +56,17 @@ func handler(ctx durable.Context, batch Batch) (string, error) {
 	return durable.Step(ctx, "send-summary", func(sc durable.StepContext) (string, error) {
 		return "completed", nil
 	})
+}
+
+func validate(order Order) bool { return order.ID != "" }
+
+func charge(order Order) bool { return order.Total > 0 }
+
+func settled(batch Batch) bool { return len(batch.Orders) > 0 }
+
+func notifyManager(callbackID string, order Order) error {
+	log.Printf("Approval needed for %s: %s", order.ID, callbackID)
+	return nil
 }
 
 func main() {
