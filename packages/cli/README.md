@@ -3,9 +3,9 @@
 [![npm](https://img.shields.io/npm/v/durable-viz)](https://www.npmjs.com/package/durable-viz)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Static analysis for [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Parses handler code and renders an interactive flowchart — no deployment or execution required.
+Static analysis for [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Parses handler code and renders an interactive flowchart, without deploying anything. When you have a deployment, it can also draw a real execution over the handler.
 
-Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.0, Python 3.0, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
+Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
 
 ## Quick Start
 
@@ -18,19 +18,36 @@ Opens an interactive diagram in your browser with scroll zoom, click-drag pannin
 ## Usage
 
 ```
-Usage: durable-viz [options] <file>
+Usage: durable-viz [options] [file]
 
 Arguments:
-  file                   Path to a durable function handler file
+  file                          Path to a durable function handler file
 
 Options:
-  -d, --direction <dir>  Graph direction: TD (top-down) or LR (left-right) (default: "TD")
-  -n, --name <name>      Override the workflow name
-  --json                 Output the raw workflow graph as JSON
-  -o, --open             Open the diagram in your browser
-  -V, --version          Output the version number
-  -h, --help             Display help
+  -d, --direction <dir>         Graph direction: TD (top-down) or LR (left-right) (default: "TD")
+  -n, --name <name>             Override the workflow name
+  --json                        Output the raw workflow graph as JSON
+  -o, --open                    Open the diagram in your browser
+  --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
+  --history <file>              Show an execution from a saved get-durable-execution-history file
+  --profile <name>              AWS profile (defaults to AWS_PROFILE, then default)
+  --region <region>             AWS Region (defaults to the region in the ARN)
+  --date-format <format>        Date format on the --open page of a run, locale or iso (default: "locale")
+  -V, --version                 Output the version number
+  -h, --help                    Display help
 ```
+
+## Deployed Executions
+
+Draw a deployed durable execution over its handler to see the path it took. Each operation shows its status, attempts and time. Operations the run never reached, and edges it didn't follow, are dimmed.
+
+```shell
+durable-viz handler.ts --durable-execution-arn <arn> --open
+durable-viz --durable-execution-arn <arn> --open        # the run on its own
+durable-viz handler.ts --history history.json --open    # from a saved history
+```
+
+In the browser, click a node to see each run of it, its attempts and errors, or click Start, End or **Details** for the execution itself. Without `--open` or `--json` you get a text summary. Credentials and region work like the AWS CLI. The views are read-only and need `lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and, for the deploy time, `lambda:GetFunctionConfiguration`. See the [main README](https://github.com/gunnargrosch/durable-viz#deployed-executions) for details.
 
 ## Output Formats
 

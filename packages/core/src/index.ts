@@ -5,7 +5,7 @@ export { JavaParser } from './parsers/java.js'
 export { CSharpParser } from './parsers/csharp.js'
 export { RustParser } from './parsers/rust.js'
 export { GoParser } from './parsers/go.js'
-export { renderMermaid, type MermaidOptions } from './renderers/mermaid.js'
+export { renderMermaid, formatDuration, type MermaidOptions } from './renderers/mermaid.js'
 export { cardDiagramCss, cardLegendHtml } from './renderers/card-theme.js'
 export { generateCode, type CodeGenLanguage, type CodeGenOptions } from './renderers/codegen.js'
 export type {
@@ -15,6 +15,10 @@ export type {
   WorkflowEdge,
   NodeKind,
   WorkflowOtel,
+  RunStatus,
+  ExecutionStatus,
+  OverlayNode,
+  RunOverlay,
 } from './graph.js'
-export { buildEdges } from './graph.js'
-export { renderOtelTree, isOtelOperation, otelModeLabel } from './otel.js'
+export { buildEdges, edgeKey } from './graph.js'
+export { renderOtelTree, isOtelOperation, isUnnamed, otelModeLabel } from './otel.js'

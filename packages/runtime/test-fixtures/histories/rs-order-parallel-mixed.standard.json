@@ -1,0 +1,177 @@
+{
+  "example": "order_parallel_mixed.rs",
+  "runtime": "rust",
+  "case": "standard",
+  "input": {
+    "orderId": "ord-1001"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-rs-order-parallel-mixed:1/durable-execution/standard-1796749788707/b33b8d84-6fdd-3a55-abce-740f0bedfcaf",
+    "DurableExecutionName": "standard-1796749788707",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-08T17:09:50.007Z",
+    "EndTimestamp": "2026-12-08T17:09:51.034Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "b33b8d84-6fdd-3a55-abce-740f0bedfcaf",
+      "Name": "standard-1796749788707",
+      "EventTimestamp": "2026-12-08T17:09:50.007Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Parallel",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "load-order",
+      "EventTimestamp": "2026-12-08T17:09:50.830Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 3,
+      "Id": "59510d91a04a1af467946ec474bb7593d71a8af45f3dc1911dd5b3cbf62478a2",
+      "Name": "load-profile",
+      "EventTimestamp": "2026-12-08T17:09:50.830Z",
+      "ParentId": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 4,
+      "Id": "412a4789b02cad19bacb029f5c8ec8e9b115375d82b97df1d6b15997a8e70e01",
+      "Name": "count-orders",
+      "EventTimestamp": "2026-12-08T17:09:50.830Z",
+      "ParentId": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "e2369b35e07912aa9d42c28baf97ca527ae890aa21f8d413367b44abf3b973d7",
+      "Name": "count-orders",
+      "EventTimestamp": "2026-12-08T17:09:50.864Z",
+      "ParentId": "412a4789b02cad19bacb029f5c8ec8e9b115375d82b97df1d6b15997a8e70e01",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "ProfileLookup",
+      "EventId": 6,
+      "Id": "d793e0c6d5bf864ccb0e64b1aaa6b9bc0fb02b2c64faa5b8aabb97f9f54a5b90",
+      "Name": "load-profile",
+      "EventTimestamp": "2026-12-08T17:09:50.864Z",
+      "ParentId": "59510d91a04a1af467946ec474bb7593d71a8af45f3dc1911dd5b3cbf62478a2",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "e2369b35e07912aa9d42c28baf97ca527ae890aa21f8d413367b44abf3b973d7",
+      "Name": "count-orders",
+      "EventTimestamp": "2026-12-08T17:09:50.906Z",
+      "ParentId": "412a4789b02cad19bacb029f5c8ec8e9b115375d82b97df1d6b15997a8e70e01",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "ProfileLookup",
+      "EventId": 8,
+      "Id": "d793e0c6d5bf864ccb0e64b1aaa6b9bc0fb02b2c64faa5b8aabb97f9f54a5b90",
+      "Name": "load-profile",
+      "EventTimestamp": "2026-12-08T17:09:50.935Z",
+      "ParentId": "59510d91a04a1af467946ec474bb7593d71a8af45f3dc1911dd5b3cbf62478a2",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 9,
+      "Id": "412a4789b02cad19bacb029f5c8ec8e9b115375d82b97df1d6b15997a8e70e01",
+      "Name": "count-orders",
+      "EventTimestamp": "2026-12-08T17:09:50.960Z",
+      "ParentId": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 10,
+      "Id": "59510d91a04a1af467946ec474bb7593d71a8af45f3dc1911dd5b3cbf62478a2",
+      "Name": "load-profile",
+      "EventTimestamp": "2026-12-08T17:09:50.991Z",
+      "ParentId": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Parallel",
+      "EventId": 11,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "load-order",
+      "EventTimestamp": "2026-12-08T17:09:51.018Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 12,
+      "EventTimestamp": "2026-12-08T17:09:51.034Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:09:50.063Z",
+        "EndTimestamp": "2026-12-08T17:09:51.029Z",
+        "RequestId": "8a4491eb-e6bf-45d6-8912-bff3911e01f0"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 13,
+      "Id": "b33b8d84-6fdd-3a55-abce-740f0bedfcaf",
+      "Name": "standard-1796749788707",
+      "EventTimestamp": "2026-12-08T17:09:51.034Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

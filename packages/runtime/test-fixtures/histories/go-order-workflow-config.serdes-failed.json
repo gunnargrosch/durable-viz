@@ -1,0 +1,130 @@
+{
+  "example": "order_workflow_config.go",
+  "runtime": "go",
+  "case": "standard",
+  "input": {
+    "orderId": "ord-1001",
+    "customerId": "c-1",
+    "items": [
+      "book",
+      "lamp"
+    ]
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-go-order-workflow-config:1/durable-execution/standard-1796749187537/294894a2-63fb-397a-be0b-f69f5b36b03a",
+    "DurableExecutionName": "standard-1796749187537",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-08T16:59:48.844Z",
+    "EndTimestamp": "2026-12-08T16:59:49.909Z",
+    "Error": {
+      "ErrorMessage": "durable: serdes unmarshal failed for operation \"notify-customer\": json: cannot unmarshal object into Go value of type string",
+      "ErrorType": "SerdesError",
+      "StackTrace": [
+        "main.handler main.go:29",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.(*durableHandler[...]).Invoke.func8.1 handler.go:501"
+      ]
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "294894a2-63fb-397a-be0b-f69f5b36b03a",
+      "Name": "standard-1796749187537",
+      "EventTimestamp": "2026-12-08T16:59:48.844Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "ChargeCard",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-payment",
+      "EventTimestamp": "2026-12-08T16:59:49.498Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "ChargeCard",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-payment",
+      "EventTimestamp": "2026-12-08T16:59:49.525Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "notify-customer",
+      "EventTimestamp": "2026-12-08T16:59:49.594Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-fn:$LATEST",
+        "TenantId": "tenant-001",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 5,
+      "EventTimestamp": "2026-12-08T16:59:49.629Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:48.896Z",
+        "EndTimestamp": "2026-12-08T16:59:49.624Z",
+        "RequestId": "48aa0f48-9ee2-42aa-be85-60b48293c42e"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 6,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "notify-customer",
+      "EventTimestamp": "2026-12-08T16:59:49.839Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 7,
+      "EventTimestamp": "2026-12-08T16:59:49.909Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:59:49.878Z",
+        "EndTimestamp": "2026-12-08T16:59:49.904Z",
+        "RequestId": "439b6b80-8786-4ba3-b757-bec160aacdfc"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 8,
+      "Id": "294894a2-63fb-397a-be0b-f69f5b36b03a",
+      "Name": "standard-1796749187537",
+      "EventTimestamp": "2026-12-08T16:59:49.909Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

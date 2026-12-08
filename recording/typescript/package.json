@@ -1,0 +1,15 @@
+{
+  "name": "durable-viz-recording-typescript",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws/durable-execution-sdk-js": "3.2.0",
+    "@aws/durable-execution-sdk-js-otel": "2.1.0"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-lambda": "^3.1152.0",
+    "@aws-sdk/credential-providers": "^3.1186.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.3"
+  }
+}

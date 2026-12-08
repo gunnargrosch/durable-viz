@@ -2,8 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { parseFile } from '../parser.js'
-import { renderMermaid } from './mermaid.js'
-import { buildEdges, loopLabel, type WorkflowGraph, type WorkflowNode } from '../graph.js'
+import { formatDuration, renderMermaid } from './mermaid.js'
+import { buildEdges, loopLabel, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '../graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 
@@ -321,5 +321,79 @@ describe('renderMermaid MicroVM operations', () => {
     assert.ok(!card.includes('subtype MicrovmSessionJob'))
     assert.ok(card.includes('sub_pipeline') || card.includes('sub_microvm_'))
     assert.ok(card.split('\n').some((l) => /^\s+class \S+ dv-microvm$/.test(l)))
+  })
+})
+
+describe('renderMermaid with a run overlay', () => {
+  const graph = parseFile(resolve(examplesDir, 'order-workflow.ts'))
+  const ids = (label: string) => {
+    const visit = (nodes: WorkflowNode[]): WorkflowNode | undefined => nodes
+      .map((node) => node.label === label ? node : visit([...(node.children ?? []), ...(node.branches ?? []).flatMap((branch) => branch.nodes)]))
+      .find(Boolean)
+    const node = visit(graph.nodes)
+    assert.ok(node, `no node ${label}`)
+    return node.id
+  }
+  const overlay: RunOverlay = {
+    executionArn: 'arn:aws:lambda:us-west-2:123456789012:function:orders:1/durable-execution/run/1',
+    executionStatus: 'SUCCEEDED',
+    nodes: {
+      [ids('validate-order')]: { runIds: ['a'], status: 'succeeded', attempts: 3, durationMs: 4200 },
+      [ids('manager-approval')]: { runIds: [], status: 'notRun', attempts: 0 },
+      [ids('fulfill-order')]: { runIds: ['b'], status: 'failed', attempts: 1, durationMs: 0.4, error: "Can't ship" },
+    },
+    takenEdges: graph.edges.filter((edge) => edge.to !== ids('manager-approval')).map((edge) => `${edge.from}->${edge.to}`),
+    unmatched: [{ id: 'x', kind: 'step', name: 'old-step', status: 'succeeded' }],
+  }
+
+  it('should add status classes and run details to cards', () => {
+    const mermaid = renderMermaid(graph, { style: 'card', overlay })
+    assert.match(mermaid, new RegExp(`class ${ids('validate-order')} dv-run-succeeded`))
+    assert.match(mermaid, new RegExp(`class ${ids('manager-approval')} dv-run-notrun`))
+    assert.match(mermaid, /succeeded · 3 attempts · 4\.2 s/)
+    assert.match(mermaid, /failed · #lt;1 ms/)
+    assert.match(mermaid, /title='Status: failed#10;Attempts: 1#10;Time: #lt;1 ms#10;Error: Can#39;t ship'/)
+  })
+
+  it('should dim the edges the run did not take', () => {
+    const mermaid = renderMermaid(graph, { style: 'card', overlay })
+    const links = mermaid.split('\n').filter((line) => /-->|-\.->/.test(line))
+    const dimmed = links.flatMap((line, index) => line.includes(`--> ${ids('manager-approval')}`) || line.includes(`|&nbsp;&nbsp;yes&nbsp;&nbsp;| ${ids('manager-approval')}`) ? [index] : [])
+    assert.ok(dimmed.length > 0)
+    assert.match(mermaid, new RegExp(`linkStyle ${dimmed.join(',')} stroke-opacity:0\\.25`))
+  })
+
+  it('should put operations missing from the source in their own group', () => {
+    const mermaid = renderMermaid(graph, { style: 'card', overlay })
+    assert.match(mermaid, /subgraph sub_unmatched\["Not in source"\]/)
+    assert.match(mermaid, /unmatched_0\["<div class='dv-card'.*old-step/)
+  })
+
+  it('should not change the output without an overlay, or in classic style', () => {
+    assert.equal(renderMermaid(graph, { style: 'card', overlay: undefined }), renderMermaid(graph, { style: 'card' }))
+    assert.equal(renderMermaid(graph, { overlay }), renderMermaid(graph))
+  })
+})
+
+describe('formatDuration', () => {
+  it('should pick a unit that keeps the number short', () => {
+    assert.deepEqual([0.2, 850, 4200, 90_000, 1_500_000, 7_200_000].map(formatDuration), ['<1 ms', '850 ms', '4.2 s', '1.5 min', '25 min', '2.0 h'])
+  })
+})
+
+describe('renderMermaid click callbacks with a run overlay', () => {
+  it('should open details for nodes with run data and keep jumping to source for the rest', () => {
+    const graph = parseFile(resolve(examplesDir, 'order-workflow.ts'))
+    const step = graph.nodes.find((node) => node.label === 'validate-order')
+    const condition = graph.nodes.find((node) => node.kind === 'condition')
+    assert.ok(step && condition)
+    const overlay: RunOverlay = {
+      executionArn: 'arn', executionStatus: 'RUNNING', takenEdges: [], unmatched: [{ id: 'x', kind: 'step', name: 'gone', status: 'failed' }],
+      nodes: { [step.id]: { runIds: ['a'], status: 'running', attempts: 1 } },
+    }
+    const mermaid = renderMermaid(graph, { style: 'card', overlay })
+    assert.match(mermaid, new RegExp(`click ${step.id} call onRunNodeClick\\("${step.id}"\\)`))
+    assert.match(mermaid, new RegExp(`click ${condition.id} call onNodeClick\\(${condition.sourceLine}\\)`))
+    assert.match(mermaid, /click unmatched_0 call onRunNodeClick\("unmatched_0"\)/)
   })
 })

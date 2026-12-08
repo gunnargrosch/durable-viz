@@ -2,7 +2,7 @@
   "name": "durable-viz",
   "displayName": "Durable Viz",
   "description": "Visualize AWS Lambda Durable Functions and MicroVM workflows. See steps, parallel branches, invokes, callbacks, sessions, and jobs as an interactive flowchart.",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "publisher": "gunnargrosch",
   "license": "MIT",
   "repository": {
@@ -17,7 +17,9 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Visualization"],
+  "categories": [
+    "Visualization"
+  ],
   "keywords": [
     "aws",
     "lambda",
@@ -43,6 +45,11 @@
         "command": "durable-viz.build",
         "title": "Durable Viz: Build Workflow Diagram",
         "icon": "$(edit)"
+      },
+      {
+        "command": "durable-viz.showExecution",
+        "title": "Durable Viz: Show Execution",
+        "icon": "$(debug-alt)"
       }
     ],
     "menus": {
@@ -53,6 +60,36 @@
           "group": "navigation"
         }
       ]
+    },
+    "configuration": {
+      "title": "Durable Viz",
+      "properties": {
+        "durable-viz.aws.profile": {
+          "type": "string",
+          "default": "",
+          "description": "AWS profile to offer first when picking an execution. Leave empty to use AWS_PROFILE or the default credential chain."
+        },
+        "durable-viz.aws.region": {
+          "type": "string",
+          "default": "",
+          "description": "AWS Region to offer first when picking an execution."
+        },
+        "durable-viz.dateFormat": {
+          "type": "string",
+          "enum": ["locale", "iso"],
+          "enumDescriptions": [
+            "Dates in VS Code's display language, for example 12/8/2026, 1:27:24 PM with English (US).",
+            "Dates as 2026-12-08 13:27:24, the same in every language."
+          ],
+          "default": "locale",
+          "description": "How dates and times show in the execution banner and details. Both use your system time zone."
+        },
+        "durable-viz.aws.livePolling": {
+          "type": "boolean",
+          "default": true,
+          "description": "Default for the Live checkbox, which updates a running execution while its panel is visible. Once you change the checkbox in the panel, that choice is remembered instead."
+        }
+      }
     }
   },
   "scripts": {
@@ -62,7 +99,8 @@
     "package": "vsce package --no-dependencies"
   },
   "dependencies": {
-    "@durable-viz/core": "workspace:*"
+    "@durable-viz/core": "workspace:*",
+    "@durable-viz/runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/vscode": "^1.85.0",

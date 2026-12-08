@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.0] - 2026-12-08
+
+### Added
+
+- **Deployed executions.** Draw a durable execution from your AWS account over its handler, in the CLI (`--durable-execution-arn`) and in VS Code (**Durable Viz: Show Execution**). Each operation shows its status, attempts and time. Paths the run didn't take are dimmed, and failed steps get a red border. Without a handler file, the run is drawn on its own. Everything is read-only.
+- **Run details.** Click a node for each run of it, its attempts, errors and retry delays. Click Start, End or **Details** for the execution itself: Timing, name, ARN, version, timeout, retention, trace header, KMS key. In VS Code, **Load input and result** fetches payloads on request. Nothing is fetched before that.
+- **Version check.** The banner shows the version a run used and when it was deployed, and warns when the handler changed after that. Operations that match nothing in the file go in a **Not in source** group.
+- **VS Code run banner.** Opens on the function's newest execution, with a dropdown for the 50 most recent, and **Console**, **Refresh** and **Clear** buttons.
+- **Live updates in VS Code.** A running execution updates in place every 5 to 30 seconds while the panel is visible, without resetting the zoom. Turn it off with the **Live** checkbox or `durable-viz.aws.livePolling`.
+- **CLI options.** `--history <file>` draws a saved `get-durable-execution-history` file without AWS calls. `--profile` and `--region` work like the AWS CLI, with the region taken from the ARN. Without `--open` or `--json`, a run prints as a text summary.
+- **Date format.** `durable-viz.dateFormat` or `--date-format iso` shows dates as `2026-12-08 13:27:24` instead of in the display language's format.
+
+### Fixed
+
+- **Python:** A lambda with several parameters as a `map` callback (`lambda ctx, item, idx, items: ...`) was split at its commas and lost, so the map had no item branch. It now shows the steps inside it.
+- **Python:** `context.invoke(function_name=..., name=...)` is labeled with the operation name, like the other runtimes, and keeps the function as its target. Before, the label was the function name and arguments on later lines were not read.
+- **Java:** `runInChildContext` and `withRetry` with an expression body, such as `childCtx -> childCtx.step(...)`, show the operations inside them. Before, only block bodies (`childCtx -> { ... }`) were read.
+- **TypeScript:** `completionConfig: { minSuccessful: 1 }`, the SDK 3.x form, shows as "min successful: 1" instead of the raw object text. `withRetry` with `wrapWithRunInChildContext: false` shows as flat.
+
+### Changed
+
+- The examples build and run against the current SDKs (JS 3.2, Python 3.1, Java 3.1, .NET 2.2, Go 1.0, Rust 1.0), and their recorded runs are the test fixtures. Diagrams are unchanged, except that tenant-id invokes target `tenant-fulfillment` and the TypeScript config example uses the SDK 3.x completion config.
+- New `@durable-viz/runtime` package for the AWS side, so `core` stays free of the AWS SDK.
+
+### Known limits
+
+- Runs are matched to source by name. Runtime-computed names only match where the diagram shows a `?`, and unnamed operations match in order.
+- A condition without durable calls in its branches leaves no trace in the history, so its edges aren't dimmed.
+- No MicroVM run was recorded for the tests.
+- Sending callbacks and stopping executions are not supported yet. The CLI `--open` page doesn't update live.
+
 ## [0.15.1] - 2026-12-02
 
 ### Fixed

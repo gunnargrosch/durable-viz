@@ -1,0 +1,525 @@
+{
+  "example": "order_batch_loop.py",
+  "runtime": "python",
+  "case": "standard",
+  "input": {
+    "orders": [
+      {
+        "id": "ord-1",
+        "total": 80
+      },
+      {
+        "id": "ord-2",
+        "total": 12500
+      },
+      {
+        "id": "ord-3",
+        "total": 40
+      }
+    ]
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-py-order-batch-loop:1/durable-execution/standard-1796748698459/79506bc8-e15c-3e52-9b84-9e93d6490f48",
+    "DurableExecutionName": "standard-1796748698459",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-08T16:51:40.167Z",
+    "EndTimestamp": "2026-12-08T16:53:14.236Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "79506bc8-e15c-3e52-9b84-9e93d6490f48",
+      "Name": "standard-1796748698459",
+      "EventTimestamp": "2026-12-08T16:51:40.167Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "load-batch",
+      "EventTimestamp": "2026-12-08T16:51:42.273Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "load-batch",
+      "EventTimestamp": "2026-12-08T16:51:42.273Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:42.310Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:42.310Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:42.340Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:42.340Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:42.390Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 9,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:42.390Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "WaitForCallback",
+      "EventId": 10,
+      "Id": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "Name": "manager-approval",
+      "EventTimestamp": "2026-12-08T16:51:42.419Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "Callback",
+      "EventId": 11,
+      "Id": "70094a1a60f6b8119401f5640e26deba1acf542e91656d6a4be62d3a290c8d17",
+      "Name": "manager-approval create callback id",
+      "EventTimestamp": "2026-12-08T16:51:42.419Z",
+      "ParentId": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-1"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "b0d8dc0c6cf9c038627973c2d88c40dcc3c31b4055be56115c59c0bc835d6e1d",
+      "Name": "manager-approval submitter",
+      "EventTimestamp": "2026-12-08T16:51:42.446Z",
+      "ParentId": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "b0d8dc0c6cf9c038627973c2d88c40dcc3c31b4055be56115c59c0bc835d6e1d",
+      "Name": "manager-approval submitter",
+      "EventTimestamp": "2026-12-08T16:51:42.446Z",
+      "ParentId": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2026-12-08T16:51:42.562Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:51:40.215Z",
+        "EndTimestamp": "2026-12-08T16:51:42.558Z",
+        "RequestId": "d9b03098-2b57-41d8-afac-a9e5196e5889"
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "Callback",
+      "EventId": 15,
+      "Id": "70094a1a60f6b8119401f5640e26deba1acf542e91656d6a4be62d3a290c8d17",
+      "Name": "manager-approval create callback id",
+      "EventTimestamp": "2026-12-08T16:51:43.571Z",
+      "ParentId": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "WaitForCallback",
+      "EventId": 16,
+      "Id": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "Name": "manager-approval",
+      "EventTimestamp": "2026-12-08T16:51:43.659Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 17,
+      "Id": "8d322d4b02d9fcfb05bc70e486406e53c3cf9b97a252bf64752cafc5c2aaf95b",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:43.690Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 18,
+      "Id": "8d322d4b02d9fcfb05bc70e486406e53c3cf9b97a252bf64752cafc5c2aaf95b",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:43.690Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 19,
+      "Id": "d5c47f63555ae063383c2a0df82bf309d90932bc8dd66a056d80e4d913e821fa",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:43.718Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 20,
+      "Id": "d5c47f63555ae063383c2a0df82bf309d90932bc8dd66a056d80e4d913e821fa",
+      "Name": "validate-order",
+      "EventTimestamp": "2026-12-08T16:51:43.718Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 21,
+      "Id": "818af2ae014b14c85a35639901ac6bfc47908bcbd94a7f5211627b1f52f316a9",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:43.747Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 22,
+      "Id": "818af2ae014b14c85a35639901ac6bfc47908bcbd94a7f5211627b1f52f316a9",
+      "Name": "charge-order",
+      "EventTimestamp": "2026-12-08T16:51:43.747Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 23,
+      "Id": "2b57bf7664a4de943d93e4f5473a42da0d7a35065afd559303196fcc33414e73",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:51:43.776Z",
+      "WaitStartedDetails": {
+        "Duration": 30,
+        "ScheduledEndTimestamp": "2026-12-08T16:52:13.776Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 24,
+      "EventTimestamp": "2026-12-08T16:51:43.893Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:51:43.609Z",
+        "EndTimestamp": "2026-12-08T16:51:43.888Z",
+        "RequestId": "e7d1690c-a036-4f64-a167-7cc50b7cbf37"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 25,
+      "Id": "2b57bf7664a4de943d93e4f5473a42da0d7a35065afd559303196fcc33414e73",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:52:13.776Z",
+      "WaitSucceededDetails": {
+        "Duration": 30
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 26,
+      "Id": "f2e74cbc3eff574bbc45333c30edb947858543afda4cafdde2903324c9de0bd9",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:52:13.855Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 27,
+      "Id": "f2e74cbc3eff574bbc45333c30edb947858543afda4cafdde2903324c9de0bd9",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:52:13.855Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 28,
+      "Id": "7aa7e388f8145d395ac616bb526eaa35b10069f49e2b36d7327157d1d4af360d",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:52:13.884Z",
+      "WaitStartedDetails": {
+        "Duration": 30,
+        "ScheduledEndTimestamp": "2026-12-08T16:52:43.884Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 29,
+      "EventTimestamp": "2026-12-08T16:52:14.001Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:52:13.815Z",
+        "EndTimestamp": "2026-12-08T16:52:13.997Z",
+        "RequestId": "7f724a1e-233b-4c4b-a44d-c59f64fc2141"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 30,
+      "Id": "7aa7e388f8145d395ac616bb526eaa35b10069f49e2b36d7327157d1d4af360d",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:52:43.884Z",
+      "WaitSucceededDetails": {
+        "Duration": 30
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 31,
+      "Id": "b7a5a0f0fb0c4a128b8a3e042fc860775d68d825bb3bf180479d0e12b1884e26",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:52:43.977Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 32,
+      "Id": "b7a5a0f0fb0c4a128b8a3e042fc860775d68d825bb3bf180479d0e12b1884e26",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:52:43.977Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 33,
+      "Id": "1da541ba91a8560c5dd0c1a4adc836dc4ac96bf5c407a89edb0a49d46de058a7",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:52:44.008Z",
+      "WaitStartedDetails": {
+        "Duration": 30,
+        "ScheduledEndTimestamp": "2026-12-08T16:53:14.008Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 34,
+      "EventTimestamp": "2026-12-08T16:52:44.123Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:52:43.931Z",
+        "EndTimestamp": "2026-12-08T16:52:44.119Z",
+        "RequestId": "2508efeb-a714-4dbe-9d16-1db1d126f58d"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 35,
+      "Id": "1da541ba91a8560c5dd0c1a4adc836dc4ac96bf5c407a89edb0a49d46de058a7",
+      "Name": "wait-for-settlement",
+      "EventTimestamp": "2026-12-08T16:53:14.008Z",
+      "WaitSucceededDetails": {
+        "Duration": 30
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 36,
+      "Id": "2b789cf44e92c3eacb652124e394b132337fc19378664e376a932723cebf2e0d",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:53:14.087Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 37,
+      "Id": "2b789cf44e92c3eacb652124e394b132337fc19378664e376a932723cebf2e0d",
+      "Name": "check-settlement",
+      "EventTimestamp": "2026-12-08T16:53:14.087Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 38,
+      "Id": "4a9bb12a4834e77430779ea6759d0f4eb45abb9400a67b81985cd4b85e0a28b5",
+      "Name": "send-summary",
+      "EventTimestamp": "2026-12-08T16:53:14.120Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 39,
+      "Id": "4a9bb12a4834e77430779ea6759d0f4eb45abb9400a67b81985cd4b85e0a28b5",
+      "Name": "send-summary",
+      "EventTimestamp": "2026-12-08T16:53:14.120Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 40,
+      "EventTimestamp": "2026-12-08T16:53:14.236Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:53:14.046Z",
+        "EndTimestamp": "2026-12-08T16:53:14.232Z",
+        "RequestId": "f71414a3-fd1e-4822-ab36-14987681b69d"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 41,
+      "Id": "79506bc8-e15c-3e52-9b84-9e93d6490f48",
+      "Name": "standard-1796748698459",
+      "EventTimestamp": "2026-12-08T16:53:14.236Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

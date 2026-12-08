@@ -188,6 +188,15 @@ ${icons}
 .mermaid .edgeLabel p { background: var(--dv-card) !important; background-color: var(--dv-card) !important; border: 1px solid var(--dv-border); border-radius: 4px; padding: 1px 6px; margin: 0; }
 .mermaid g.edgeLabel:not(:has(p)), .mermaid .edgeLabel p:empty { display: none !important; }
 .mermaid .node .label { padding: 0 !important; }
+.dv-run { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--dv-fg); margin-top: 3px; }
+.dv-run-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dv-run, var(--dv-muted)); flex: none; }
+.dv-run-succeeded { --dv-run: #3fb950; }
+.dv-run-failed, .dv-run-timedout { --dv-run: #f85149; }
+.dv-run-running, .dv-run-callback { --dv-run: #58a6ff; }
+.dv-run-retrying, .dv-run-waiting { --dv-run: #d29922; }
+.dv-run-stopped, .dv-run-cancelled, .dv-run-notrun { --dv-run: #8b949e; }
+.mermaid .node[class*="dv-run-"]:not(.dv-run-notrun):not(.dv-run-succeeded) rect { stroke: var(--dv-run) !important; stroke-width: 2px !important; }
+.mermaid .node.dv-run-notrun { opacity: 0.4; }
 `
 }
 

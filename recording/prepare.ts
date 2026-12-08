@@ -1,0 +1,250 @@
+/**
+ * Builds every example in ../examples into a deployable Lambda function and
+ * writes template.yaml for SAM.
+ *
+ * Run: node recording/prepare.ts [runtime...]
+ *
+ * The examples stay the single source. Each runtime copies them into
+ * recording/.build/<function>/ and compiles them there.
+ */
+
+import { execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { EXAMPLES, STUB_FUNCTIONS, TENANT_STUB_FUNCTIONS, functionName, sourcePath, type Example, type Runtime } from './examples.ts'
+
+const recordingDir = dirname(fileURLToPath(import.meta.url))
+const repoDir = resolve(recordingDir, '..')
+const buildDir = join(recordingDir, '.build')
+
+function run(command: string, args: string[], cwd: string, env?: Record<string, string>): void {
+  execFileSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
+}
+
+function freshDir(path: string): string {
+  rmSync(path, { recursive: true, force: true })
+  mkdirSync(path, { recursive: true })
+  return path
+}
+
+const builders: Record<Runtime, (example: Example, outDir: string) => void> = {
+  typescript(example, outDir) {
+    const projectDir = join(recordingDir, 'typescript')
+    if (!existsSync(join(projectDir, 'node_modules'))) run('npm', ['install', '--no-audit', '--no-fund'], projectDir)
+    run('npx', [
+      'esbuild', join(repoDir, sourcePath(example)),
+      '--bundle', '--platform=node', '--target=node24', '--format=esm',
+      `--outfile=${join(outDir, 'index.mjs')}`,
+      // Some dependencies still call require() at runtime.
+      '--banner:js=import { createRequire as __dvizCreateRequire } from "module"; const require = __dvizCreateRequire(import.meta.url);',
+    ], projectDir, { NODE_PATH: join(projectDir, 'node_modules') })
+  },
+  python(example, outDir) {
+    const projectDir = join(recordingDir, 'python')
+    const depsDir = join(projectDir, '.deps')
+    if (!existsSync(depsDir)) {
+      // Wheels for the Lambda runtime (Linux arm64, Python 3.13), not for this machine.
+      run(process.env.PYTHON ?? 'python3.13', [
+        '-m', 'pip', 'install', '--quiet', '--target', depsDir,
+        '--platform', 'manylinux2014_aarch64', '--python-version', '3.13', '--only-binary=:all:',
+        '-r', join(projectDir, 'requirements.txt'),
+      ], projectDir)
+    }
+    cpSync(depsDir, outDir, { recursive: true })
+    cpSync(join(repoDir, sourcePath(example)), join(outDir, example.file))
+  },
+  java(example, outDir) {
+    // One Maven project per example: The examples share a package and each declares its own helper classes.
+    const name = example.file.replace(/\.java$/, '')
+    const projectDir = freshDir(join(recordingDir, 'java', name))
+    const sourceDir = join(projectDir, 'src', 'main', 'java', 'com', 'example', 'orders')
+    mkdirSync(sourceDir, { recursive: true })
+    cpSync(join(repoDir, sourcePath(example)), join(sourceDir, example.file))
+    const otel = name.includes('Otel')
+      ? `
+    <dependency>
+      <groupId>software.amazon.lambda.durable</groupId>
+      <artifactId>aws-durable-execution-sdk-java-plugin-otel</artifactId>
+      <version>3.1.1</version>
+    </dependency>`
+      : ''
+    writeFileSync(join(projectDir, 'pom.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>${name.toLowerCase()}</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>software.amazon.lambda.durable</groupId>
+      <artifactId>aws-durable-execution-sdk-java</artifactId>
+      <version>3.1.1</version>
+    </dependency>${otel}
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration><createDependencyReducedPom>false</createDependencyReducedPom></configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+`)
+    run('mvn', ['-q', '-B', 'package', '-DskipTests'], projectDir, { JAVA_HOME: process.env.JAVA_HOME ?? '/opt/homebrew/opt/openjdk@21' })
+    cpSync(join(projectDir, 'target', `${name.toLowerCase()}-1.0.0.jar`), join(outDir, 'function.jar'))
+  },
+  csharp(example, outDir) {
+    // Examples with a Main method run as a self-contained executable on provided.al2023.
+    // The others are class libraries on the managed .NET runtime.
+    const name = example.file.replace(/\.cs$/, '')
+    const executable = example.handler === undefined
+    const projectDir = freshDir(join(recordingDir, 'csharp', name))
+    cpSync(join(repoDir, sourcePath(example)), join(projectDir, example.file))
+    writeFileSync(join(projectDir, `${name}.csproj`), `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>${executable ? 'bootstrap' : name}</AssemblyName>
+    <OutputType>${executable ? 'Exe' : 'Library'}</OutputType>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- provided.al2023 has no ICU libraries. -->
+    <InvariantGlobalization>${executable}</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.Core" Version="3.4.0" />
+    <PackageReference Include="Amazon.Lambda.DurableExecution" Version="2.2.2" />
+    <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="3.0.1" />
+    ${executable ? '<PackageReference Include="Amazon.Lambda.RuntimeSupport" Version="2.3.2" />' : ''}
+  </ItemGroup>
+</Project>
+`)
+    run('dotnet', [
+      'publish', '-c', 'Release', '-r', 'linux-arm64', '-o', outDir,
+      executable ? '--self-contained' : '--no-self-contained',
+    ], projectDir)
+  },
+  go(example, outDir) {
+    const projectDir = join(recordingDir, 'go')
+    const commandDir = freshDir(join(projectDir, 'cmd', example.file.replace(/\.go$/, '')))
+    cpSync(join(repoDir, sourcePath(example)), join(commandDir, 'main.go'))
+    run('go', ['build', '-tags', 'lambda.norpc', '-o', join(outDir, 'bootstrap'), `./${relative(projectDir, commandDir)}`], projectDir, {
+      GOOS: 'linux', GOARCH: 'arm64', CGO_ENABLED: '0',
+    })
+  },
+  rust(example, outDir) {
+    // One crate with a binary per example, cross-compiled for Lambda arm64 by cargo-lambda.
+    const projectDir = join(recordingDir, 'rust')
+    const binary = example.file.replace(/\.rs$/, '')
+    mkdirSync(join(projectDir, 'src', 'bin'), { recursive: true })
+    cpSync(join(repoDir, sourcePath(example)), join(projectDir, 'src', 'bin', example.file))
+    run('cargo', ['lambda', 'build', '--release', '--arm64', '--bin', binary], projectDir)
+    cpSync(join(projectDir, 'target', 'lambda', binary, 'bootstrap'), join(outDir, 'bootstrap'))
+  },
+}
+
+/** Lambda runtime and handler string for an example. */
+function lambdaSettings(example: Example): { runtime: string; handler: string } {
+  switch (example.runtime) {
+    case 'typescript': return { runtime: 'nodejs24.x', handler: 'index.handler' }
+    case 'python': return { runtime: 'python3.13', handler: `${example.file.replace(/\.py$/, '')}.handler` }
+    case 'java': return { runtime: 'java21', handler: example.handler ?? '' }
+    // C# examples with their own Main method run as an executable (see the C# builder).
+    case 'csharp': return example.handler
+      ? { runtime: 'dotnet10', handler: example.handler }
+      : { runtime: 'provided.al2023', handler: 'bootstrap' }
+    case 'go':
+    case 'rust': return { runtime: 'provided.al2023', handler: 'bootstrap' }
+  }
+}
+
+function templateYaml(examples: Example[]): string {
+  const stubArns = [...STUB_FUNCTIONS, ...TENANT_STUB_FUNCTIONS].map((name) => `                - !Sub arn:aws:lambda:\${AWS::Region}:\${AWS::AccountId}:function:${name}*`).join('\n')
+  const exampleResources = examples.map((example) => {
+    const settings = lambdaSettings(example)
+    return `  ${example.resource}:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ${functionName(example)}
+      CodeUri: .build/${functionName(example)}${example.runtime === 'java' ? '/function.jar' : ''}
+      Handler: ${settings.handler}
+      Runtime: ${settings.runtime}
+      DurableConfig:
+        ExecutionTimeout: 3600
+        RetentionPeriodInDays: 7
+      AutoPublishAlias: live
+      Policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicDurableExecutionRolePolicy
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+${stubArns}
+`
+  }).join('\n')
+  const stubResources = STUB_FUNCTIONS.map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ${name}
+      CodeUri: stubs/
+      Handler: index.handler
+      Runtime: nodejs24.x
+`).join('\n')
+  const tenantStubResources = TENANT_STUB_FUNCTIONS.map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ${name}
+      CodeUri: stubs/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      TenancyConfig:
+        TenantIsolationMode: PER_TENANT
+`).join('\n')
+
+  return `AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: durable-viz example handlers, deployed to record execution histories. Generated by prepare.ts.
+
+Globals:
+  Function:
+    Timeout: 60
+    MemorySize: 512
+    Architectures:
+      - arm64
+
+Resources:
+${exampleResources}
+${stubResources}
+${tenantStubResources}`
+}
+
+const requested = process.argv.slice(2) as Runtime[]
+const selected = EXAMPLES.filter((example) => requested.length === 0 || requested.includes(example.runtime))
+
+for (const example of selected) {
+  const outDir = freshDir(join(buildDir, functionName(example)))
+  console.log(`Building ${example.file} (${example.runtime})`)
+  builders[example.runtime](example, outDir)
+}
+
+// The template covers every example that has been built, not only this run's selection,
+// so deploying after a partial build doesn't remove functions.
+const built = EXAMPLES.filter((example) => existsSync(join(buildDir, functionName(example))))
+writeFileSync(join(recordingDir, 'template.yaml'), templateYaml(built))
+console.log(`Wrote template.yaml with ${built.length} examples`)

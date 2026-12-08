@@ -446,7 +446,8 @@ export function detectJavaOtel(source: string, filePath?: string): WorkflowOtel 
   return buildOtel(signals, registration || 'withPlugins(...)', lineNumberAt(source, withPlugins.index))
 }
 
-function isUnnamed(node: WorkflowNode): boolean {
+/** Whether the parser gave the node a fallback label because the operation has no explicit name. */
+export function isUnnamed(node: WorkflowNode): boolean {
   return FALLBACK_LABELS.has(node.label)
 }
 

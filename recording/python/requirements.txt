@@ -1,0 +1,2 @@
+aws-durable-execution-sdk-python==3.1.0
+aws-durable-execution-sdk-python-otel[standalone]==2.1.0

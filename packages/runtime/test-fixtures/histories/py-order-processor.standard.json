@@ -1,0 +1,201 @@
+{
+  "example": "order_processor.py",
+  "runtime": "python",
+  "case": "standard",
+  "input": {
+    "order_id": "ord-1001",
+    "amount": 120,
+    "email": "buyer@example.com"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-py-order-processor:1/durable-execution/standard-1796748698461/63b08794-92e3-3262-a7ae-b6d3579c5cc0",
+    "DurableExecutionName": "standard-1796748698461",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-08T16:51:40.119Z",
+    "EndTimestamp": "2026-12-08T16:52:12.750Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "63b08794-92e3-3262-a7ae-b6d3579c5cc0",
+      "Name": "standard-1796748698461",
+      "EventTimestamp": "2026-12-08T16:51:40.119Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "validate_order",
+      "EventTimestamp": "2026-12-08T16:51:42.085Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "validate_order",
+      "EventTimestamp": "2026-12-08T16:51:42.085Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "process_payment",
+      "EventTimestamp": "2026-12-08T16:51:42.116Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "process_payment",
+      "EventTimestamp": "2026-12-08T16:51:42.116Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 6,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "warehouse_delay",
+      "EventTimestamp": "2026-12-08T16:51:42.156Z",
+      "WaitStartedDetails": {
+        "Duration": 30,
+        "ScheduledEndTimestamp": "2026-12-08T16:52:12.156Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 7,
+      "EventTimestamp": "2026-12-08T16:51:42.272Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:51:40.164Z",
+        "EndTimestamp": "2026-12-08T16:51:42.268Z",
+        "RequestId": "1c9de0c3-1259-4c2d-a2ca-debbb9a91d35"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 8,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "warehouse_delay",
+      "EventTimestamp": "2026-12-08T16:52:12.156Z",
+      "WaitSucceededDetails": {
+        "Duration": 30
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 9,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "invoke_fulfillment",
+      "EventTimestamp": "2026-12-08T16:52:12.290Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "fulfillment-service",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 10,
+      "EventTimestamp": "2026-12-08T16:52:12.408Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:52:12.219Z",
+        "EndTimestamp": "2026-12-08T16:52:12.405Z",
+        "RequestId": "19fbb66c-489e-4169-9761-f01faf035ece"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 11,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "invoke_fulfillment",
+      "EventTimestamp": "2026-12-08T16:52:12.572Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "Name": "send_confirmation",
+      "EventTimestamp": "2026-12-08T16:52:12.635Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "73776e3e4cd3684316d26ec93cc6c438497ace5b08e359698667af6dbded88b6",
+      "Name": "send_confirmation",
+      "EventTimestamp": "2026-12-08T16:52:12.635Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2026-12-08T16:52:12.750Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T16:52:12.602Z",
+        "EndTimestamp": "2026-12-08T16:52:12.746Z",
+        "RequestId": "1c69c95c-03d6-4bef-9a02-c71de98f6630"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 15,
+      "Id": "63b08794-92e3-3262-a7ae-b6d3579c5cc0",
+      "Name": "standard-1796748698461",
+      "EventTimestamp": "2026-12-08T16:52:12.750Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

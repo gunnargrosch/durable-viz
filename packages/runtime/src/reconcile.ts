@@ -1,0 +1,312 @@
+/**
+ * Matches the operations of a deployed run to the nodes of a parsed workflow
+ * graph, and works out which edges the run followed.
+ *
+ * Matching goes container by container. Run operations under a parallel are
+ * matched against that parallel's branches, operations inside a child context
+ * against its children, and so on. Within one container, an operation matches
+ * a static node of the same kind with the same name. A "?" in a static name
+ * stands for any text, so "process-?" matches "process-42". Unnamed operations
+ * match the next unnamed static node of their kind, in order.
+ */
+
+import { buildEdges, edgeKey, isUnnamed } from '@durable-viz/core'
+import type { NodeKind, OverlayNode, RunOverlay, WorkflowBranch, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
+import { isExecutionActive } from './fold.js'
+import type { RunKind, RunNode, RunStatus, RunTree } from './types.js'
+
+/** Run kinds each static node kind can match. */
+const MATCHING_KINDS: Partial<Record<NodeKind, RunKind[]>> = {
+  step: ['step'],
+  invoke: ['invoke'],
+  parallel: ['parallel'],
+  map: ['map'],
+  wait: ['wait'],
+  waitForCallback: ['waitForCallback'],
+  createCallback: ['callback'],
+  waitForCondition: ['waitForCondition', 'step'],
+  runInChildContext: ['context'],
+  withRetry: ['context'],
+  // Go runs combinators in a named child context. Elsewhere they leave no operation of their own.
+  promiseAll: ['context'],
+  promiseAny: ['context'],
+  promiseRace: ['context'],
+  promiseAllSettled: ['context'],
+}
+
+/** Static nodes whose operations run in the enclosing context instead of their own. */
+const TRANSPARENT_KINDS = new Set<NodeKind>(['promiseAll', 'promiseAny', 'promiseRace', 'promiseAllSettled'])
+
+const SEVERITY: Array<RunStatus> = [
+  'failed', 'timedOut', 'stopped', 'callback', 'running', 'retrying', 'waiting', 'cancelled', 'succeeded',
+]
+
+interface Candidate {
+  node: WorkflowNode
+  /** Position in the container, for ordered matching. */
+  order: number
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Names a static node can go by: Its label, the label without a "kind: " prefix, and an invoke's target. */
+function staticNames(node: WorkflowNode): string[] {
+  const names = [node.label]
+  const prefixed = node.label.match(/^[a-zA-Z ]+:\s+(.+)$/)
+  if (prefixed) names.push(prefixed[1])
+  if (node.target) names.push(node.target)
+  return names
+}
+
+function nameMatches(pattern: string, name: string): boolean {
+  if (!pattern.includes('?')) return pattern === name
+  const regex = new RegExp(`^${pattern.split('?').map(escapeRegExp).join('.+')}$`)
+  return regex.test(name)
+}
+
+function staticMatchesRun(node: WorkflowNode, run: RunNode): boolean {
+  if (!MATCHING_KINDS[node.kind]?.includes(run.kind)) return false
+  if (run.name === undefined) return isUnnamed(node)
+  // Go and Rust run each retry attempt in its own context, named "<block>-attempt-<n>".
+  const name = node.kind === 'withRetry' ? run.name.replace(/-attempt-\d+$/, '') : run.name
+  return staticNames(node).some((candidate) => nameMatches(candidate, name))
+}
+
+/**
+ * The static operations that share one run context. Conditions and loops are
+ * flat markers in the node list and hold no operations themselves. FLAT
+ * containers run their operations in the enclosing context, so theirs are
+ * added here too.
+ */
+function scopeCandidates(nodes: WorkflowNode[]): Candidate[] {
+  const candidates: Candidate[] = []
+  const visit = (list: WorkflowNode[]) => {
+    for (const node of list) {
+      if (node.kind === 'condition' || node.kind === 'loop' || node.kind === 'start' || node.kind === 'end') continue
+      if (TRANSPARENT_KINDS.has(node.kind)) {
+        candidates.push({ node, order: candidates.length })
+        for (const branch of node.branches ?? []) visit(branch.nodes)
+        visit(node.children ?? [])
+        continue
+      }
+      candidates.push({ node, order: candidates.length })
+      if (node.nestingType === 'FLAT' && (node.kind === 'runInChildContext' || node.kind === 'withRetry')) {
+        visit(node.children ?? [])
+      }
+    }
+  }
+  visit(nodes)
+  return candidates
+}
+
+class Matcher {
+  readonly matches = new Map<string, RunNode[]>()
+  readonly unmatched: RunNode[] = []
+
+  record(node: WorkflowNode, run: RunNode): void {
+    const list = this.matches.get(node.id) ?? []
+    list.push(run)
+    this.matches.set(node.id, list)
+  }
+
+  /** Match a run context's children against the static nodes of the same context. */
+  matchScope(runs: RunNode[], nodes: WorkflowNode[]): void {
+    const candidates = scopeCandidates(nodes)
+    let cursor = 0
+    for (const run of runs) {
+      // Search forward from the last match first, then from the start for loop iterations.
+      const ordered = [...candidates.slice(cursor), ...candidates.slice(0, cursor)]
+      const match = ordered.find((candidate) => staticMatchesRun(candidate.node, run))
+      if (!match) {
+        this.unmatched.push(run, ...this.unmatchedBelow(run))
+        continue
+      }
+      cursor = match.order + 1
+      this.record(match.node, run)
+      this.matchChildren(match.node, run)
+    }
+  }
+
+  private unmatchedBelow(run: RunNode): RunNode[] {
+    if (run.kind === 'waitForCallback' || run.kind === 'waitForCondition') return []
+    return run.children.flatMap((child) => [child, ...this.unmatchedBelow(child)])
+  }
+
+  private matchChildren(node: WorkflowNode, run: RunNode): void {
+    // The callback and submitter step inside a wait for callback are SDK internals.
+    if (run.kind === 'waitForCallback' || run.kind === 'waitForCondition') return
+
+    if (node.kind === 'parallel' || node.kind === 'map') {
+      const branches = node.branches ?? []
+      const direct: RunNode[] = []
+      for (const child of run.children) {
+        if (child.kind === 'branch' || child.kind === 'iteration') {
+          // NESTED: Each branch or item has its own context. Parallel branches match by
+          // name, map items (and unnamed branches) by the single dynamic branch.
+          const branch = branches.find((candidate) => child.name !== undefined && nameMatches(candidate.name, child.name))
+            ?? branches.find((candidate) => candidate.dynamic)
+            ?? (branches.length === 1 ? branches[0] : undefined)
+          const placeholder = branch && isPlaceholderBranch(branch)
+          if (placeholder && child.children.length === 0) {
+            // A branch with no durable calls is drawn as one node named after the branch.
+            this.record(branch.nodes[0], child)
+          } else if (branch) this.matchScope(child.children, branch.nodes)
+          else this.unmatched.push(...child.children.flatMap((grandchild) => [grandchild, ...this.unmatchedBelow(grandchild)]))
+        } else {
+          direct.push(child)
+        }
+      }
+      // FLAT: Operations sit directly under the parallel or map.
+      if (direct.length > 0) this.matchScope(direct, branches.flatMap((branch) => branch.nodes))
+      return
+    }
+
+    if (node.children?.length) this.matchScope(run.children, node.children)
+  }
+}
+
+/** A branch the parser drew as a single step named after the branch, because it found no durable calls in it. */
+function isPlaceholderBranch(branch: WorkflowBranch): boolean {
+  return branch.nodes.length === 1 && branch.nodes[0].kind === 'step' && branch.nodes[0].label === branch.name
+}
+
+function durationMs(run: RunNode): number | undefined {
+  if (!run.startedAt || !run.endedAt) return undefined
+  return Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt))
+}
+
+function worstStatus(runs: RunNode[]): RunStatus {
+  return SEVERITY.find((status) => runs.some((run) => run.status === status)) ?? 'succeeded'
+}
+
+function overlayNode(runs: RunNode[]): OverlayNode {
+  const durations = runs.map(durationMs).filter((value): value is number => value !== undefined)
+  const failed = [...runs].reverse().find((run) => run.error?.message)
+  return {
+    runIds: runs.map((run) => run.id),
+    status: worstStatus(runs),
+    attempts: runs.reduce((total, run) => total + run.attempts.length, 0),
+    durationMs: durations.length > 0 ? durations.reduce((total, value) => total + value, 0) : undefined,
+    error: failed?.error?.message,
+  }
+}
+
+/** Every node in the graph, including those inside branches and children. */
+function allNodes(nodes: WorkflowNode[]): WorkflowNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...allNodes(node.children ?? []),
+    ...(node.branches ?? []).flatMap((branch) => allNodes(branch.nodes)),
+  ])
+}
+
+/**
+ * Which edges the run followed. An operation node counts as reached when it
+ * ran. Start is always reached, and a condition, loop or End is reached when
+ * any edge into it comes from a reached node.
+ *
+ * A condition's "yes" edge is taken when its first then-node ran. Its "no"
+ * edge is taken when the node it leads to ran more often than the "yes"
+ * target, which also covers a condition inside a loop that went both ways.
+ */
+function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => number, finished: boolean): string[] {
+  const hasRunInside = (node: WorkflowNode): boolean =>
+    allNodes(node.children ?? []).some((child) => runCount(child) > 0)
+  const edges = graph.edges.length > 0 ? graph.edges : buildEdges(graph.nodes)
+  const byId = new Map(allNodes(graph.nodes).map((node) => [node.id, node]))
+  const isControl = (node: WorkflowNode) => ['start', 'end', 'condition', 'loop'].includes(node.kind)
+  const reached = new Set<string>()
+
+  for (const node of byId.values()) {
+    if (node.kind === 'start' || (!isControl(node) && (runCount(node) > 0 || hasRunInside(node)))) reached.add(node.id)
+  }
+  // Control nodes are reached through their predecessors. Repeat until nothing changes.
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const edge of edges) {
+      const target = byId.get(edge.to)
+      if (!target || !isControl(target) || reached.has(target.id) || !reached.has(edge.from)) continue
+      if (target.kind === 'end' && !finished) continue
+      reached.add(target.id)
+      changed = true
+    }
+  }
+
+  const count = (id: string) => {
+    const node = byId.get(id)
+    if (!node) return 0
+    if (isControl(node)) return reached.has(id) ? 1 : 0
+    return runCount(node) || (hasRunInside(node) ? 1 : 0)
+  }
+
+  const taken: string[] = []
+  // Edges inside child contexts and retry blocks, drawn from the container to its first
+  // child and then between children. Taken when both ends ran.
+  for (const container of byId.values()) {
+    if (!container.children?.length) continue
+    const inner = [{ from: container.id, to: container.children[0].id }, ...buildEdges(container.children)]
+    for (const edge of inner) {
+      const from = byId.get(edge.from)
+      const to = byId.get(edge.to)
+      if (!from || !to) continue
+      const ran = (node: WorkflowNode) => isControl(node) || runCount(node) > 0 || hasRunInside(node)
+      if (ran(from) && ran(to) && (reached.has(container.id) || hasRunInside(container))) taken.push(edgeKey(edge))
+    }
+  }
+  for (const edge of edges) {
+    if (!reached.has(edge.from) || !reached.has(edge.to)) continue
+    const source = byId.get(edge.from)
+    if (source?.kind === 'condition' && edge.label === 'no') {
+      const yes = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'yes')
+      const yesCount = yes ? count(yes.to) : 0
+      const yesTarget = yes ? byId.get(yes.to) : undefined
+      // A then-branch made only of control nodes leaves no evidence either way.
+      if (yesTarget && isControl(yesTarget)) {
+        taken.push(edgeKey(edge))
+      } else if (count(edge.to) > yesCount) {
+        taken.push(edgeKey(edge))
+      }
+      continue
+    }
+    taken.push(edgeKey(edge))
+  }
+  return taken
+}
+
+/** Lay a folded run over a parsed graph. */
+export function reconcile(graph: WorkflowGraph, tree: RunTree): RunOverlay {
+  const matcher = new Matcher()
+  matcher.matchScope(tree.root.children, graph.nodes)
+
+  const finished = !isExecutionActive(tree.status)
+  const nodes: Record<string, OverlayNode> = {}
+  for (const node of allNodes(graph.nodes)) {
+    const runs = matcher.matches.get(node.id)
+    if (runs?.length) {
+      nodes[node.id] = overlayNode(runs)
+      continue
+    }
+    // A FLAT child context or withRetry leaves no operation of its own. It ran if anything inside it ran.
+    const inner = node.nestingType === 'FLAT'
+      ? allNodes(node.children ?? []).flatMap((child) => matcher.matches.get(child.id) ?? [])
+      : []
+    if (inner.length > 0) {
+      nodes[node.id] = { ...overlayNode(inner), runIds: [], attempts: 0 }
+    } else if (finished && MATCHING_KINDS[node.kind]) {
+      nodes[node.id] = { runIds: [], status: 'notRun', attempts: 0 }
+    }
+  }
+
+  return {
+    executionArn: tree.executionArn,
+    executionName: tree.name,
+    executionStatus: tree.status,
+    version: tree.version,
+    nodes,
+    takenEdges: takenEdges(graph, (node) => matcher.matches.get(node.id)?.length ?? 0, finished),
+    unmatched: matcher.unmatched.map((run) => ({ id: run.id, kind: run.kind, name: run.name, status: run.status })),
+  }
+}

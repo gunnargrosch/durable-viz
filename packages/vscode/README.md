@@ -7,13 +7,14 @@ Visualize and build [AWS Lambda Durable Functions](https://docs.aws.amazon.com/l
 
 - **View mode:** Parse handler code and render an interactive flowchart.
 - **Build mode:** Design workflows from scratch and generate handler boilerplate.
+- **Deployed executions:** Draw a real run from your AWS account over its handler, and follow it live while it runs.
 
-Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.0, Python 3.0, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
+Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
 
 ## Install
 
 - [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=gunnargrosch.durable-viz)
-- [Open VSX Registry](https://open-vsx.org/extension/gunnargrosch/durable-viz) — for Kiro, Cursor, VSCodium, Gitpod, Theia, and other Open VSX consumers
+- [Open VSX Registry](https://open-vsx.org/extension/gunnargrosch/durable-viz), for Kiro, Cursor, VSCodium, Gitpod, Theia, and other Open VSX consumers
 - Or run `ext install gunnargrosch.durable-viz`
 
 ## Features
@@ -31,6 +32,15 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **Auto-refresh** on file save.
 - **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON).
 
+### Deployed Executions
+
+- **Show Execution.** Pick a profile, region and durable function, and its newest execution is drawn over the open handler. A dropdown in the banner switches to older executions, and **Console** opens the run in the Lambda console.
+- **Live updates.** While a run is still going, the panel follows it: Statuses, attempts and the details update in place, without losing your zoom. Uncheck **Live** in the banner to stop.
+- **Run details.** Click a node to see each run of it, its attempts and errors, and, on request, its input and result. Click Start or End, or **Details**, for the execution itself. Each node shows its status, attempts and time, and nodes and edges the run didn't reach are dimmed.
+- **Version check.** The banner shows the version the run used and when it was deployed, and warns when the handler changed after that.
+- **Read-only.** No callbacks are sent and nothing in your account changes. The [main README](https://github.com/gunnargrosch/durable-viz#iam-permissions) lists the IAM actions it needs.
+- **Settings.** `durable-viz.aws.profile` and `durable-viz.aws.region` set the first choice when picking, `durable-viz.aws.livePolling` the default for **Live**, and `durable-viz.dateFormat` switches dates to `2026-12-08 13:27:24`.
+
 ### Build Mode
 
 - **Drag-and-drop palette** with 16 primitives filtered by language.
@@ -45,6 +55,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 | --- | --- |
 | **View** | `Durable Viz: Open Lambda Durable Function Workflow` |
 | **Build** | `Durable Viz: Build Workflow Diagram` |
+| **Execution** | `Durable Viz: Show Execution` |
 
 A toolbar button also appears in the editor title bar for `.ts`, `.js`, `.py`, `.java`, `.cs`, `.rs`, and `.go` files.
 

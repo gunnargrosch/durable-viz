@@ -1,0 +1,541 @@
+{
+  "example": "order_workflow_config.go",
+  "runtime": "go",
+  "case": "standard",
+  "input": {
+    "orderId": "ord-1001",
+    "customerId": "c-1",
+    "items": [
+      "book",
+      "lamp"
+    ]
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-go-order-workflow-config:2/durable-execution/standard-1796750333874/96ce501b-b50e-3963-8d27-44c0a507a8dd",
+    "DurableExecutionName": "standard-1796750333874",
+    "Status": "SUCCEEDED",
+    "Version": "2",
+    "StartTimestamp": "2026-12-08T17:18:55.215Z",
+    "EndTimestamp": "2026-12-08T17:19:06.406Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "96ce501b-b50e-3963-8d27-44c0a507a8dd",
+      "Name": "standard-1796750333874",
+      "EventTimestamp": "2026-12-08T17:18:55.215Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "ChargeCard",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-payment",
+      "EventTimestamp": "2026-12-08T17:18:55.861Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "ChargeCard",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-payment",
+      "EventTimestamp": "2026-12-08T17:18:55.906Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "notify-customer",
+      "EventTimestamp": "2026-12-08T17:18:55.976Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-fn:$LATEST",
+        "TenantId": "tenant-001",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 5,
+      "EventTimestamp": "2026-12-08T17:18:56.012Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:18:55.274Z",
+        "EndTimestamp": "2026-12-08T17:18:56.008Z",
+        "RequestId": "6d00f3fa-9297-4f02-a336-a7d7ffad9d88"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 6,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "notify-customer",
+      "EventTimestamp": "2026-12-08T17:18:56.227Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Map",
+      "EventId": 7,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "reserve-inventory",
+      "EventTimestamp": "2026-12-08T17:18:56.317Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "MapIteration",
+      "EventId": 8,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "map-item-0",
+      "EventTimestamp": "2026-12-08T17:18:56.317Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "MapIteration",
+      "EventId": 9,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "map-item-1",
+      "EventTimestamp": "2026-12-08T17:18:56.356Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 10,
+      "Id": "19a1de167122a18a",
+      "Name": "reserve-item",
+      "EventTimestamp": "2026-12-08T17:18:56.356Z",
+      "ParentId": "e4da3b7fbbce2345",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 11,
+      "Id": "19a1de167122a18a",
+      "Name": "reserve-item",
+      "EventTimestamp": "2026-12-08T17:18:56.356Z",
+      "ParentId": "e4da3b7fbbce2345",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "74bdefab9757a081",
+      "Name": "reserve-item",
+      "EventTimestamp": "2026-12-08T17:18:56.356Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "74bdefab9757a081",
+      "Name": "reserve-item",
+      "EventTimestamp": "2026-12-08T17:18:56.356Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "MapIteration",
+      "EventId": 14,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "map-item-0",
+      "EventTimestamp": "2026-12-08T17:18:56.385Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "MapIteration",
+      "EventId": 15,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "map-item-1",
+      "EventTimestamp": "2026-12-08T17:18:56.414Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Map",
+      "EventId": 16,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "reserve-inventory",
+      "EventTimestamp": "2026-12-08T17:18:56.441Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 17,
+      "Id": "0299c06aed970473",
+      "Name": "close-ledger",
+      "EventTimestamp": "2026-12-08T17:18:56.471Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 18,
+      "Id": "0299c06aed970473",
+      "Name": "close-ledger",
+      "EventTimestamp": "2026-12-08T17:18:56.498Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 19,
+      "Id": "8f14e45fceea167a",
+      "Name": "flaky-sync-attempt-1",
+      "EventTimestamp": "2026-12-08T17:18:56.524Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 20,
+      "Id": "8f14e45fceea167a",
+      "Name": "flaky-sync-attempt-1",
+      "EventTimestamp": "2026-12-08T17:18:56.550Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "WaitForCondition",
+      "EventId": 21,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:18:56.579Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "WaitForCondition",
+      "EventId": 22,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:18:56.617Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1,
+          "NextAttemptDelaySeconds": 2
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 23,
+      "EventTimestamp": "2026-12-08T17:18:56.653Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:18:56.269Z",
+        "EndTimestamp": "2026-12-08T17:18:56.649Z",
+        "RequestId": "1b922654-b09c-49ff-9195-dc3ec4906d5b"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "WaitForCondition",
+      "EventId": 24,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:18:58.692Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "WaitForCondition",
+      "EventId": 25,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:18:58.725Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 2,
+          "NextAttemptDelaySeconds": 7
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 26,
+      "EventTimestamp": "2026-12-08T17:18:58.761Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:18:58.656Z",
+        "EndTimestamp": "2026-12-08T17:18:58.757Z",
+        "RequestId": "2a4bd3f6-afc1-46ef-9d0f-b94e2a28a59d"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "WaitForCondition",
+      "EventId": 27,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:19:05.799Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "WaitForCondition",
+      "EventId": 28,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "await-shipment",
+      "EventTimestamp": "2026-12-08T17:19:05.824Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 3
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 29,
+      "Id": "45c48cce2e2d7fbd",
+      "Name": "charge-async",
+      "EventTimestamp": "2026-12-08T17:19:05.878Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 31,
+      "Id": "6512bd43d9caa6e0",
+      "Name": "await-all",
+      "EventTimestamp": "2026-12-08T17:19:05.878Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 30,
+      "Id": "d3d9446802a44259",
+      "Name": "notify-async",
+      "EventTimestamp": "2026-12-08T17:19:05.878Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-async-fn:$LATEST",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 32,
+      "Id": "45c48cce2e2d7fbd",
+      "Name": "charge-async",
+      "EventTimestamp": "2026-12-08T17:19:05.930Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 33,
+      "EventTimestamp": "2026-12-08T17:19:05.965Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:19:05.767Z",
+        "EndTimestamp": "2026-12-08T17:19:05.961Z",
+        "RequestId": "127cb79d-1f78-4d5d-95d7-60f46f50ebde"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 34,
+      "Id": "d3d9446802a44259",
+      "Name": "notify-async",
+      "EventTimestamp": "2026-12-08T17:19:06.136Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 35,
+      "Id": "6512bd43d9caa6e0",
+      "Name": "await-all",
+      "EventTimestamp": "2026-12-08T17:19:06.217Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 36,
+      "Id": "c20ad4d76fe97759",
+      "Name": "await-any",
+      "EventTimestamp": "2026-12-08T17:19:06.243Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 37,
+      "Id": "c20ad4d76fe97759",
+      "Name": "await-any",
+      "EventTimestamp": "2026-12-08T17:19:06.286Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 38,
+      "Id": "c51ce410c124a10e",
+      "Name": "await-race",
+      "EventTimestamp": "2026-12-08T17:19:06.310Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 39,
+      "Id": "c51ce410c124a10e",
+      "Name": "await-race",
+      "EventTimestamp": "2026-12-08T17:19:06.334Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 40,
+      "Id": "aab3238922bcc25a",
+      "Name": "await-settled",
+      "EventTimestamp": "2026-12-08T17:19:06.361Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 41,
+      "Id": "aab3238922bcc25a",
+      "Name": "await-settled",
+      "EventTimestamp": "2026-12-08T17:19:06.390Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 42,
+      "EventTimestamp": "2026-12-08T17:19:06.406Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-08T17:19:06.180Z",
+        "EndTimestamp": "2026-12-08T17:19:06.401Z",
+        "RequestId": "fb7592f6-21d3-4f04-b951-ac402aa4409a"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 43,
+      "Id": "96ce501b-b50e-3963-8d27-44c0a507a8dd",
+      "Name": "standard-1796750333874",
+      "EventTimestamp": "2026-12-08T17:19:06.406Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}
