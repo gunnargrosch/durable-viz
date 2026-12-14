@@ -82,6 +82,13 @@ describe('PythonParser', () => {
     assert.equal(step?.label, 'functional-step')
   })
 
+  it('ignores @durable_execution in a comment above a functional entry point', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_functional_entry_comment.py'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(steps.map((n) => n.label), ['functional-step'])
+  })
+
   it('attaches operations inside child contexts and retry blocks', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_nested.py'))
 

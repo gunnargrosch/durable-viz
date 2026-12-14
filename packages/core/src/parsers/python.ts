@@ -78,21 +78,25 @@ function findContextParam(source: string, handlerBody: string): string[] {
  * Returns the text of the decorated function.
  */
 function extractHandlerBody(source: string): string | null {
+  // Search a copy without comments, so `@durable_execution` in a comment isn't taken
+  // for the decorator. Offsets match the source, since comments become spaces.
+  const code = blankComments(source)
+
   // Find @durable_execution decorator followed by def
   const decoratorPattern = /@durable_execution(?:\s*\([\s\S]*?\))?\s*\n\s*def\s+(\w+)\s*\([^)]*\)[^:]*:/
-  const decorator = decoratorPattern.exec(source)
+  const decorator = decoratorPattern.exec(code)
   if (decorator) {
     const startIdx = decorator.index + decorator[0].length
     return extractPythonBlock(source, startIdx)
   }
 
   // Functional entry point: handler = durable_execution(handler_fn, ...)
-  const functional = source.match(/durable_execution\s*\(\s*(\w+)\s*(?:,|\))/)
+  const functional = code.match(/durable_execution\s*\(\s*(\w+)\s*(?:,|\))/)
   if (!functional) return null
 
   const fnName = functional[1]
   const fnPattern = new RegExp(`def\\s+${fnName}\\s*\\([^)]*\\)[^:]*:`)
-  const fnMatch = fnPattern.exec(source)
+  const fnMatch = fnPattern.exec(code)
   if (!fnMatch) return null
 
   const startIdx = fnMatch.index + fnMatch[0].length
@@ -276,6 +280,14 @@ function stripComment(line: string): string {
     }
   }
   return line
+}
+
+/** The source with every # comment replaced by spaces, so offsets stay the same. */
+function blankComments(source: string): string {
+  return source
+    .split('\n')
+    .map((line) => stripComment(line).padEnd(line.length))
+    .join('\n')
 }
 
 /** Split on commas that are not inside brackets or strings. Each part keeps its start offset. */
