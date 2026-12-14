@@ -817,7 +817,7 @@ function extractNodes(
         if (!callPattern.test(line)) continue
 
         matched = true
-        const nameArg = extractNameArg(line, lines, i)
+        const nameArg = extractNameArg(lines, i, contextName, method)
 
         const node: WorkflowNode = {
           id: nextId(info.idPrefix),
@@ -961,24 +961,24 @@ function extractNodes(
 }
 
 /**
- * Extract the name= keyword argument from a Python call.
- * Priority: string name= > variable name= > function reference.
+ * Extract the name= keyword argument of the `contextName.method(...)` call, ignoring
+ * name= arguments of calls nested inside it, such as one in a lambda body.
+ * Priority: string name= > function reference > variable name=.
  */
-function extractNameArg(line: string, lines: string[], lineIdx: number): string | undefined {
-  // Build the full call text by matching parentheses from this line
-  const callText = extractCallText(lines, lineIdx)
+function extractNameArg(lines: string[], lineIdx: number, contextName: string, method: string): string | undefined {
+  const { text } = callSpan(lines, lineIdx)
+  const call = new RegExp(`${escapeRegExp(contextName)}\\.${method}\\s*\\(`).exec(text)
+  if (!call) return undefined
+  const args = parseArgsAt(text, call.index + call[0].length - 1)
+  const nameArg = args.find((arg) => arg.keyword === 'name')
   // Explicit name= string literal is most reliable
-  const strMatch = callText.match(/name\s*=\s*(f?)(?:"([^"]+)"|'([^']+)')/)
-  if (strMatch) {
-    const text = strMatch[2] ?? strMatch[3]
-    return strMatch[1] ? text.replace(/\{[^}]*\}/g, '?') : text
-  }
+  const literal = nameArg && stringLiteral(nameArg.value)
+  if (literal) return literal
   // Function reference from first positional arg (more descriptive than unresolved variable)
-  const fnMatch = callText.match(/\.\w+\s*\(\s*(\w+)\s*\(/)
-  if (fnMatch) return fnMatch[1]
+  const fnRef = args.find((arg) => arg.keyword === undefined)?.value.match(/^(\w+)\s*\(/)
+  if (fnRef) return fnRef[1]
   // Variable-based name= as last resort (name=comp_name)
-  const varMatch = callText.match(/name\s*=\s*(\w+?)\s*[,)]/)
-  if (varMatch) return varMatch[1]
+  if (nameArg && /^\w+$/.test(nameArg.value)) return nameArg.value
   return undefined
 }
 
