@@ -63,7 +63,7 @@ export interface WorkflowNode {
   nestingType?: string
   /** Completion config for parallel/map nodes (e.g. "firstSuccessful", "minSuccessful:3"). */
   completionConfig?: string
-  /** Step semantics for step nodes: "AtMostOncePerRetry" or undefined for AtLeastOncePerRetry. */
+  /** Step semantics for step nodes: "AtMostOncePerRetry", "AtLeastOnceAsync", or undefined for the default (at least once). */
   stepSemantics?: string
   /** Tenant ID for multi-tenant invoke operations. */
   tenantId?: string
@@ -339,4 +339,18 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   }
 
   return edges
+}
+
+/**
+ * Map a step semantics name from any SDK to the name shown on a node.
+ * The SDKs renamed `AtMostOncePerRetry` to `AtMostOnce` and `AtLeastOncePerRetry` to
+ * `AtLeastOnce` (and added `AtLeastOnceAsync`), keeping the old names as deprecated
+ * aliases. `AT_MOST_ONCE_PER_RETRY`, `at_most_once` and `AtMostOnce` all give
+ * "AtMostOncePerRetry". The default, at least once, gives undefined.
+ */
+export function normalizeStepSemantics(raw: string | undefined): string | undefined {
+  const key = raw?.split('.').pop()?.replace(/[^a-z]/gi, '').toLowerCase()
+  if (key === 'atmostonce' || key === 'atmostonceperretry') return 'AtMostOncePerRetry'
+  if (key === 'atleastonceasync') return 'AtLeastOnceAsync'
+  return undefined
 }

@@ -26,7 +26,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
 import { basename } from 'node:path'
@@ -552,8 +552,8 @@ function extractGoConfig(callText: string, alias: string): GoConfigFlags {
     flags.completionConfig = parts.length > 0 ? parts.join(' ') : 'completion'
   }
 
-  const semantics = callText.match(/WithSemantics\s*\(\s*(?:\w+\.)?(AtMostOncePerRetry|AtLeastOncePerRetry)/)
-  if (semantics) flags.stepSemantics = semantics[1]
+  const semantics = callText.match(/WithSemantics\s*\(\s*(?:\w+\.)?(\w+)/)
+  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
 
   const tenant = callText.match(/WithTenantID\s*\(\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]

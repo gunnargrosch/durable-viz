@@ -550,3 +550,15 @@ describe('TypeScriptParser: SDK 3.x config objects', () => {
     assert.equal(byKind('withRetry')?.nestingType, 'FLAT')
   })
 })
+
+describe('step semantics names', () => {
+  it('shows old and new SDK names the same way and hides the default', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_step_semantics.ts'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics]),
+      [['most-old', 'AtMostOncePerRetry'], ['most-new', 'AtMostOncePerRetry'], ['async', 'AtLeastOnceAsync'], ['least', undefined]],
+    )
+  })
+})

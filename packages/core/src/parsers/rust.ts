@@ -16,7 +16,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { basename } from 'node:path'
 
@@ -468,7 +468,7 @@ function extractRustConfig(chain: string): RustConfigFlags {
   }
 
   const semantics = chain.match(/\.semantics\(\s*(?:\w+::)*StepSemantics::(\w+)/)
-  if (semantics) flags.stepSemantics = semantics[1] === 'AtMostOncePerRetry' ? 'AtMostOncePerRetry' : semantics[1]
+  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
 
   const tenant = chain.match(/\.tenant_id\(\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]

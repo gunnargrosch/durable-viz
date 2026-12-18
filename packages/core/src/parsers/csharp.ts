@@ -25,7 +25,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import type { Parser, ParseOptions } from '../parser.js'
@@ -1038,7 +1038,7 @@ function extractCSharpConfig(searchText: string): CSharpConfigFlags {
   if (completion) flags.completionConfig = completion[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
 
   const semantics = searchText.match(/Semantics\s*=\s*StepSemantics\.(\w+)/)
-  if (semantics) flags.stepSemantics = semantics[1]
+  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
 
   const tenant = searchText.match(/TenantId\s*=\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]

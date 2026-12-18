@@ -444,3 +444,15 @@ describe('PythonParser: lambda arguments and invoke labels', () => {
     assert.equal(invoke?.target, 'audit-fn')
   })
 })
+
+describe('step semantics names', () => {
+  it('shows old and new SDK names the same way and hides the default', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_step_semantics.py'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics]),
+      [['most-old', 'AtMostOncePerRetry'], ['most-new', 'AtMostOncePerRetry'], ['async', 'AtLeastOnceAsync'], ['least', undefined]],
+    )
+  })
+})

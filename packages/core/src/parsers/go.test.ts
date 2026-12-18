@@ -517,3 +517,15 @@ describe('GoParser if / else if / else chains', () => {
     assert.ok(sourceLines[(end?.sourceLine ?? 1) - 1].trim().startsWith('return RouteResult{'))
   })
 })
+
+describe('step semantics names', () => {
+  it('shows old and new SDK names the same way and hides the default', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_step_semantics.go'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics]),
+      [['most-old', 'AtMostOncePerRetry'], ['most-new', 'AtMostOncePerRetry'], ['async', 'AtLeastOnceAsync'], ['least', undefined]],
+    )
+  })
+})

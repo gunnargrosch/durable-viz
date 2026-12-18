@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEdges, loopLabel, type NodeKind, type WorkflowEdge, type WorkflowNode } from './graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowNode } from './graph.js'
 
 function makeNode(id: string, kind: NodeKind = 'step', extra: Partial<WorkflowNode> = {}): WorkflowNode {
   return { id, kind, label: id, ...extra }
@@ -129,5 +129,19 @@ describe('buildEdges with loops', () => {
   it('should leave graphs without loops unchanged', () => {
     const nodes = [start, makeNode('a'), makeNode('b'), end]
     assert.deepEqual(describeEdges(buildEdges(nodes)), ['start>a', 'a>b', 'b>end'])
+  })
+})
+
+describe('normalizeStepSemantics', () => {
+  it('maps old and new names to one name and leaves the default undefined', () => {
+    for (const raw of ['AtMostOncePerRetry', 'AtMostOnce', 'AT_MOST_ONCE', 'AT_MOST_ONCE_PER_RETRY', 'StepSemantics.AtMostOnce']) {
+      assert.equal(normalizeStepSemantics(raw), 'AtMostOncePerRetry', raw)
+    }
+    for (const raw of ['AtLeastOnceAsync', 'AT_LEAST_ONCE_ASYNC']) {
+      assert.equal(normalizeStepSemantics(raw), 'AtLeastOnceAsync', raw)
+    }
+    for (const raw of ['AtLeastOnce', 'AT_LEAST_ONCE_PER_RETRY', 'something', undefined]) {
+      assert.equal(normalizeStepSemantics(raw), undefined, String(raw))
+    }
   })
 })

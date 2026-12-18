@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
 import { basename } from 'node:path'
@@ -1044,7 +1044,7 @@ function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlag
   if (completion) flags.completionConfig = completion[1].replace(/_/g, ' ')
 
   const semantics = searchText.match(/["']?\s*step_semantics\s*["']?\s*[=:]\s*StepSemantics\.(\w+)/)
-  if (semantics) flags.stepSemantics = semantics[1].replace(/_/g, ' ').replace(/AT MOST ONCE PER RETRY/i, 'AtMostOncePerRetry').replace(/AT LEAST ONCE PER RETRY/i, 'AtLeastOncePerRetry')
+  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
 
   const tenant = searchText.match(/["']?\s*tenant_id\s*["']?\s*[=:]\s*["']([^"']+)["']/)
   if (tenant) flags.tenantId = tenant[1]

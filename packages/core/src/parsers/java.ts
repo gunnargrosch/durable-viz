@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
@@ -1118,7 +1118,7 @@ function extractJavaConfig(searchText: string): JavaConfigFlags {
   if (completion) flags.completionConfig = completion[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
 
   const semantics = searchText.match(/\.semanticsPerRetry\s*\(\s*StepSemantics\.(\w+)\s*\)/)
-  if (semantics) flags.stepSemantics = semantics[1].replace(/_/g, ' ')
+  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
 
   const tenant = searchText.match(/\.tenantId\s*\(\s*"([^"]+)"\s*\)/)
   if (tenant) flags.tenantId = tenant[1]
