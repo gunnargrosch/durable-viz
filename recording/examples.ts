@@ -11,9 +11,10 @@ export interface RecordingCase {
   /**
    * How to answer callbacks the run waits on. "approve" and "reject" send a
    * success with { approved: true | false }, and "fail" sends a failure.
-   * Defaults to "approve".
+   * "none" answers nothing, for callbacks that something else completes, such as
+   * the AgentCore worker. Defaults to "approve".
    */
-  callbacks?: 'approve' | 'reject' | 'fail'
+  callbacks?: 'approve' | 'reject' | 'fail' | 'none'
   /** Result to send instead of { approved }, for handlers that expect another shape. */
   callbackResult?: unknown
 }
@@ -28,6 +29,19 @@ export interface Example {
   resource: string
   /** Handler string for runtimes that need one (Java, C# class libraries). */
   handler?: string
+  /**
+   * The experimental extensions packages. Those examples are built and deployed apart from the
+   * rest, as the "extensions" group, because their packages are alpha releases (and for Python,
+   * not on PyPI yet).
+   */
+  extensions?: {
+    /** Needs the AgentCore runtime from `agentcore.ts`, and its ARN in AGENT_RUNTIME_ARN. */
+    agentcore?: boolean
+    /** Calls a model on Amazon Bedrock. */
+    bedrock?: boolean
+    /** Calls the stub decision model in stubs/decider.mjs. */
+    decider?: boolean
+  }
   cases: RecordingCase[]
 }
 
@@ -42,6 +56,9 @@ export const STUB_FUNCTIONS = [
   'async-fulfillment',
   'notify-async-fn',
 ]
+
+/** The stub decision model that the AI examples call through lambda_transport and lambdaTransport. */
+export const DECIDER_STUB = 'decider-stub'
 
 /** Stubs with tenant isolation. A tenant-isolated function only accepts invokes with a tenant id. */
 export const TENANT_STUB_FUNCTIONS = ['tenant-fulfillment', 'notify-fn']
@@ -240,6 +257,40 @@ export const EXAMPLES: Example[] = [
     runtime: 'rust',
     resource: 'RsOrderWorkflowConfig',
     cases: [{ name: 'standard', input: { orderId: 'ord-1001', items: ['book', 'lamp'] }, callbackResult: 'approved' }],
+  },
+  {
+    file: 'ai.ts',
+    runtime: 'typescript',
+    resource: 'TsAi',
+    extensions: { bedrock: true, decider: true },
+    cases: [
+      { name: 'standard', input: { body: 'I would like a refund for my lamp.' } },
+      { name: 'human', input: { body: 'Please let me talk to a human about my refund.' } },
+    ],
+  },
+  {
+    file: 'ai.py',
+    runtime: 'python',
+    resource: 'PyAi',
+    extensions: { bedrock: true, decider: true },
+    cases: [
+      { name: 'standard', input: { body: 'I would like a refund for my lamp.' } },
+      { name: 'human', input: { body: 'Please let me talk to a human about my refund.' } },
+    ],
+  },
+  {
+    file: 'agentcore.ts',
+    runtime: 'typescript',
+    resource: 'TsAgentcore',
+    extensions: { agentcore: true },
+    cases: [{ name: 'standard', input: { pr: 7, repo: 'org/app' }, callbacks: 'none' }],
+  },
+  {
+    file: 'agentcore.py',
+    runtime: 'python',
+    resource: 'PyAgentcore',
+    extensions: { agentcore: true },
+    cases: [{ name: 'standard', input: { pr: 7, repo: 'org/app' }, callbacks: 'none' }],
   },
 ]
 

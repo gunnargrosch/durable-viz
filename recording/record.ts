@@ -71,6 +71,7 @@ async function readHistory(executionArn: string): Promise<HistoryEvent[]> {
 
 async function answerCallbacks(events: HistoryEvent[], answered: Set<string>, recordingCase: RecordingCase): Promise<void> {
   const mode = recordingCase.callbacks
+  if (mode === 'none') return
   const closed = new Set(events
     .filter((event) => event.EventType?.startsWith('Callback') && event.EventType !== 'CallbackStarted')
     .map((event) => event.Id))

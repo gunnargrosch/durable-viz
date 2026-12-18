@@ -27,6 +27,10 @@ const MATCHING_KINDS: Partial<Record<NodeKind, RunKind[]>> = {
   waitForCondition: ['waitForCondition', 'step'],
   runInChildContext: ['context'],
   withRetry: ['context'],
+  // The extensions' jobs: A single call or a session job is recorded as a wait for callback
+  // (see runKindsFor), and a session as a child context.
+  microvm: ['waitForCallback', 'context'],
+  agentcore: ['waitForCallback', 'context'],
   // Go runs combinators in a named child context. Elsewhere they leave no operation of their own.
   promiseAll: ['context'],
   promiseAny: ['context'],
@@ -66,8 +70,18 @@ function nameMatches(pattern: string, name: string): boolean {
   return regex.test(name)
 }
 
+/**
+ * Run kinds a static node can match. An AgentCore session is a child context. A single
+ * AgentCore call or session job is recorded as a wait for callback: it waits for the
+ * worker's callback, with a custom subtype. The MicroVM extension is built the same way.
+ */
+function runKindsFor(node: WorkflowNode): RunKind[] | undefined {
+  if ((node.kind === 'microvm' || node.kind === 'agentcore') && node.subType?.endsWith('Session')) return ['context']
+  return MATCHING_KINDS[node.kind]
+}
+
 function staticMatchesRun(node: WorkflowNode, run: RunNode): boolean {
-  if (!MATCHING_KINDS[node.kind]?.includes(run.kind)) return false
+  if (!runKindsFor(node)?.includes(run.kind)) return false
   if (run.name === undefined) return isUnnamed(node)
   // Go and Rust run each retry attempt in its own context, named "<block>-attempt-<n>".
   const name = node.kind === 'withRetry' ? run.name.replace(/-attempt-\d+$/, '') : run.name
@@ -99,6 +113,18 @@ function scopeCandidates(nodes: WorkflowNode[]): Candidate[] {
   }
   visit(nodes)
   return candidates
+}
+
+/**
+ * An operation the MicroVM and AgentCore extensions create for their own bookkeeping, named
+ * `<call>.session`, `.launch`, `.callback`, `.request`, `.stop` or `.terminate`. The diagram
+ * shows the user-level call, so these match nothing and are not listed as missing from the source.
+ */
+function isExtensionInternal(child: RunNode, parent: RunNode): boolean {
+  return parent.name !== undefined
+    && child.name !== undefined
+    && /^(session|launch|callback|request|stop|terminate)$/.test(child.name.slice(parent.name.length + 1))
+    && child.name.startsWith(`${parent.name}.`)
 }
 
 class Matcher {
@@ -160,6 +186,12 @@ class Matcher {
       }
       // FLAT: Operations sit directly under the parallel or map.
       if (direct.length > 0) this.matchScope(direct, branches.flatMap((branch) => branch.nodes))
+      return
+    }
+
+    if (node.kind === 'microvm' || node.kind === 'agentcore') {
+      // A session holds the handler's operations and one context per job. A single job holds only internals.
+      this.matchScope(run.children.filter((child) => !isExtensionInternal(child, run)), node.children ?? [])
       return
     }
 
@@ -270,6 +302,13 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
         taken.push(edgeKey(edge))
       }
       continue
+    }
+    // A guard clause ends the run on "yes". End is reached by the normal flow too, so the "yes"
+    // edge counts only when the run did not go on to the "no" node.
+    if (source?.kind === 'condition' && edge.label === 'yes' && byId.get(edge.to)?.kind === 'end') {
+      const no = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'no')
+      const noTarget = no ? byId.get(no.to) : undefined
+      if (noTarget && !isControl(noTarget) && count(noTarget.id) > 0) continue
     }
     taken.push(edgeKey(edge))
   }

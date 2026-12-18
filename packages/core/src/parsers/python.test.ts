@@ -456,3 +456,68 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('PythonParser extensions', () => {
+  it('parses agentcore and agentcore_session calls with session jobs', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'agentcore.py'))
+
+    const nodes = graph.nodes.filter((n) => n.kind === 'agentcore')
+    assert.deepEqual(nodes.map((n) => [n.label, n.subType]), [
+      ['review', 'Agentcore'],
+      ['pipeline', 'AgentcoreSession'],
+    ])
+    assert.deepEqual(nodes[1].children?.map((n) => [n.label, n.kind, n.subType]), [
+      ['build', 'agentcore', 'AgentcoreSessionJob'],
+      ['pause', 'wait', undefined],
+      ['test', 'agentcore', 'AgentcoreSessionJob'],
+    ])
+    assert.ok(!graph.nodes.some((n) => n.kind === 'wait'), 'Session operations should not leak to the top level')
+  })
+
+  it('shows decider and llm calls as steps with their operation as subtype', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'ai.py'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(steps.map((n) => [n.label, n.subType]), [
+      ['decider.classify', 'DeciderClassify'],
+      ['wants-human', 'DeciderCheck'],
+      ['llm.ask', 'LlmAsk'],
+    ])
+  })
+
+  it('ignores decider-like calls that do not take the durable context', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_ai_other_calls.py'))
+
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['llm.ask'])
+  })
+})
+
+describe('PythonParser extension imports and nesting', () => {
+  const labels = (file: string) => {
+    const graph = parser.parseFile(resolve(fixturesDir, file))
+    return graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => `${n.kind}:${n.label}`)
+  }
+
+  it('finds decider, llm and agentcore through aliases, module imports and helpers', () => {
+    assert.deepEqual(labels('python_ai_imports.py'), [
+      'step:multiline-name',
+      'step:decider.score',
+      'step:llm.ask',
+      'step:llm.ask',
+      'agentcore:ac-attr',
+      'agentcore:ac2-attr',
+      'step:decider.check',
+      'step:decider.label',
+    ])
+  })
+
+  it('reads name= only from the call itself, and finds calls in lambdas, loops and session handlers', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_ai_nested.py'))
+    const top = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+    assert.deepEqual(top.slice(0, 2).map((n) => n.label), ['outer', 'decider.check'])
+    const child = top.find((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((n) => n.label), ['decider.check'])
+    const session = top.find((n) => n.kind === 'agentcore')
+    assert.deepEqual(session?.children?.map((n) => n.label), ['session-ask', 'job-in-helper'])
+  })
+})

@@ -96,6 +96,67 @@ describe('reconcile branches', () => {
   })
 })
 
+describe('reconcile guard clauses', () => {
+  // `returned` is null when the run never reached the guard.
+  const cases: [string, string, boolean | null][] = [
+    ['ts-order-workflow.rejected.json', '!approval.approved', true],
+    ['ts-order-workflow.approved.json', '!approval.approved', false],
+    ['java-order-processor.approved.json', '!approval.isApproved()', false],
+    ['cs-order-processor.rejected.json', '!approval.Approved', true],
+    ['cs-order-processor.standard.json', '!approval.Approved', null],
+  ]
+  for (const [file, label, returned] of cases) {
+    it(`${file}: takes the yes edge to End only when the guard returned`, () => {
+      const { graph, overlay } = overlayFor(file)
+      const guard = graph.nodes.find((node) => node.kind === 'condition' && node.label === label)
+      assert.ok(guard, `${label} should be drawn as a condition`)
+      const key = (edge: { from: string; to: string }) => `${edge.from}->${edge.to}`
+      const yes = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'yes')
+      const no = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'no')
+      assert.ok(yes && no)
+      assert.equal(overlay.takenEdges.includes(key(yes)), returned === true, 'yes edge')
+      assert.equal(overlay.takenEdges.includes(key(no)), returned === false, 'no edge')
+    })
+  }
+})
+
+describe('reconcile AgentCore operations', () => {
+  for (const file of ['ts-agentcore.standard.json', 'py-agentcore.standard.json']) {
+    it(`${file}: matches the calls, the session jobs and the handler operations`, () => {
+      const { graph, overlay } = overlayFor(file)
+      for (const label of ['review', 'pipeline', 'build', 'test']) {
+        const node = allLabelled(graph.nodes).find((candidate) => candidate.label === label)
+        assert.ok(node, label)
+        assert.equal(overlay.nodes[node.id]?.status, 'succeeded', label)
+      }
+      assert.deepEqual(overlay.unmatched, [], 'the extension internals should not be listed as missing from the source')
+    })
+
+    it(`${file}: takes every edge`, () => {
+      const { graph, overlay } = overlayFor(file)
+      const missing = graph.edges.filter((edge) => !overlay.takenEdges.includes(`${edge.from}->${edge.to}`))
+      assert.deepEqual(missing, [])
+    })
+  }
+})
+
+describe('reconcile AI operations', () => {
+  for (const [file, ranAsk] of [['ts-ai.standard.json', true], ['py-ai.standard.json', true], ['ts-ai.human.json', false], ['py-ai.human.json', false]] as const) {
+    it(`${file}: matches decider and llm steps by name, and follows the early return`, () => {
+      const { graph, overlay } = overlayFor(file)
+      const step = (label: string) => graph.nodes.find((node) => node.kind === 'step' && node.label === label)
+      assert.equal(overlay.nodes[step('decider.classify')!.id]?.status, 'succeeded')
+      assert.equal(overlay.nodes[step('wants-human')!.id]?.status, 'succeeded')
+      assert.equal(overlay.nodes[step('llm.ask')!.id]?.status, ranAsk ? 'succeeded' : 'notRun')
+      assert.deepEqual(overlay.unmatched, [])
+    })
+  }
+})
+
+function allLabelled(nodes: WorkflowNode[]): WorkflowNode[] {
+  return nodes.flatMap((node) => [node, ...allLabelled(node.children ?? [])])
+}
+
 describe('reconcile repeated operations', () => {
   it('should put every loop iteration on the same node', () => {
     const { graph, overlay } = overlayFor('py-order-batch-loop.standard.json')

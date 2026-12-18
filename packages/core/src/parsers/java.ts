@@ -594,6 +594,31 @@ function extractNodes(
     return { text, start: open + 1, end: open + 1 + text.length }
   }
 
+  /** Read one statement without braces, as in `if (x) return y;`. `end` is the offset of its `;`. */
+  const readStatementAt = (from: number): { text: string; start: number; end: number } | undefined => {
+    const open = skipSpace(from)
+    if (open >= body.length || body[open] === '{') return undefined
+    let depth = 0
+    let quote: string | null = null
+    for (let cursor = open; cursor < body.length; cursor++) {
+      const ch = body[cursor]
+      if (quote) {
+        if (ch === '\\') cursor++
+        else if (ch === quote) quote = null
+      } else if (ch === '"' || ch === "'") {
+        quote = ch
+      } else if (ch === '(' || ch === '[' || ch === '{') {
+        depth++
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth--
+        if (depth < 0) return undefined
+      } else if (ch === ';' && depth === 0) {
+        return { text: body.slice(open, cursor + 1), start: open, end: cursor }
+      }
+    }
+    return undefined
+  }
+
   const blockNodes = (block: { text: string; start: number }): WorkflowNode[] =>
     extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start))
 
@@ -607,7 +632,7 @@ function extractNodes(
     for (;;) {
       const open = skipSpace(keywordPos + 2)
       const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
-      const block = head ? readBlockAt(head.closeIdx + 1) : undefined
+      const block = head ? (readBlockAt(head.closeIdx + 1) ?? readStatementAt(head.closeIdx + 1)) : undefined
       if (!head || !block) break
       const condition = body.slice(open + 1, head.closeIdx).replace(/\s+/g, ' ').trim()
       clauses.push({
@@ -627,7 +652,7 @@ function extractNodes(
         kind = 'elif'
         continue
       }
-      const elseBlock = readBlockAt(afterElse)
+      const elseBlock = readBlockAt(afterElse) ?? readStatementAt(afterElse)
       if (elseBlock) {
         clauses.push({
           kind: 'else',
@@ -722,11 +747,22 @@ function extractNodes(
    */
   const emitClauseChain = (chain: Clause[]): WorkflowNode[] => {
     const guarded = chain.filter((clause) => clause.kind !== 'else')
-    const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+    // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+    const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+    const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
     const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
     let elseReturns = false
 
     for (const clause of chain) {
+      if (isGuard(clause)) {
+        const label = clause.condition ?? ''
+        segments.push({
+          cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+          nodes: [],
+          returns: true,
+        })
+        continue
+      }
       if (clause.nodes.length === 0) {
         // An else without durable calls that ends the run sends the "no" path to End.
         if (clause.kind === 'else' && clause.returns) elseReturns = true

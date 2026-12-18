@@ -3,16 +3,22 @@
  * writes template.yaml for SAM.
  *
  * Run: node recording/prepare.ts [runtime...]
+ *      node recording/prepare.ts extensions
+ *
+ * The "extensions" group is the AI and AgentCore examples. They use alpha packages, so they are
+ * built and deployed apart from the rest: template-extensions.yaml, and the stack
+ * durable-viz-recording-extensions.
  *
  * The examples stay the single source. Each runtime copies them into
  * recording/.build/<function>/ and compiles them there.
  */
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { EXAMPLES, STUB_FUNCTIONS, TENANT_STUB_FUNCTIONS, functionName, sourcePath, type Example, type Runtime } from './examples.ts'
+import { DECIDER_STUB, EXAMPLES, STUB_FUNCTIONS, TENANT_STUB_FUNCTIONS, functionName, sourcePath, type Example, type Runtime } from './examples.ts'
 
 const recordingDir = dirname(fileURLToPath(import.meta.url))
 const repoDir = resolve(recordingDir, '..')
@@ -32,9 +38,20 @@ const builders: Record<Runtime, (example: Example, outDir: string) => void> = {
   typescript(example, outDir) {
     const projectDir = join(recordingDir, 'typescript')
     if (!existsSync(join(projectDir, 'node_modules'))) run('npm', ['install', '--no-audit', '--no-fund'], projectDir)
+    // The published alpha of the extensions package is behind the SDK repository (it has no
+    // agentcoreSession yet), so these examples are built against the checkout's source.
+    const checkout = process.env.DURABLE_SDK_JS_DIR ?? join(homedir(), 'Projects/durable-sdks/aws-durable-execution-sdk-js')
+    const extensionSource = join(checkout, 'packages/aws-durable-execution-sdk-js-extensions/src')
+    const aliases = example.extensions
+      ? [
+        `--alias:@aws/durable-execution-sdk-js-extensions/ai=${join(extensionSource, 'ai/index.ts')}`,
+        `--alias:@aws/durable-execution-sdk-js-extensions/compute/agentcore=${join(extensionSource, 'compute/agentcore/index.ts')}`,
+        `--alias:@aws/durable-execution-sdk-js-extensions/compute/microvm=${join(extensionSource, 'compute/microvm/index.ts')}`,
+      ]
+      : []
     run('npx', [
       'esbuild', join(repoDir, sourcePath(example)),
-      '--bundle', '--platform=node', '--target=node24', '--format=esm',
+      '--bundle', '--platform=node', '--target=node24', '--format=esm', ...aliases,
       `--outfile=${join(outDir, 'index.mjs')}`,
       // Some dependencies still call require() at runtime.
       '--banner:js=import { createRequire as __dvizCreateRequire } from "module"; const require = __dvizCreateRequire(import.meta.url);',
@@ -42,14 +59,21 @@ const builders: Record<Runtime, (example: Example, outDir: string) => void> = {
   },
   python(example, outDir) {
     const projectDir = join(recordingDir, 'python')
-    const depsDir = join(projectDir, '.deps')
+    const depsDir = join(projectDir, example.extensions ? '.deps-extensions' : '.deps')
     if (!existsSync(depsDir)) {
       // Wheels for the Lambda runtime (Linux arm64, Python 3.13), not for this machine.
-      run(process.env.PYTHON ?? 'python3.13', [
-        '-m', 'pip', 'install', '--quiet', '--target', depsDir,
-        '--platform', 'manylinux2014_aarch64', '--python-version', '3.13', '--only-binary=:all:',
-        '-r', join(projectDir, 'requirements.txt'),
-      ], projectDir)
+      const python = process.env.PYTHON ?? 'python3.13'
+      const platform = ['--platform', 'manylinux2014_aarch64', '--python-version', '3.13', '--only-binary=:all:']
+      const requirements = example.extensions ? [] : ['-r', join(projectDir, 'requirements.txt')]
+      if (example.extensions) {
+        // The Python extensions are not on PyPI yet. Build a wheel from the SDK checkout,
+        // then install it with its dependencies.
+        const checkout = process.env.DURABLE_SDK_PYTHON_DIR ?? join(homedir(), 'Projects/durable-sdks/aws-durable-execution-sdk-python')
+        const wheelDir = mkdtempSync(join(tmpdir(), 'dviz-wheels-'))
+        run(python, ['-m', 'pip', 'wheel', '--quiet', '--no-deps', '--wheel-dir', wheelDir, join(checkout, 'packages/aws-durable-execution-sdk-python-extensions')], projectDir)
+        requirements.push('aws-durable-execution-sdk-python==3.2.0', ...readdirSync(wheelDir).map((file) => join(wheelDir, file)))
+      }
+      run(python, ['-m', 'pip', 'install', '--quiet', '--target', depsDir, ...platform, ...requirements], projectDir)
     }
     cpSync(depsDir, outDir, { recursive: true })
     cpSync(join(repoDir, sourcePath(example)), join(outDir, example.file))
@@ -173,10 +197,44 @@ function lambdaSettings(example: Example): { runtime: string; handler: string } 
   }
 }
 
-function templateYaml(examples: Example[]): string {
+/** The extra IAM statements and environment an extensions example needs. */
+function extensionSettings(example: Example): { statements: string; environment: string } {
+  const needs = example.extensions
+  if (!needs) return { statements: '', environment: '' }
+  const statements: string[] = []
+  if (needs.bedrock) {
+    statements.push(`            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: '*'`)
+  }
+  if (needs.decider) {
+    statements.push(`            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !Sub arn:aws:lambda:\${AWS::Region}:\${AWS::AccountId}:function:${DECIDER_STUB}*`)
+  }
+  if (needs.agentcore) {
+    statements.push(`            - Effect: Allow
+              Action:
+                - bedrock-agentcore:InvokeAgentRuntime
+                - bedrock-agentcore:StopRuntimeSession
+              Resource:
+                - !Ref AgentRuntimeArn
+                - !Sub \${AgentRuntimeArn}/runtime-endpoint/*`)
+  }
+  const environment = needs.agentcore ? `      Environment:
+        Variables:
+          AGENT_RUNTIME_ARN: !Ref AgentRuntimeArn
+` : ''
+  return { statements: statements.join('\n') + (statements.length ? '\n' : ''), environment }
+}
+
+function templateYaml(examples: Example[], group: 'default' | 'extensions'): string {
   const stubArns = [...STUB_FUNCTIONS, ...TENANT_STUB_FUNCTIONS].map((name) => `                - !Sub arn:aws:lambda:\${AWS::Region}:\${AWS::AccountId}:function:${name}*`).join('\n')
   const exampleResources = examples.map((example) => {
     const settings = lambdaSettings(example)
+    const extra = extensionSettings(example)
     return `  ${example.resource}:
     Type: AWS::Serverless::Function
     Properties:
@@ -188,7 +246,7 @@ function templateYaml(examples: Example[]): string {
         ExecutionTimeout: 3600
         RetentionPeriodInDays: 7
       AutoPublishAlias: live
-      Policies:
+${extra.environment}      Policies:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicDurableExecutionRolePolicy
         - Version: '2012-10-17'
           Statement:
@@ -196,9 +254,9 @@ function templateYaml(examples: Example[]): string {
               Action: lambda:InvokeFunction
               Resource:
 ${stubArns}
-`
+${extra.statements}`
   }).join('\n')
-  const stubResources = STUB_FUNCTIONS.map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+  const stubResources = (group === 'extensions' ? [] : STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: ${name}
@@ -206,7 +264,15 @@ ${stubArns}
       Handler: index.handler
       Runtime: nodejs24.x
 `).join('\n')
-  const tenantStubResources = TENANT_STUB_FUNCTIONS.map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+  const deciderStub = group === 'extensions' ? `  StubDecider:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ${DECIDER_STUB}
+      CodeUri: stubs/
+      Handler: decider.handler
+      Runtime: nodejs24.x
+` : ''
+  const tenantStubResources = (group === 'extensions' ? [] : TENANT_STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: ${name}
@@ -221,7 +287,13 @@ ${stubArns}
 Transform: AWS::Serverless-2016-10-31
 Description: durable-viz example handlers, deployed to record execution histories. Generated by prepare.ts.
 
-Globals:
+${group === 'extensions' ? `Parameters:
+  AgentRuntimeArn:
+    Type: String
+    Description: ARN of the AgentCore runtime that the AgentCore examples send jobs to (see agentcore.ts).
+    Default: arn:aws:bedrock-agentcore:eu-north-1:123456789012:runtime/unset
+
+` : ''}Globals:
   Function:
     Timeout: 60
     MemorySize: 512
@@ -231,11 +303,15 @@ Globals:
 Resources:
 ${exampleResources}
 ${stubResources}
+${deciderStub}
 ${tenantStubResources}`
 }
 
-const requested = process.argv.slice(2) as Runtime[]
-const selected = EXAMPLES.filter((example) => requested.length === 0 || requested.includes(example.runtime))
+const args = process.argv.slice(2)
+const group = args.includes('extensions') ? 'extensions' : 'default'
+const requested = args.filter((arg) => arg !== 'extensions') as Runtime[]
+const inGroup = (example: Example) => (group === 'extensions') === (example.extensions !== undefined)
+const selected = EXAMPLES.filter((example) => inGroup(example) && (requested.length === 0 || requested.includes(example.runtime)))
 
 for (const example of selected) {
   const outDir = freshDir(join(buildDir, functionName(example)))
@@ -245,6 +321,7 @@ for (const example of selected) {
 
 // The template covers every example that has been built, not only this run's selection,
 // so deploying after a partial build doesn't remove functions.
-const built = EXAMPLES.filter((example) => existsSync(join(buildDir, functionName(example))))
-writeFileSync(join(recordingDir, 'template.yaml'), templateYaml(built))
-console.log(`Wrote template.yaml with ${built.length} examples`)
+const built = EXAMPLES.filter((example) => inGroup(example) && existsSync(join(buildDir, functionName(example))))
+const templateFile = group === 'extensions' ? 'template-extensions.yaml' : 'template.yaml'
+writeFileSync(join(recordingDir, templateFile), templateYaml(built, group))
+console.log(`Wrote ${templateFile} with ${built.length} examples`)

@@ -130,7 +130,7 @@ function buildAnnotation(node: WorkflowNode): string {
 
 function buildCardMeta(node: WorkflowNode): string {
   const parts = buildAnnotation(node).split('<br>').filter((part) =>
-    part && !(node.kind === 'microvm' && part.startsWith('subtype '))
+    part && !((node.kind === 'microvm' || node.kind === 'agentcore') && part.startsWith('subtype '))
   )
   return parts.length ? `<span class='dv-meta'>${parts.join(' · ')}</span>` : ''
 }
@@ -180,6 +180,7 @@ function shapeForKind(node: WorkflowNode): string {
     case 'runInChildContext':
     case 'withRetry':
     case 'microvm':
+    case 'agentcore':
       return `[[${label}]]`
     case 'condition':
       return `{${label}}`
@@ -241,6 +242,8 @@ function styleForKind(node: WorkflowNode): string | undefined {
       return `style ${node.id} fill:#4a849e,stroke:#3d6d83,color:#deedf3`
     case 'microvm':
       return `style ${node.id} fill:#9b573c,stroke:#7d4630,color:#f7e7df`
+    case 'agentcore':
+      return `style ${node.id} fill:#3f7d70,stroke:#32645a,color:#e0f0ec`
     case 'condition':
       return `style ${node.id} fill:#6b71a8,stroke:#575c8a,color:#e3e4f0`
     case 'loop':

@@ -397,3 +397,19 @@ describe('renderMermaid click callbacks with a run overlay', () => {
     assert.match(mermaid, /click unmatched_0 call onRunNodeClick\("unmatched_0"\)/)
   })
 })
+
+describe('renderMermaid AgentCore operations', () => {
+  it('renders AgentCore cards and nests session jobs', () => {
+    const graph = parseFile(resolve(import.meta.dirname, '../../test-fixtures/agentcore.ts'))
+
+    const classic = renderMermaid(graph)
+    for (const label of ['review', 'pipeline', 'build', 'test']) assert.ok(classic.includes(label), label)
+
+    const card = renderMermaid(graph, { style: 'card' })
+    assert.ok(card.includes("<span class='dv-kind'>AgentCore</span>"))
+    assert.ok(card.includes("<span class='dv-kind'>AgentCore session</span>"))
+    assert.ok(card.includes("<span class='dv-kind'>AgentCore job</span>"))
+    assert.ok(!card.includes('subtype AgentcoreSession'))
+    assert.ok(card.split('\n').some((l) => /^\s+class \S+ dv-agentcore$/.test(l)))
+  })
+})

@@ -355,9 +355,25 @@ function extractDurableFunction(fn: FunctionLike): { body: Block; contextParam: 
 // MicroVM extension detection
 // ---------------------------------------------------------------------------
 
+/** The extension families that run a job elsewhere. Each has a one-job call and a session call. */
+type ComputeFamily = 'microvm' | 'agentcore'
+
+/** Subtype and default step name of the `decider` and `llm` extension operations. */
+const AI_OPERATIONS: Record<string, { subType: string; defaultName: string; factory: 'decider' | 'llm' }> = {
+  check: { subType: 'DeciderCheck', defaultName: 'decider.check', factory: 'decider' },
+  classify: { subType: 'DeciderClassify', defaultName: 'decider.classify', factory: 'decider' },
+  label: { subType: 'DeciderLabel', defaultName: 'decider.label', factory: 'decider' },
+  score: { subType: 'DeciderScore', defaultName: 'decider.score', factory: 'decider' },
+  ask: { subType: 'LlmAsk', defaultName: 'llm.ask', factory: 'llm' },
+}
+
 interface MicrovmInfo {
   microvmNames: Set<string>
   sessionNames: Set<string>
+  agentcoreNames: Set<string>
+  agentcoreSessionNames: Set<string>
+  /** Variables holding a `decider()` or `llm()` object, mapped to the factory. */
+  aiHandles: Map<string, 'decider' | 'llm'>
   handlers: Map<string, FunctionLike>
 }
 
@@ -365,15 +381,41 @@ interface MicrovmInfo {
 function collectMicrovmInfo(sourceFile: SourceFile): MicrovmInfo {
   const microvmNames = new Set<string>()
   const sessionNames = new Set<string>()
+  const agentcoreNames = new Set<string>()
+  const agentcoreSessionNames = new Set<string>()
+  const aiFactories = new Map<string, 'decider' | 'llm'>()
 
   for (const imp of sourceFile.getImportDeclarations()) {
-    if (!/\/compute\/microvm$/.test(imp.getModuleSpecifierValue())) continue
-    for (const named of imp.getNamedImports()) {
-      const original = named.getName()
-      const local = named.getAliasNode()?.getText() ?? original
-      if (original === 'microvm') microvmNames.add(local)
-      if (original === 'microvmSession') sessionNames.add(local)
+    const specifier = imp.getModuleSpecifierValue()
+    const isMicrovm = /\/compute\/microvm$/.test(specifier)
+    const isAgentcore = /\/compute\/agentcore$/.test(specifier)
+    const isAi = /-extensions\/ai$/.test(specifier)
+    if (!isMicrovm && !isAgentcore && !isAi) continue
+    // import { agentcore as run } from '...'  and  import * as ac from '...' (used as ac.agentcore)
+    const members: [string, string][] = imp.getNamedImports().map((named) => [named.getName(), named.getAliasNode()?.getText() ?? named.getName()])
+    const namespace = imp.getNamespaceImport()?.getText()
+    if (namespace) {
+      for (const name of ['microvm', 'microvmSession', 'agentcore', 'agentcoreSession', 'decider', 'llm']) {
+        members.push([name, `${namespace}.${name}`])
+      }
     }
+    for (const [original, local] of members) {
+      if (isMicrovm && original === 'microvm') microvmNames.add(local)
+      if (isMicrovm && original === 'microvmSession') sessionNames.add(local)
+      if (isAgentcore && original === 'agentcore') agentcoreNames.add(local)
+      if (isAgentcore && original === 'agentcoreSession') agentcoreSessionNames.add(local)
+      if (isAi && (original === 'decider' || original === 'llm')) aiFactories.set(local, original)
+    }
+  }
+
+  // const decide = decider(...) and const model = llm(...)
+  const aiHandles = new Map<string, 'decider' | 'llm'>()
+  for (const varDecl of sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
+    const init = varDecl.getInitializer()
+    if (init?.getKind() !== SyntaxKind.CallExpression) continue
+    const callee = (init as CallExpression).getExpression()
+    const factory = aiFactories.get(callee.getText())
+    if (factory) aiHandles.set(varDecl.getName(), factory)
   }
 
   const handlers = new Map<string, FunctionLike>()
@@ -391,23 +433,56 @@ function collectMicrovmInfo(sourceFile: SourceFile): MicrovmInfo {
     }
   }
 
-  return { microvmNames, sessionNames, handlers }
+  return { microvmNames, sessionNames, agentcoreNames, agentcoreSessionNames, aiHandles, handlers }
 }
 
 /** Check for a call to one of the imported MicroVM functions. */
 function isMicrovmFunctionCall(call: CallExpression, names: Set<string>): boolean {
   const expr = call.getExpression()
-  return expr.getKind() === SyntaxKind.Identifier && names.has(expr.getText())
+  return (expr.getKind() === SyntaxKind.Identifier || expr.getKind() === SyntaxKind.PropertyAccessExpression) && names.has(expr.getText())
 }
 
 /** Check for a `vm.invoke(...)` call on a MicroVM session handle. */
-function isMicrovmJobCall(call: CallExpression, handles: Set<string>): boolean {
+function microvmJobFamily(call: CallExpression, handles: Map<string, ComputeFamily>): ComputeFamily | undefined {
   const expr = call.getExpression()
-  if (expr.getKind() !== SyntaxKind.PropertyAccessExpression) return false
+  if (expr.getKind() !== SyntaxKind.PropertyAccessExpression) return undefined
   const text = expr.getText()
   const dot = text.lastIndexOf('.')
-  if (dot < 0 || text.slice(dot + 1) !== 'invoke') return false
-  return handles.has(text.slice(0, dot))
+  if (dot < 0 || text.slice(dot + 1) !== 'invoke') return undefined
+  return handles.get(text.slice(0, dot))
+}
+
+/** Check for `decide.check(context, ...)` or `model.ask(context, ...)` on a `decider()` or `llm()` object. */
+function aiOperationOf(
+  call: CallExpression,
+  microvm: MicrovmInfo,
+  contextNames: Set<string>,
+): { subType: string; defaultName: string } | undefined {
+  const expr = call.getExpression()
+  if (expr.getKind() !== SyntaxKind.PropertyAccessExpression) return undefined
+  const text = expr.getText()
+  const dot = text.lastIndexOf('.')
+  if (dot < 0) return undefined
+  const operation = AI_OPERATIONS[text.slice(dot + 1)]
+  if (!operation || microvm.aiHandles.get(text.slice(0, dot)) !== operation.factory) return undefined
+  const first = call.getArguments()[0]
+  return first && contextNames.has(first.getText()) ? operation : undefined
+}
+
+/** Which extension family a call belongs to, and whether it is the session call. */
+function computeCall(call: CallExpression, microvm: MicrovmInfo): { family: ComputeFamily; session: boolean } | undefined {
+  if (isMicrovmFunctionCall(call, microvm.microvmNames)) return { family: 'microvm', session: false }
+  if (isMicrovmFunctionCall(call, microvm.sessionNames)) return { family: 'microvm', session: true }
+  if (isMicrovmFunctionCall(call, microvm.agentcoreNames)) return { family: 'agentcore', session: false }
+  if (isMicrovmFunctionCall(call, microvm.agentcoreSessionNames)) return { family: 'agentcore', session: true }
+  return undefined
+}
+
+/** The `name` option of an AI operation: the last argument, `{ name: "x" }`. */
+function aiStepName(call: CallExpression): string | undefined {
+  const last = call.getArguments()[call.getArguments().length - 1]
+  if (!last || last.getKind() !== SyntaxKind.ObjectLiteralExpression) return undefined
+  return getConfigProp(call, 'name')
 }
 
 /** Resolve a MicroVM session handler argument to a function-like node. */
@@ -427,6 +502,7 @@ function resolveMicrovmHandler(call: CallExpression, microvm: MicrovmInfo): Func
 /** Extract the user-written operations inside a MicroVM session handler. */
 function extractMicrovmHandlerNodes(
   handler: FunctionLike,
+  family: ComputeFamily,
   durableFunctions: Map<string, { body: Block; contextParam: string }>,
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
@@ -438,9 +514,9 @@ function extractMicrovmHandlerNodes(
   const vmParam = params[0]?.getName()
   const contextParam = params[1]?.getName()
   const contextNames = new Set<string>()
-  const handles = new Set<string>()
+  const handles = new Map<string, ComputeFamily>()
   if (contextParam) contextNames.add(contextParam)
-  if (vmParam) handles.add(vmParam)
+  if (vmParam) handles.set(vmParam, family)
 
   return extractFromBlock(
     (body as Block).getStatements(),
@@ -504,7 +580,7 @@ function extractNestedFunctionNodes(
   durableFunctions: Map<string, { body: Block; contextParam: string }>,
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
-  microvmHandles: Set<string>,
+  microvmHandles: Map<string, ComputeFamily>,
 ): WorkflowNode[] {
   const fnArg = [...call.getArguments()].reverse().find((arg) =>
     arg.getKind() === SyntaxKind.ArrowFunction || arg.getKind() === SyntaxKind.FunctionExpression
@@ -513,7 +589,9 @@ function extractNestedFunctionNodes(
 
   const fn = fnArg as ArrowFunction | FunctionExpression
   const body = fn.getBody()
-  if (!body || body.getKind() !== SyntaxKind.Block) return []
+  if (!body) return []
+  // An expression body (`async (ctx) => ctx.step(...)`) is one statement.
+  const statements = body.getKind() === SyntaxKind.Block ? (body as Block).getStatements() : [body]
 
   const childContextNames = new Set<string>()
   const params = fn.getParameters()
@@ -527,7 +605,7 @@ function extractNestedFunctionNodes(
   if (childContextNames.size === 0) return []
 
   return extractFromBlock(
-    (body as Block).getStatements(),
+    statements,
     childContextNames,
     durableFunctions,
     new Set(),
@@ -632,7 +710,7 @@ interface BranchScope {
   visited: Set<string>
   sourceFile: SourceFile
   microvm: MicrovmInfo
-  microvmHandles: Set<string>
+  microvmHandles: Map<string, ComputeFamily>
 }
 
 /** Nodes for the durable calls inside a branch function body. */
@@ -726,7 +804,7 @@ function extractParallelBranches(
   visited: Set<string>,
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
-  microvmHandles: Set<string>,
+  microvmHandles: Map<string, ComputeFamily>,
 ): WorkflowBranch[] {
   const branches: WorkflowBranch[] = []
   const scope: BranchScope = { contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles }
@@ -922,11 +1000,22 @@ function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes:
  */
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
-  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
+    if (isGuard(clause)) {
+      const label = clause.condition ?? ''
+      segments.push({
+        cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+        nodes: [],
+        returns: true,
+      })
+      continue
+    }
     if (clause.nodes.length === 0) {
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseReturns = true
@@ -992,7 +1081,7 @@ function extractFromBlock(
   visited: Set<string>,
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
-  microvmHandles: Set<string>,
+  microvmHandles: Map<string, ComputeFamily>,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
 
@@ -1012,7 +1101,7 @@ function extractFromBlock(
     // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
       const clauses = readIfChain(stmt as IfStatement, extractClause)
-      if (clauses.some((clause) => clause.nodes.length > 0)) {
+      if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.returns))) {
         nodes.push(...emitClauseChain(clauses))
         continue
       }
@@ -1223,38 +1312,42 @@ function extractFromBlock(
           sourceLine: lineOf(call),
           children: extractNestedFunctionNodes(call, durableFunctions, sourceFile, microvm, microvmHandles),
         })
-      } else if (isMicrovmFunctionCall(call, microvm.microvmNames)) {
+      } else if (aiOperationOf(call, microvm, contextNames)) {
         markDescendants(call, consumed)
+        const operation = aiOperationOf(call, microvm, contextNames)!
         nodes.push({
-          id: nextId('microvm'),
-          kind: 'microvm',
-          label: getStringArg(call, 1) ?? 'microvm',
-          subType: 'Microvm',
-          timeout: getTimeoutInfo(call),
+          id: nextId('step'),
+          kind: 'step',
+          label: aiStepName(call) ?? operation.defaultName,
+          subType: operation.subType,
+          retryStrategy: getRetryStrategy(call),
           sourceLine: lineOf(call),
         })
-      } else if (isMicrovmFunctionCall(call, microvm.sessionNames)) {
+      } else if (computeCall(call, microvm)) {
         markDescendants(call, consumed)
-        const handler = resolveMicrovmHandler(call, microvm)
+        const { family, session } = computeCall(call, microvm)!
+        const subType = family === 'agentcore' ? 'Agentcore' : 'Microvm'
+        const handler = session ? resolveMicrovmHandler(call, microvm) : undefined
         const children = handler
-          ? extractMicrovmHandlerNodes(handler, durableFunctions, sourceFile, microvm)
+          ? extractMicrovmHandlerNodes(handler, family, durableFunctions, sourceFile, microvm)
           : []
         nodes.push({
-          id: nextId('microvm'),
-          kind: 'microvm',
-          label: getStringArg(call, 1) ?? 'microvm session',
-          subType: 'MicrovmSession',
+          id: nextId(family),
+          kind: family,
+          label: getStringArg(call, 1) ?? (session ? `${family} session` : family),
+          subType: session ? `${subType}Session` : subType,
           timeout: getTimeoutInfo(call),
           sourceLine: lineOf(call),
           ...(children.length > 0 ? { children } : {}),
         })
-      } else if (isMicrovmJobCall(call, microvmHandles)) {
+      } else if (microvmJobFamily(call, microvmHandles)) {
         markDescendants(call, consumed)
+        const family = microvmJobFamily(call, microvmHandles)!
         nodes.push({
-          id: nextId('microvm'),
-          kind: 'microvm',
-          label: getStringArg(call, 1) ?? 'microvm job',
-          subType: 'MicrovmSessionJob',
+          id: nextId(family),
+          kind: family,
+          label: getStringArg(call, 1) ?? `${family} job`,
+          subType: `${family === 'agentcore' ? 'Agentcore' : 'Microvm'}SessionJob`,
           timeout: getTimeoutInfo(call),
           sourceLine: lineOf(call),
         })
@@ -1382,7 +1475,7 @@ export class TypeScriptParser implements Parser {
       new Set(),
       sourceFile,
       microvm,
-      new Set(),
+      new Map(),
     )
 
     const startNode: WorkflowNode = {

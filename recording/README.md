@@ -4,6 +4,8 @@ The tests for deployed executions (`packages/runtime`) run against real historie
 
 The two MicroVM examples are not recorded. They need a MicroVM image and execution role.
 
+The AI and AgentCore examples are recorded apart from the rest, as the "extensions" group, because their packages are alpha releases. See [Record the extensions](#record-the-extensions).
+
 ## What you need
 
 - An AWS account and a profile that can deploy with SAM.
@@ -33,6 +35,32 @@ The cases for each example are in `examples.ts`. A case sets the input and how t
 
 `extra/step-retries.ts` is a recording-only handler with steps that retry and fail, which none of the examples do.
 
+## Record the extensions
+
+`ai.ts`, `ai.py`, `agentcore.ts` and `agentcore.py` have their own stack (`durable-viz-recording-extensions`) and, for AgentCore, their own agent runtime.
+
+- **The packages.** The published alpha of the JavaScript extensions has no `agentcoreSession` yet, and the Python extensions are not on PyPI. So both are built from checkouts of the SDK repositories. The default locations are `~/Projects/durable-sdks/aws-durable-execution-sdk-js` and `.../aws-durable-execution-sdk-python`. Set `DURABLE_SDK_JS_DIR` and `DURABLE_SDK_PYTHON_DIR` to use others.
+- **The decision model.** `stubs/decider.mjs` stands in for a Strands Decider model. The AI examples call it through `lambda_transport` and `lambdaTransport`. It answers yes when the text mentions a human, and picks the first choice the text mentions, so the `standard` and `human` cases take different branches. `llm()` calls a real model on Amazon Bedrock (the SDK's default, `global.anthropic.claude-haiku-5-5`), so the account needs access to it in the Region.
+- **The agent.** The AgentCore examples send their jobs to an AgentCore Runtime agent that runs the worker in `agentcore/worker.ts`. `agentcore.ts` bundles it, uploads it to S3, and deploys it with `agentcore/template.yaml` (direct code deployment, no container). The agent answers each job through a durable callback, so those cases use `callbacks: 'none'`.
+
+```shell
+# 1. Deploy the agent. It prints AgentRuntimeArn=...
+AWS_PROFILE=<profile> AWS_REGION=<region> node recording/agentcore.ts
+
+# 2. Build the four examples and deploy them with the agent's ARN
+PYTHON=python3.13 node recording/prepare.ts extensions
+cd recording
+sam deploy --template-file template-extensions.yaml --stack-name durable-viz-recording-extensions \
+  --resolve-s3 --capabilities CAPABILITY_IAM --parameter-overrides AgentRuntimeArn=<arn> \
+  --profile <profile> --region <region>
+cd ..
+
+# 3. Record
+AWS_PROFILE=<profile> AWS_REGION=<region> node recording/record.ts ai.ts ai.py agentcore.ts agentcore.py
+```
+
+The session case waits 5 minutes between two jobs, so recording takes about 6 minutes.
+
 ## What gets saved
 
 Each fixture holds the example name, the case, the input, the `GetDurableExecution` summary and the history events. The history is read with `IncludeExecutionData` off, so results and payloads are not saved. The account id in ARNs is replaced with `123456789012`, and callback ids (which embed the function ARN) are replaced with `callback-1`, `callback-2` and so on.
@@ -45,4 +73,8 @@ The examples invoke other functions by name. `stubs/index.mjs` stands in for all
 
 ```shell
 sam delete --stack-name durable-viz-recording --profile <profile> --region <region>
+
+# The extensions group
+sam delete --stack-name durable-viz-recording-extensions --profile <profile> --region <region>
+AWS_PROFILE=<profile> AWS_REGION=<region> node recording/agentcore.ts delete
 ```

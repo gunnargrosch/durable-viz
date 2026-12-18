@@ -562,3 +562,65 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('TypeScriptParser extensions', () => {
+  it('parses agentcore and agentcoreSession calls with session jobs', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'agentcore.ts'))
+
+    const nodes = graph.nodes.filter((n) => n.kind === 'agentcore')
+    assert.deepEqual(nodes.map((n) => [n.label, n.subType]), [
+      ['review', 'Agentcore'],
+      ['pipeline', 'AgentcoreSession'],
+    ])
+    assert.deepEqual(nodes[1].children?.map((n) => [n.label, n.kind, n.subType]), [
+      ['build', 'agentcore', 'AgentcoreSessionJob'],
+      ['wait: pause', 'wait', undefined],
+      ['test', 'agentcore', 'AgentcoreSessionJob'],
+    ])
+    assert.ok(!graph.nodes.some((n) => n.kind === 'wait'), 'Session operations should not leak to the top level')
+  })
+
+  it('shows decider and llm calls as steps with their operation as subtype', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'ai.ts'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(steps.map((n) => [n.label, n.subType]), [
+      ['decider.classify', 'DeciderClassify'],
+      ['wants-human', 'DeciderCheck'],
+      ['llm.ask', 'LlmAsk'],
+    ])
+  })
+
+  it('ignores helper calls that do not take the durable context', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_ai_other_calls.ts'))
+
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['llm.ask'])
+  })
+})
+
+describe('TypeScriptParser extension imports and callbacks', () => {
+  it('finds decider, llm and agentcore through namespace imports, aliases and helpers', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_ai_imports.ts'))
+    const labels = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => `${n.kind}:${n.label}`)
+    assert.deepEqual(labels.slice(0, 8), [
+      'step:classify-named',
+      'step:decider.check',
+      'step:llm.ask',
+      'step:llm.ask',
+      'agentcore:ns-agentcore',
+      'agentcore:alias-agentcore',
+      'step:decider.check',
+      'agentcore:named-handler',
+    ])
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['decider.check'], ['llm.ask']])
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((n) => n.label), ['decider.check'])
+  })
+
+  it('reads child context callbacks with an expression body', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_child_expression.ts'))
+    const children = graph.nodes.filter((n) => n.kind === 'runInChildContext').map((n) => n.children?.map((c) => c.label))
+    assert.deepEqual(children, [['inner-expr'], ['inner-block'], ['inner-await']])
+  })
+})
