@@ -96,6 +96,30 @@ describe('reconcile branches', () => {
   })
 })
 
+describe('reconcile guard clauses', () => {
+  // `returned` is null when the run never reached the guard.
+  const cases: [string, string, boolean | null][] = [
+    ['ts-order-workflow.rejected.json', '!approval.approved', true],
+    ['ts-order-workflow.approved.json', '!approval.approved', false],
+    ['java-order-processor.approved.json', '!approval.isApproved()', false],
+    ['cs-order-processor.rejected.json', '!approval.Approved', true],
+    ['cs-order-processor.standard.json', '!approval.Approved', null],
+  ]
+  for (const [file, label, returned] of cases) {
+    it(`${file}: takes the yes edge to End only when the guard returned`, () => {
+      const { graph, overlay } = overlayFor(file)
+      const guard = graph.nodes.find((node) => node.kind === 'condition' && node.label === label)
+      assert.ok(guard, `${label} should be drawn as a condition`)
+      const key = (edge: { from: string; to: string }) => `${edge.from}->${edge.to}`
+      const yes = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'yes')
+      const no = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'no')
+      assert.ok(yes && no)
+      assert.equal(overlay.takenEdges.includes(key(yes)), returned === true, 'yes edge')
+      assert.equal(overlay.takenEdges.includes(key(no)), returned === false, 'no edge')
+    })
+  }
+})
+
 describe('reconcile repeated operations', () => {
   it('should put every loop iteration on the same node', () => {
     const { graph, overlay } = overlayFor('py-order-batch-loop.standard.json')

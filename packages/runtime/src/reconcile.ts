@@ -271,6 +271,13 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
       }
       continue
     }
+    // A guard clause ends the run on "yes". End is reached by the normal flow too, so the "yes"
+    // edge counts only when the run did not go on to the "no" node.
+    if (source?.kind === 'condition' && edge.label === 'yes' && byId.get(edge.to)?.kind === 'end') {
+      const no = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'no')
+      const noTarget = no ? byId.get(no.to) : undefined
+      if (noTarget && !isControl(noTarget) && count(noTarget.id) > 0) continue
+    }
     taken.push(edgeKey(edge))
   }
   return taken
