@@ -562,3 +562,38 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('TypeScriptParser extensions', () => {
+  it('parses agentcore and agentcoreSession calls with session jobs', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'agentcore.ts'))
+
+    const nodes = graph.nodes.filter((n) => n.kind === 'agentcore')
+    assert.deepEqual(nodes.map((n) => [n.label, n.subType]), [
+      ['review', 'Agentcore'],
+      ['pipeline', 'AgentcoreSession'],
+    ])
+    assert.deepEqual(nodes[1].children?.map((n) => [n.label, n.kind, n.subType]), [
+      ['build', 'agentcore', 'AgentcoreSessionJob'],
+      ['wait: pause', 'wait', undefined],
+      ['test', 'agentcore', 'AgentcoreSessionJob'],
+    ])
+    assert.ok(!graph.nodes.some((n) => n.kind === 'wait'), 'Session operations should not leak to the top level')
+  })
+
+  it('shows decider and llm calls as steps with their operation as subtype', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'ai.ts'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(steps.map((n) => [n.label, n.subType]), [
+      ['decider.classify', 'DeciderClassify'],
+      ['wants-human', 'DeciderCheck'],
+      ['llm.ask', 'LlmAsk'],
+    ])
+  })
+
+  it('ignores helper calls that do not take the durable context', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_ai_other_calls.ts'))
+
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['llm.ask'])
+  })
+})

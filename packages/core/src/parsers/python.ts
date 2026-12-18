@@ -195,9 +195,25 @@ interface PythonMicrovmHandler {
   offset: number
 }
 
+/** The extension families that run a job elsewhere. Each has a one-job call and a session call. */
+type ComputeFamily = 'microvm' | 'agentcore'
+
+/** Subtype the `decider` and `llm` extension operations record on their steps. */
+const AI_OPERATIONS: Record<string, { subType: string; defaultName: string }> = {
+  check: { subType: 'DeciderCheck', defaultName: 'decider.check' },
+  classify: { subType: 'DeciderClassify', defaultName: 'decider.classify' },
+  label: { subType: 'DeciderLabel', defaultName: 'decider.label' },
+  score: { subType: 'DeciderScore', defaultName: 'decider.score' },
+  ask: { subType: 'LlmAsk', defaultName: 'llm.ask' },
+}
+
 interface PythonMicrovmInfo {
   microvmNames: Set<string>
   sessionNames: Set<string>
+  agentcoreNames: Set<string>
+  agentcoreSessionNames: Set<string>
+  /** Variables holding a `decider()` or `llm()` object, mapped to the factory. */
+  aiHandles: Map<string, 'decider' | 'llm'>
   handlers: Map<string, PythonMicrovmHandler>
 }
 
@@ -209,10 +225,16 @@ function escapeRegExp(text: string): string {
 function findMicrovmInfo(source: string): PythonMicrovmInfo {
   const microvmNames = new Set<string>()
   const sessionNames = new Set<string>()
+  const agentcoreNames = new Set<string>()
+  const agentcoreSessionNames = new Set<string>()
+  const aiFactories = new Map<string, 'decider' | 'llm'>()
 
   const importPattern = /from\s+([A-Za-z0-9_.]+)\s+import\s+(?:\(([\s\S]*?)\)|([^\n#]+))/g
   for (const match of source.matchAll(importPattern)) {
-    if (!/(^|\.)compute\.microvm$/.test(match[1])) continue
+    const isMicrovm = /(^|\.)compute\.microvm$/.test(match[1])
+    const isAgentcore = /(^|\.)compute\.agentcore$/.test(match[1])
+    const isAi = /(^|[._])extensions\.ai$/.test(match[1])
+    if (!isMicrovm && !isAgentcore && !isAi) continue
     const imported = (match[2] ?? match[3] ?? '').replace(/#.*/g, '')
     for (const item of imported.split(',')) {
       const cleaned = item.trim()
@@ -220,9 +242,19 @@ function findMicrovmInfo(source: string): PythonMicrovmInfo {
       const [original, alias] = cleaned.split(/\s+as\s+/)
       const name = original.trim()
       const local = alias?.trim() || name
-      if (name === 'microvm') microvmNames.add(local)
-      if (name === 'microvm_session') sessionNames.add(local)
+      if (isMicrovm && name === 'microvm') microvmNames.add(local)
+      if (isMicrovm && name === 'microvm_session') sessionNames.add(local)
+      if (isAgentcore && name === 'agentcore') agentcoreNames.add(local)
+      if (isAgentcore && name === 'agentcore_session') agentcoreSessionNames.add(local)
+      if (isAi && (name === 'decider' || name === 'llm')) aiFactories.set(local, name)
     }
+  }
+
+  // decide = decider(...) and model = llm(...)
+  const aiHandles = new Map<string, 'decider' | 'llm'>()
+  for (const [factory, kind] of aiFactories) {
+    const assign = new RegExp(`^[ \\t]*(\\w+)\\s*(?::[^=\\n]+)?=\\s*${escapeRegExp(factory)}\\s*\\(`, 'gm')
+    for (const match of source.matchAll(assign)) aiHandles.set(match[1], kind)
   }
 
   const handlers = new Map<string, PythonMicrovmHandler>()
@@ -244,7 +276,7 @@ function findMicrovmInfo(source: string): PythonMicrovmInfo {
     })
   }
 
-  return { microvmNames, sessionNames, handlers }
+  return { microvmNames, sessionNames, agentcoreNames, agentcoreSessionNames, aiHandles, handlers }
 }
 
 /** Find a bare MicroVM function call on a source line. */
@@ -449,7 +481,7 @@ function pythonLoopIterations(header: string): number | undefined {
  * @param source - the full file source (for computing absolute line numbers)
  * @param baseLineOffset - 1-based line offset of body within source
  * @param microvm - imported MicroVM operations and named handlers
- * @param microvmHandles - MicroVM session handle names in scope
+ * @param microvmHandles - session handle names in scope (MicroVM or AgentCore), with their family
  */
 function extractNodes(
   body: string,
@@ -459,7 +491,7 @@ function extractNodes(
   source: string,
   baseLineOffset: number,
   microvm: PythonMicrovmInfo,
-  microvmHandles: Set<string>,
+  microvmHandles: Map<string, ComputeFamily>,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -747,65 +779,91 @@ function extractNodes(
       }
     }
 
-    // MicroVM extension calls
+    // MicroVM and AgentCore extension calls
     let matched = false
-    const sessionCall = matchMicrovmCall(line, microvm.sessionNames)
-    if (sessionCall) {
-      matched = true
-      const callText = extractCallText(lines, i)
-      const handlerName = callText.match(/\bhandler\s*=\s*(\w+)/)?.[1]
-      const handler = handlerName ? microvm.handlers.get(handlerName) : undefined
-      const children = handler
-        ? extractNodes(
-            handler.body,
-            [handler.contextParam],
-            helpers,
-            new Set(),
-            source,
-            handler.offset,
-            microvm,
-            new Set([handler.vmParam]),
-          )
-        : []
-      nodes.push({
-        id: nextId('microvm'),
-        kind: 'microvm',
-        label: extractMicrovmCallName(callText, sessionCall) ?? 'microvm session',
-        subType: 'MicrovmSession',
-        sourceLine: absLine,
-        ...(children.length > 0 ? { children } : {}),
-      })
-    }
-
-    if (!matched) {
-      const microvmCall = matchMicrovmCall(line, microvm.microvmNames)
-      if (microvmCall) {
+    const families: { kind: ComputeFamily; subType: string; one: Set<string>; session: Set<string> }[] = [
+      { kind: 'microvm', subType: 'Microvm', one: microvm.microvmNames, session: microvm.sessionNames },
+      { kind: 'agentcore', subType: 'Agentcore', one: microvm.agentcoreNames, session: microvm.agentcoreSessionNames },
+    ]
+    for (const family of families) {
+      if (matched) break
+      const sessionCall = matchMicrovmCall(line, family.session)
+      if (sessionCall) {
+        matched = true
+        const callText = extractCallText(lines, i)
+        const handlerName = callText.match(/\bhandler\s*=\s*(\w+)/)?.[1]
+        const handler = handlerName ? microvm.handlers.get(handlerName) : undefined
+        const children = handler
+          ? extractNodes(
+              handler.body,
+              [handler.contextParam],
+              helpers,
+              new Set(),
+              source,
+              handler.offset,
+              microvm,
+              new Map([[handler.vmParam, family.kind]]),
+            )
+          : []
+        nodes.push({
+          id: nextId(family.kind),
+          kind: family.kind,
+          label: extractMicrovmCallName(callText, sessionCall) ?? `${family.kind} session`,
+          subType: `${family.subType}Session`,
+          sourceLine: absLine,
+          ...(children.length > 0 ? { children } : {}),
+        })
+        break
+      }
+      const oneCall = matchMicrovmCall(line, family.one)
+      if (oneCall) {
         matched = true
         const callText = extractCallText(lines, i)
         nodes.push({
-          id: nextId('microvm'),
-          kind: 'microvm',
-          label: extractMicrovmCallName(callText, microvmCall) ?? 'microvm',
-          subType: 'Microvm',
+          id: nextId(family.kind),
+          kind: family.kind,
+          label: extractMicrovmCallName(callText, oneCall) ?? family.kind,
+          subType: family.subType,
           sourceLine: absLine,
         })
       }
     }
 
     if (!matched && microvmHandles.size > 0) {
-      const handle = [...microvmHandles].find((name) =>
+      const handle = [...microvmHandles.keys()].find((name) =>
         new RegExp(`(^|[^\\w.])${escapeRegExp(name)}\\.invoke\\s*\\(`).test(line)
       )
       if (handle) {
         matched = true
+        const family = microvmHandles.get(handle)!
         const callText = extractCallText(lines, i)
         nodes.push({
-          id: nextId('microvm'),
-          kind: 'microvm',
-          label: extractMicrovmJobName(callText) ?? 'microvm job',
-          subType: 'MicrovmSessionJob',
+          id: nextId(family),
+          kind: family,
+          label: extractMicrovmJobName(callText) ?? `${family} job`,
+          subType: `${family === 'agentcore' ? 'Agentcore' : 'Microvm'}SessionJob`,
           sourceLine: absLine,
         })
+      }
+    }
+
+    // decide.check(context, ...) and model.ask(context, ...): one step each
+    if (!matched && microvm.aiHandles.size > 0) {
+      for (const [handle, factory] of microvm.aiHandles) {
+        const call = new RegExp(`(^|[^\\w.])${escapeRegExp(handle)}\\.(\\w+)\\s*\\(\\s*(\\w+)\\s*[,)]`).exec(line)
+        if (!call || !contextNames.includes(call[3])) continue
+        const operation = AI_OPERATIONS[call[2]]
+        if (!operation || operation.subType.startsWith(factory === 'llm' ? 'Decider' : 'Llm')) continue
+        matched = true
+        const callText = extractCallText(lines, i)
+        nodes.push({
+          id: nextId('step'),
+          kind: 'step',
+          label: callText.match(/\bname\s*=\s*(?:"([^"]+)"|'([^']+)')/)?.slice(1).find(Boolean) ?? operation.defaultName,
+          subType: operation.subType,
+          sourceLine: absLine,
+        })
+        break
       }
     }
 
@@ -1082,7 +1140,7 @@ export class PythonParser implements Parser {
     const microvm = findMicrovmInfo(source)
 
     const handlerOffset = lineOfSubstring(source, handlerBody)
-    const workflowNodes = extractNodes(handlerBody, contextNames, helpers, new Set(), source, handlerOffset, microvm, new Set())
+    const workflowNodes = extractNodes(handlerBody, contextNames, helpers, new Set(), source, handlerOffset, microvm, new Map())
 
     const startNode: WorkflowNode = {
       id: 'node_start',

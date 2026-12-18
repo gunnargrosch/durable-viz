@@ -29,6 +29,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **Loops.** `for`, `while`, and `foreach` loops that wrap durable calls show the loop body in a dashed box with a `next` edge back to the loop.
 - **Nested operations.** Operations inside child contexts, retry blocks, and MicroVM sessions are drawn as nested subgraphs.
 - **MicroVM extension.** `microvm`, `microvmSession`, and `vm.invoke` show as MicroVM nodes for TypeScript/JavaScript and Python, with session jobs inside the session container.
+- **AgentCore and AI extensions.** `agentcore`, `agentcoreSession`, and `session.invoke` show as AgentCore nodes the same way. `decider()` and `llm()` calls show as steps with their operation as subtype.
 - **Auto-refresh** on file save.
 - **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON).
 
@@ -70,7 +71,7 @@ A toolbar button also appears in the editor title bar for `.ts`, `.js`, `.py`, `
 | Rust | `durable::run(handler)` | `aws-durable-execution-sdk` |
 | Go | `durable.Start(handler)` | `aws-durable-execution-sdk-go` |
 
-TypeScript/JavaScript and Python also support the Lambda MicroVM extension operations (`microvm`, `microvmSession`, and `vm.invoke`).
+TypeScript/JavaScript and Python also support the Lambda MicroVM extension operations (`microvm`, `microvmSession`, and `vm.invoke`), the AgentCore extension (`agentcore`, `agentcoreSession`, and `session.invoke`), and the AI extension (`decider()` and `llm()` calls).
 
 ## Links
 

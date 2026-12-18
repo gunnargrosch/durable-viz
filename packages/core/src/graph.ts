@@ -25,6 +25,7 @@ export type NodeKind =
   | 'condition'
   | 'loop'
   | 'microvm'
+  | 'agentcore'
 
 export interface WorkflowNode {
   id: string
@@ -67,7 +68,7 @@ export interface WorkflowNode {
   stepSemantics?: string
   /** Tenant ID for multi-tenant invoke operations. */
   tenantId?: string
-  /** Custom operation subtype (e.g. "OrderCharge") or MicroVM role ("Microvm", "MicrovmSession", "MicrovmSessionJob"). */
+  /** Custom operation subtype (e.g. "OrderCharge") MicroVM role ("Microvm", "MicrovmSession", "MicrovmSessionJob"), AgentCore role ("Agentcore", "AgentcoreSession", "AgentcoreSessionJob") or the AI operation of a step ("DeciderCheck", "DeciderClassify", "DeciderLabel", "DeciderScore", "LlmAsk"). */
   subType?: string
   /** Concurrency limit for parallel/map nodes (e.g. maxConcurrency, max_concurrency). */
   maxConcurrency?: number

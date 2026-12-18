@@ -219,6 +219,8 @@ function genTypeScriptNode(
 
     case 'microvm':
       return `${pad}// TODO: ${node.label} runs in a MicroVM (${node.subType ?? 'Microvm'})`
+    case 'agentcore':
+      return `${pad}// TODO: ${node.label} runs in an AgentCore Runtime agent (${node.subType ?? 'Agentcore'})`
 
     case 'condition':
     case 'loop':
@@ -472,6 +474,8 @@ function genPythonNode(
       return `${pad}context.run_in_child_context(func=lambda child_ctx: None, name="${node.label}")  # TODO: implement in child context\n`
     case 'microvm':
       return `${pad}# TODO: ${node.label} runs in a MicroVM (${node.subType ?? 'Microvm'})\n`
+    case 'agentcore':
+      return `${pad}# TODO: ${node.label} runs in an AgentCore Runtime agent (${node.subType ?? 'Agentcore'})\n`
     default:
       return ''
   }
@@ -940,6 +944,7 @@ function genRustNode(
     case 'promiseAllSettled':
       return `${pad}let ${vname} = ctx.join_all([\n${pad}${IDENT}// TODO: add operation futures (e.g. ctx.step(...).name("x").future())\n${pad}]).name("${node.label}").await?;`
     case 'microvm':
+    case 'agentcore':
     case 'condition':
     case 'loop':
     case 'start':
@@ -1150,6 +1155,7 @@ function genGoNode(
       return `${pad}${vname}, err := durable.AllSettled[any](ctx, "${node.label}", []*durable.Future[any]{\n${pad}${GO_IDENT}// TODO: add operation futures\n${pad}})${errCheck}`
 
     case 'microvm':
+    case 'agentcore':
     case 'condition':
     case 'loop':
     case 'start':

@@ -1113,3 +1113,14 @@ describe('MicroVM code generation', () => {
     assertContains(generateCode(graph, { language: 'python' }), '# TODO: build runs in a MicroVM (Microvm)')
   })
 })
+
+describe('AgentCore code generation', () => {
+  it('emits a TODO comment in TypeScript and Python', () => {
+    const graph = makeGraph('agentcore', [
+      makeNode('a', 'agentcore', 'review', { subType: 'Agentcore' }),
+    ])
+
+    assertContains(generateCode(graph, { language: 'typescript' }), '// TODO: review runs in an AgentCore Runtime agent (Agentcore)')
+    assertContains(generateCode(graph, { language: 'python' }), '# TODO: review runs in an AgentCore Runtime agent (Agentcore)')
+  })
+})

@@ -54,12 +54,16 @@ Try the included examples:
 npx durable-viz examples/order-workflow.ts --open
 npx durable-viz examples/order-workflow-config.ts --open
 npx durable-viz examples/microvm.ts --open
+npx durable-viz examples/agentcore.ts --open
+npx durable-viz examples/ai.ts --open
 npx durable-viz examples/order-batch-loop.ts --open
 npx durable-viz examples/order_workflow_otel.ts --open
 
 # Python
 npx durable-viz examples/order_processor.py --open
 npx durable-viz examples/microvm.py --open
+npx durable-viz examples/agentcore.py --open
+npx durable-viz examples/ai.py --open
 npx durable-viz examples/order_processor_with_retry.py --open
 npx durable-viz examples/order_batch_loop.py --open
 npx durable-viz examples/order_processor_otel.py --open
@@ -340,10 +344,16 @@ The parser detects all durable execution SDK primitives.
 | Child Context | `context.runInChildContext()` | `context.run_in_child_context()` | `ctx.runInChildContext()` | `ctx.RunInChildContextAsync()` | `ctx.run_in_child_context()` | `durable.RunInChildContext()` |
 | With Retry | `withRetry(context, ...)` | `with_retry(context, ...)` | `ctx.withRetry(...)` | via `StepConfig` | `ctx.with_retry()` | `durable.Retry()` |
 | MicroVM | `microvm()`, `microvmSession()` | `microvm()`, `microvm_session()` | — | — | — | — |
+| AgentCore | `agentcore()`, `agentcoreSession()` | `agentcore()`, `agentcore_session()` | — | — | — | — |
+| AI (`decider`, `llm`) | `decide.check()`, `model.ask()` | `decide.check()`, `model.ask()` | — | — | — | — |
 
 TypeScript also detects `context.promise.all()`, `context.promise.any()`, `context.promise.race()`, and `context.promise.allSettled()`, plus `microvm` calls inside `context.map` callbacks.
 
 TypeScript/JavaScript and Python also detect the MicroVM extension operations. `microvm` is one job in a new MicroVM. `microvmSession` is one MicroVM shared by several `vm.invoke` jobs, drawn as a container with the session handler's operations inside it. The extension's internal callback, launch, request, and terminate steps are hidden.
+
+The AgentCore extension works the same way. `agentcore` is one job in a new AgentCore Runtime session. `agentcoreSession` is one session shared by several `session.invoke` jobs, drawn as a container with the handler's operations inside it. The extension's internal session, callback, request, and stop steps are hidden.
+
+The AI extension's `decider()` and `llm()` objects show each call (`check`, `classify`, `label`, `score`, `ask`) as a step. The label is the `name` option, or `decider.check`, `llm.ask` and so on when none is set. The node shows the operation as its subtype, such as `DeciderCheck`. A call counts only when its first argument is the durable context, and the object was created with `decider()` or `llm()` imported from the extension.
 
 Java also detects `DurableFuture.allOf(futures...)` and `DurableFuture.anyOf(futures...)` as promise combinators, plus the async operation variants (`stepAsync`, `waitAsync`, `invokeAsync`, `runInChildContextAsync`, `mapAsync`, `waitForCallbackAsync`, `waitForConditionAsync`, `withRetryAsync`).
 
@@ -401,6 +411,7 @@ In the Mermaid output, each primitive type has a distinct shape and color:
 | Loop | Rounded rectangle, body in a dashed box | Olive |
 | Child Context / With Retry | Subroutine | Teal |
 | MicroVM | Subroutine | Terracotta |
+| AgentCore | Subroutine | Green |
 
 Config-level details (nesting type, completion rules, step semantics, tenant isolation, custom subtypes) are shown as annotations below the node label.
 
@@ -456,11 +467,15 @@ The `examples/` directory contains sample handlers for each language:
 | `order-workflow.ts` | TypeScript | step, parallel, invoke, waitForCallback, condition |
 | `order-workflow-config.ts` | TypeScript | step, parallel, map, invoke, runInChildContext, withRetry, config features |
 | `microvm.ts` | TypeScript | microvm, microvmSession, vm.invoke, wait |
+| `agentcore.ts` | TypeScript | agentcore, agentcoreSession, session.invoke, wait |
+| `ai.ts` | TypeScript | decider and llm steps |
 | `order-batch-loop.ts` | TypeScript | step, wait, waitForCallback, condition, loop |
 | `order_workflow_otel.ts` | TypeScript | step, waitForCallback, OTel plugin registration |
 | `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
 | `order_processor_with_retry.py` | Python | step, parallel, map, invoke, withRetry, config features |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
+| `agentcore.py` | Python | agentcore, agentcore_session, session.invoke, wait |
+| `ai.py` | Python | decider and llm steps |
 | `order_batch_loop.py` | Python | step, wait, waitForCallback, condition, loop |
 | `order_processor_otel.py` | Python | step, waitForCallback, OTel plugin registration |
 | `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
@@ -546,7 +561,8 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Loops show structure, not control flow.** `break`, `continue`, and `else` clauses are not drawn. Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
 - **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
-- **MicroVM support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, and `vm.invoke` operations. It does not expand the extension's internal callback, launch, request, or terminate steps.
+- **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs, and no run of them was recorded for the tests.
+- **AI calls need a visible `decider()` or `llm()` object.** Calls on an object that is not assigned from those factories in the same file are not detected.
 
 ## Contributing
 

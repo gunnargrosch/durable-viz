@@ -19,6 +19,7 @@ export type CardGroup =
   | 'condition'
   | 'loop'
   | 'microvm'
+  | 'agentcore'
 
 export const CARD_GROUP_ACCENT: Record<CardGroup, string> = {
   terminal: '#e8c547',
@@ -31,6 +32,7 @@ export const CARD_GROUP_ACCENT: Record<CardGroup, string> = {
   condition: '#7c84d4',
   loop: '#9aab45',
   microvm: '#c06c4a',
+  agentcore: '#5a9e8f',
 }
 
 export function cardGroupForKind(kind: NodeKind): CardGroup {
@@ -64,6 +66,8 @@ export function cardGroupForKind(kind: NodeKind): CardGroup {
       return 'loop'
     case 'microvm':
       return 'microvm'
+    case 'agentcore':
+      return 'agentcore'
   }
 }
 
@@ -87,6 +91,7 @@ export const CARD_KIND_LABEL: Record<NodeKind, string> = {
   condition: 'Condition',
   loop: 'Loop',
   microvm: 'MicroVM',
+  agentcore: 'AgentCore',
 }
 
 /** User-facing kind label. MicroVM nodes use their role instead of the raw subtype. */
@@ -95,6 +100,11 @@ export function cardKindLabel(node: WorkflowNode): string {
     if (node.subType === 'MicrovmSession') return 'MicroVM session'
     if (node.subType === 'MicrovmSessionJob') return 'MicroVM job'
     return 'MicroVM'
+  }
+  if (node.kind === 'agentcore') {
+    if (node.subType === 'AgentcoreSession') return 'AgentCore session'
+    if (node.subType === 'AgentcoreSessionJob') return 'AgentCore job'
+    return 'AgentCore'
   }
   return CARD_KIND_LABEL[node.kind]
 }
@@ -110,6 +120,7 @@ const ICON_PATHS = {
   retry: "<path d='M20 12a8 8 0 10-3 6.2'/><path d='M20 5v5h-5'/>",
   condition: "<path d='M12 3l9 9-9 9-9-9z'/>",
   loop: "<path d='M17 4l3 3-3 3'/><path d='M4 11V9a2 2 0 012-2h16'/><path d='M7 20l-3-3 3-3'/><path d='M20 13v2a2 2 0 01-2 2H2'/>",
+  agentcore: "<circle cx='12' cy='12' r='3'/><path d='M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8'/>",
   microvm: "<rect x='3' y='4' width='18' height='16' rx='2'/><rect x='7' y='8' width='10' height='8' rx='1'/><path d='M9 8V6M12 8V6M15 8V6M9 18v-2M12 18v-2M15 18v-2'/>",
 } as const
 
@@ -211,6 +222,7 @@ const LEGEND_ENTRIES: { group: CardGroup; icon: IconName | undefined; label: str
   { group: 'loop', icon: 'loop', label: 'Loop' },
   { group: 'child', icon: 'child', label: 'Child Context' },
   { group: 'microvm', icon: 'microvm', label: 'MicroVM' },
+  { group: 'agentcore', icon: 'agentcore', label: 'AgentCore' },
 ]
 
 /** Legend items, one per accent group, drawn with the same icons as the nodes. */

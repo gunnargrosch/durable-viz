@@ -84,10 +84,12 @@ durable-viz handler.ts --json
 | Child Context | `context.runInChildContext()` | `context.run_in_child_context()` | `ctx.runInChildContext()` | `ctx.RunInChildContextAsync()` | `ctx.run_in_child_context()` | `durable.RunInChildContext()` |
 | With Retry | `withRetry(context, ...)` | `with_retry(context, ...)` | `ctx.withRetry(...)` | via `StepConfig` | `ctx.with_retry()` | `durable.Retry()` |
 | MicroVM | `microvm()`, `microvmSession()` | `microvm()`, `microvm_session()` | — | — | — | — |
+| AgentCore | `agentcore()`, `agentcoreSession()` | `agentcore()`, `agentcore_session()` | — | — | — | — |
+| AI (`decider`, `llm`) | `decide.check()`, `model.ask()` | `decide.check()`, `model.ask()` | — | — | — | — |
 
 TypeScript also supports `context.promise.all()`, `context.promise.any()`, `context.promise.race()`, and `context.promise.allSettled()`, plus `microvm` calls inside `context.map` callbacks.
 
-TypeScript/JavaScript and Python also support the MicroVM extension operations. `microvm` is one job in a new MicroVM. `microvmSession` is one MicroVM shared by `vm.invoke` jobs, drawn as a container with the session handler operations inside it. The extension internals are hidden.
+TypeScript/JavaScript and Python also support the MicroVM extension operations. `microvm` is one job in a new MicroVM. `microvmSession` is one MicroVM shared by `vm.invoke` jobs, drawn as a container with the session handler operations inside it. The extension internals are hidden. `agentcore` and `agentcoreSession` work the same way for the AgentCore extension, and `decide.check()`, `model.ask()` and the other `decider()` and `llm()` calls show as steps with their operation as subtype.
 
 Java also supports `DurableFuture.allOf(futures...)` and `DurableFuture.anyOf(futures...)`, plus the async operation variants (`stepAsync`, `waitAsync`, `invokeAsync`, `runInChildContextAsync`, `mapAsync`, `waitForCallbackAsync`, `waitForConditionAsync`, `withRetryAsync`).
 
@@ -116,6 +118,7 @@ The browser page draws every node as a card with an icon and a kind label. The s
 | Loop | Rounded rectangle, body in a dashed box | Olive |
 | Child Context / With Retry | Subroutine | Teal |
 | MicroVM | Subroutine | Terracotta |
+| AgentCore | Subroutine | Green |
 
 ## Build Mode
 
