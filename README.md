@@ -299,7 +299,7 @@ Dates use your system time zone. Their format follows VS Code's display language
 
 ### Versions and source drift
 
-A run is pinned to the function version it started on, but the file in your editor may be newer. The banner shows the run's version and when that version was deployed. durable-viz warns when the handler file was committed after that deploy, has uncommitted changes, or (outside git) was modified after it. Operations in the run that don't match anything in the file are drawn in a separate **Not in source** group.
+A run is pinned to the function version it started on, but the file in your editor may be newer. The banner shows the run's version and when that version was deployed. durable-viz warns when the handler file was committed after that deploy, has uncommitted changes, or (outside git) was modified after it. Operations in the run that don't match anything in the file are drawn in a separate **Not in source** group. AgentCore and MicroVM calls match the run's job by name. The extension's own session, callback, request and stop operations are not listed. A guard clause (`if (!approved) return`) takes its "yes" edge to End only in a run that returned there.
 
 Lambda only returns the deployment package (a bundle, jar or binary), not your source, so durable-viz compares times rather than code.
 
@@ -563,7 +563,7 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Loops show structure, not control flow.** `break`, `continue`, and `else` clauses are not drawn. Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
 - **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
-- **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs, and no run of them was recorded for the tests.
+- **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of both are test fixtures, but no MicroVM run was recorded.
 - **AI calls need a visible `decider()` or `llm()` object.** Calls on an object that is not assigned from those factories in the same file are not detected.
 
 ## Contributing
