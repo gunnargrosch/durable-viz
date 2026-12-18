@@ -27,6 +27,9 @@ const MATCHING_KINDS: Partial<Record<NodeKind, RunKind[]>> = {
   waitForCondition: ['waitForCondition', 'step'],
   runInChildContext: ['context'],
   withRetry: ['context'],
+  // The extensions run each job in a child context named after the call.
+  microvm: ['context'],
+  agentcore: ['context'],
   // Go runs combinators in a named child context. Elsewhere they leave no operation of their own.
   promiseAll: ['context'],
   promiseAny: ['context'],
@@ -101,6 +104,18 @@ function scopeCandidates(nodes: WorkflowNode[]): Candidate[] {
   return candidates
 }
 
+/**
+ * An operation the MicroVM and AgentCore extensions create for their own bookkeeping, named
+ * `<call>.session`, `.launch`, `.callback`, `.request`, `.stop` or `.terminate`. The diagram
+ * shows the user-level call, so these match nothing and are not listed as missing from the source.
+ */
+function isExtensionInternal(child: RunNode, parent: RunNode): boolean {
+  return parent.name !== undefined
+    && child.name !== undefined
+    && /^(session|launch|callback|request|stop|terminate)$/.test(child.name.slice(parent.name.length + 1))
+    && child.name.startsWith(`${parent.name}.`)
+}
+
 class Matcher {
   readonly matches = new Map<string, RunNode[]>()
   readonly unmatched: RunNode[] = []
@@ -160,6 +175,12 @@ class Matcher {
       }
       // FLAT: Operations sit directly under the parallel or map.
       if (direct.length > 0) this.matchScope(direct, branches.flatMap((branch) => branch.nodes))
+      return
+    }
+
+    if (node.kind === 'microvm' || node.kind === 'agentcore') {
+      // A session holds the handler's operations and one context per job. A single job holds only internals.
+      this.matchScope(run.children.filter((child) => !isExtensionInternal(child, run)), node.children ?? [])
       return
     }
 

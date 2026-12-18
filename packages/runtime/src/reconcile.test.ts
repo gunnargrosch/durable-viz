@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { parseFile, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '@durable-viz/core'
 import { foldHistory } from './fold.js'
 import { reconcile } from './reconcile.js'
-import type { ExecutionSummary, HistoryEvent } from './types.js'
+import type { ExecutionSummary, HistoryEvent, RunKind, RunNode, RunTree } from './types.js'
 
 const repoDir = resolve(import.meta.dirname, '..', '..', '..')
 const historiesDir = resolve(import.meta.dirname, '..', 'test-fixtures', 'histories')
@@ -119,6 +119,76 @@ describe('reconcile guard clauses', () => {
     })
   }
 })
+
+describe('reconcile AgentCore operations', () => {
+  // The shape the AgentCore extension documents: one context per call, with its own
+  // `<call>.session`, `.callback`, `.request` and `.stop` operations inside.
+  let nextEvent = 1
+  const run = (name: string, kind: RunKind, subType: string | undefined, children: RunNode[] = []): RunNode => ({
+    id: `op-${nextEvent}`, name, kind, subType, status: 'succeeded', attempts: [], firstEventId: nextEvent++, children,
+  })
+  const internals = (call: string, names: string[]) => names.map((name) => run(`${call}.${name}`, name === 'callback' ? 'callback' : 'step', undefined))
+  const tree: RunTree = {
+    executionArn: 'arn:test', status: 'SUCCEEDED', invocations: 3, config: {},
+    root: {
+      id: 'arn:test', kind: 'execution', status: 'succeeded', attempts: [], firstEventId: 0,
+      children: [
+        run('review', 'context', 'Agentcore', internals('review', ['session', 'callback', 'request', 'stop'])),
+        run('pipeline', 'context', 'AgentcoreSession', [
+          ...internals('pipeline', ['session']),
+          run('build', 'context', 'AgentcoreSessionJob', internals('build', ['callback', 'request'])),
+          run('pause', 'wait', undefined),
+          run('test', 'context', 'AgentcoreSessionJob', internals('test', ['callback', 'request'])),
+          ...internals('pipeline', ['stop']),
+        ]),
+      ],
+    },
+  }
+
+  it('matches calls, session jobs and the handler operations, and hides the internals', () => {
+    const graph = parseFile(resolve(repoDir, 'examples', 'agentcore.ts'))
+    const overlay = reconcile(graph, tree)
+    const find = (label: string) => allLabelled(graph.nodes).find((node) => node.label === label)
+    for (const label of ['review', 'pipeline', 'build', 'wait: pause', 'test']) {
+      const node = find(label)
+      assert.ok(node, label)
+      assert.equal(overlay.nodes[node.id]?.status, 'succeeded', label)
+    }
+    assert.deepEqual(overlay.unmatched, [])
+  })
+
+  it('takes the edges between the AgentCore nodes', () => {
+    const graph = parseFile(resolve(repoDir, 'examples', 'agentcore.ts'))
+    const overlay = reconcile(graph, tree)
+    const missing = graph.edges.filter((edge) => !overlay.takenEdges.includes(`${edge.from}->${edge.to}`))
+    assert.deepEqual(missing, [])
+  })
+})
+
+describe('reconcile AI operations', () => {
+  it('matches decider and llm steps by name', () => {
+    const step = (name: string, subType: string, id: number): RunNode => ({
+      id: `op-${id}`, name, kind: 'step', subType, status: 'succeeded', attempts: [], firstEventId: id, children: [],
+    })
+    const tree: RunTree = {
+      executionArn: 'arn:test', status: 'SUCCEEDED', invocations: 1, config: {},
+      root: {
+        id: 'arn:test', kind: 'execution', status: 'succeeded', attempts: [], firstEventId: 0,
+        children: [step('decider.classify', 'DeciderClassify', 1), step('wants-human', 'DeciderCheck', 2), step('llm.ask', 'LlmAsk', 3)],
+      },
+    }
+    const graph = parseFile(resolve(repoDir, 'examples', 'ai.ts'))
+    const overlay = reconcile(graph, tree)
+    const steps = graph.nodes.filter((node) => node.kind === 'step')
+    assert.equal(steps.length, 3)
+    for (const node of steps) assert.equal(overlay.nodes[node.id]?.status, 'succeeded', node.label)
+    assert.deepEqual(overlay.unmatched, [])
+  })
+})
+
+function allLabelled(nodes: WorkflowNode[]): WorkflowNode[] {
+  return nodes.flatMap((node) => [node, ...allLabelled(node.children ?? [])])
+}
 
 describe('reconcile repeated operations', () => {
   it('should put every loop iteration on the same node', () => {
