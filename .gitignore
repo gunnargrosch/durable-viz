@@ -18,3 +18,6 @@ recording/go/cmd/
 recording/java/
 recording/csharp/
 recording/typescript/src/
+recording/template-extensions.yaml
+recording/python/.deps-extensions/
+recording/agentcore/.build/

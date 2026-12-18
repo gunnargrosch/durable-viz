@@ -1,8 +1,8 @@
 import { withDurableExecution } from '@aws/durable-execution-sdk-js'
-import { decider, llm } from '@aws/durable-execution-sdk-js-extensions/ai'
+import { decider, lambdaTransport, llm } from '@aws/durable-execution-sdk-js-extensions/ai'
 
-// Create the helpers once, when the module loads.
-const decide = decider()
+// Create the helpers once, when the module loads. The decision model runs as a Lambda function.
+const decide = decider({ transport: lambdaTransport({ functionName: 'decider-stub' }) })
 const model = llm()
 
 export const handler = withDurableExecution(async (ticket: { body: string }, context) => {

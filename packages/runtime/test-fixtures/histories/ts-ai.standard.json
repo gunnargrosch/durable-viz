@@ -1,0 +1,128 @@
+{
+  "example": "ai.ts",
+  "runtime": "typescript",
+  "case": "standard",
+  "input": {
+    "body": "I would like a refund for my lamp."
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-ai:1/durable-execution/standard-1797596806939/c00a9dd9-d2eb-3b10-9f65-720f338e1762",
+    "DurableExecutionName": "standard-1797596806939",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-18T12:26:47.727Z",
+    "EndTimestamp": "2026-12-18T12:26:49.966Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "c00a9dd9-d2eb-3b10-9f65-720f338e1762",
+      "Name": "standard-1797596806939",
+      "EventTimestamp": "2026-12-18T12:26:47.727Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "DeciderClassify",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "decider.classify",
+      "EventTimestamp": "2026-12-18T12:26:48.677Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "DeciderClassify",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "decider.classify",
+      "EventTimestamp": "2026-12-18T12:26:48.892Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "DeciderCheck",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "wants-human",
+      "EventTimestamp": "2026-12-18T12:26:49.037Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "DeciderCheck",
+      "EventId": 5,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "wants-human",
+      "EventTimestamp": "2026-12-18T12:26:49.076Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "LlmAsk",
+      "EventId": 6,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "llm.ask",
+      "EventTimestamp": "2026-12-18T12:26:49.154Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "LlmAsk",
+      "EventId": 7,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "llm.ask",
+      "EventTimestamp": "2026-12-18T12:26:49.938Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 8,
+      "EventTimestamp": "2026-12-18T12:26:49.966Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-18T12:26:47.773Z",
+        "EndTimestamp": "2026-12-18T12:26:49.962Z",
+        "RequestId": "0834ac23-88d3-4be2-b481-b8263ede355d"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 9,
+      "Id": "c00a9dd9-d2eb-3b10-9f65-720f338e1762",
+      "Name": "standard-1797596806939",
+      "EventTimestamp": "2026-12-18T12:26:49.966Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

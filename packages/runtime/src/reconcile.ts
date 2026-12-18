@@ -27,9 +27,10 @@ const MATCHING_KINDS: Partial<Record<NodeKind, RunKind[]>> = {
   waitForCondition: ['waitForCondition', 'step'],
   runInChildContext: ['context'],
   withRetry: ['context'],
-  // The extensions run each job in a child context named after the call.
-  microvm: ['context'],
-  agentcore: ['context'],
+  // The extensions' jobs: A single call or a session job is recorded as a wait for callback
+  // (see runKindsFor), and a session as a child context.
+  microvm: ['waitForCallback', 'context'],
+  agentcore: ['waitForCallback', 'context'],
   // Go runs combinators in a named child context. Elsewhere they leave no operation of their own.
   promiseAll: ['context'],
   promiseAny: ['context'],
@@ -69,8 +70,18 @@ function nameMatches(pattern: string, name: string): boolean {
   return regex.test(name)
 }
 
+/**
+ * Run kinds a static node can match. An AgentCore session is a child context. A single
+ * AgentCore call or session job is recorded as a wait for callback: it waits for the
+ * worker's callback, with a custom subtype. The MicroVM extension is built the same way.
+ */
+function runKindsFor(node: WorkflowNode): RunKind[] | undefined {
+  if ((node.kind === 'microvm' || node.kind === 'agentcore') && node.subType?.endsWith('Session')) return ['context']
+  return MATCHING_KINDS[node.kind]
+}
+
 function staticMatchesRun(node: WorkflowNode, run: RunNode): boolean {
-  if (!MATCHING_KINDS[node.kind]?.includes(run.kind)) return false
+  if (!runKindsFor(node)?.includes(run.kind)) return false
   if (run.name === undefined) return isUnnamed(node)
   // Go and Rust run each retry attempt in its own context, named "<block>-attempt-<n>".
   const name = node.kind === 'withRetry' ? run.name.replace(/-attempt-\d+$/, '') : run.name

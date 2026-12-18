@@ -1,0 +1,474 @@
+{
+  "example": "agentcore.py",
+  "runtime": "python",
+  "case": "standard",
+  "input": {
+    "pr": 7,
+    "repo": "org/app"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-py-agentcore:1/durable-execution/standard-1797596806941/fa01424a-4a57-3d1c-9243-3560b699a025",
+    "DurableExecutionName": "standard-1797596806941",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2026-12-18T12:26:47.745Z",
+    "EndTimestamp": "2026-12-18T12:31:55.650Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "fa01424a-4a57-3d1c-9243-3560b699a025",
+      "Name": "standard-1797596806941",
+      "EventTimestamp": "2026-12-18T12:26:47.745Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Agentcore",
+      "EventId": 2,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "review",
+      "EventTimestamp": "2026-12-18T12:26:49.593Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreSessionId",
+      "EventId": 3,
+      "Id": "974bfc6321e227b0ff101342eaf19b336f002dc6cc99c18f0941a7755cc20fc4",
+      "Name": "review.session",
+      "EventTimestamp": "2026-12-18T12:26:49.593Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreSessionId",
+      "EventId": 4,
+      "Id": "974bfc6321e227b0ff101342eaf19b336f002dc6cc99c18f0941a7755cc20fc4",
+      "Name": "review.session",
+      "EventTimestamp": "2026-12-18T12:26:49.593Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "AgentcoreCallback",
+      "EventId": 5,
+      "Id": "9d8bc609108ec7b3600d6cceec22d18553e3e1ec52a3568cb251464a3d39d24f",
+      "Name": "review.callback",
+      "EventTimestamp": "2026-12-18T12:26:49.625Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-1",
+        "HeartbeatTimeout": 300,
+        "Timeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreRequest",
+      "EventId": 6,
+      "Id": "1285febf1acb287ae3907ff182ecfdb57779085f587be94ed0e0cfc9696f0634",
+      "Name": "review.request",
+      "EventTimestamp": "2026-12-18T12:26:49.759Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreRequest",
+      "EventId": 7,
+      "Id": "1285febf1acb287ae3907ff182ecfdb57779085f587be94ed0e0cfc9696f0634",
+      "Name": "review.request",
+      "EventTimestamp": "2026-12-18T12:26:51.419Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 8,
+      "EventTimestamp": "2026-12-18T12:26:51.538Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-18T12:26:47.794Z",
+        "EndTimestamp": "2026-12-18T12:26:51.534Z",
+        "RequestId": "a47a062c-a041-453f-abf4-217202b60ec8"
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "AgentcoreCallback",
+      "EventId": 9,
+      "Id": "9d8bc609108ec7b3600d6cceec22d18553e3e1ec52a3568cb251464a3d39d24f",
+      "Name": "review.callback",
+      "EventTimestamp": "2026-12-18T12:26:52.258Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreStop",
+      "EventId": 10,
+      "Id": "4dd60cd9b275c749d589085874e486ba9ac22182b5bc38e0ac18e9423b16d240",
+      "Name": "review.stop",
+      "EventTimestamp": "2026-12-18T12:26:52.446Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreStop",
+      "EventId": 11,
+      "Id": "4dd60cd9b275c749d589085874e486ba9ac22182b5bc38e0ac18e9423b16d240",
+      "Name": "review.stop",
+      "EventTimestamp": "2026-12-18T12:26:52.521Z",
+      "ParentId": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Agentcore",
+      "EventId": 12,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "review",
+      "EventTimestamp": "2026-12-18T12:26:52.592Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "AgentcoreSession",
+      "EventId": 13,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "pipeline",
+      "EventTimestamp": "2026-12-18T12:26:52.616Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreSessionId",
+      "EventId": 14,
+      "Id": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "Name": "pipeline.session",
+      "EventTimestamp": "2026-12-18T12:26:52.616Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreSessionId",
+      "EventId": 15,
+      "Id": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "Name": "pipeline.session",
+      "EventTimestamp": "2026-12-18T12:26:52.616Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "AgentcoreSessionJob",
+      "EventId": 16,
+      "Id": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "Name": "build",
+      "EventTimestamp": "2026-12-18T12:26:52.649Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "AgentcoreCallback",
+      "EventId": 17,
+      "Id": "09fdde87e68ce62e747397f036c74fd534e1649148a5afcd03d775b4d5f452a4",
+      "Name": "build.callback",
+      "EventTimestamp": "2026-12-18T12:26:52.649Z",
+      "ParentId": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-2",
+        "HeartbeatTimeout": 30,
+        "Timeout": 900
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreRequest",
+      "EventId": 18,
+      "Id": "d55a765b09592118338e4cc5c4ed64cb734ea9b207e78d8946d398773441004e",
+      "Name": "build.request",
+      "EventTimestamp": "2026-12-18T12:26:52.782Z",
+      "ParentId": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreRequest",
+      "EventId": 19,
+      "Id": "d55a765b09592118338e4cc5c4ed64cb734ea9b207e78d8946d398773441004e",
+      "Name": "build.request",
+      "EventTimestamp": "2026-12-18T12:26:54.086Z",
+      "ParentId": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 20,
+      "EventTimestamp": "2026-12-18T12:26:54.201Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-18T12:26:52.302Z",
+        "EndTimestamp": "2026-12-18T12:26:54.198Z",
+        "RequestId": "22c08cac-a5b6-4fbc-9f94-02d0336b9d19"
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "AgentcoreCallback",
+      "EventId": 21,
+      "Id": "09fdde87e68ce62e747397f036c74fd534e1649148a5afcd03d775b4d5f452a4",
+      "Name": "build.callback",
+      "EventTimestamp": "2026-12-18T12:26:54.859Z",
+      "ParentId": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "AgentcoreSessionJob",
+      "EventId": 22,
+      "Id": "a8516b4e833f3cc433c80f07d32057b8255a22837a3d36c8b5c3aed83c6241f4",
+      "Name": "build",
+      "EventTimestamp": "2026-12-18T12:26:54.959Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 23,
+      "Id": "b2df56bf3f65c6c7cbcfc4650634c41c24819f8e37a94cfcc0124b573281d4fd",
+      "Name": "pause",
+      "EventTimestamp": "2026-12-18T12:26:54.989Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "WaitStartedDetails": {
+        "Duration": 300,
+        "ScheduledEndTimestamp": "2026-12-18T12:31:54.989Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 24,
+      "EventTimestamp": "2026-12-18T12:26:55.111Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-18T12:26:54.915Z",
+        "EndTimestamp": "2026-12-18T12:26:55.107Z",
+        "RequestId": "769f934c-4389-4a63-ae5f-546042fd9edd"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 25,
+      "Id": "b2df56bf3f65c6c7cbcfc4650634c41c24819f8e37a94cfcc0124b573281d4fd",
+      "Name": "pause",
+      "EventTimestamp": "2026-12-18T12:31:54.989Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "WaitSucceededDetails": {
+        "Duration": 300
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "AgentcoreSessionJob",
+      "EventId": 26,
+      "Id": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "Name": "test",
+      "EventTimestamp": "2026-12-18T12:31:55.112Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "AgentcoreCallback",
+      "EventId": 27,
+      "Id": "e27fe179a7e8b6088f239828249fa31c56a6486294f98b1d55f545f798ceee5c",
+      "Name": "test.callback",
+      "EventTimestamp": "2026-12-18T12:31:55.112Z",
+      "ParentId": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-3",
+        "HeartbeatTimeout": 30,
+        "Timeout": 600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreRequest",
+      "EventId": 28,
+      "Id": "4a200177bc04eb58fba1b35fe4e778bd950f27a57ddad17e8bee7ceeafc990d7",
+      "Name": "test.request",
+      "EventTimestamp": "2026-12-18T12:31:55.241Z",
+      "ParentId": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "AgentcoreCallback",
+      "EventId": 29,
+      "Id": "e27fe179a7e8b6088f239828249fa31c56a6486294f98b1d55f545f798ceee5c",
+      "Name": "test.callback",
+      "EventTimestamp": "2026-12-18T12:31:55.269Z",
+      "ParentId": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreRequest",
+      "EventId": 30,
+      "Id": "4a200177bc04eb58fba1b35fe4e778bd950f27a57ddad17e8bee7ceeafc990d7",
+      "Name": "test.request",
+      "EventTimestamp": "2026-12-18T12:31:55.277Z",
+      "ParentId": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "AgentcoreSessionJob",
+      "EventId": 31,
+      "Id": "1602f02ce4cedc37dc21c373e193cd91dd453de47b33ab4259b318f03100e95a",
+      "Name": "test",
+      "EventTimestamp": "2026-12-18T12:31:55.309Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "AgentcoreStop",
+      "EventId": 32,
+      "Id": "9f0867580c39f9a0fcbdec9f8409b8e80f2744e911c9dc3dcd65cce500bf1e29",
+      "Name": "pipeline.stop",
+      "EventTimestamp": "2026-12-18T12:31:55.438Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "AgentcoreStop",
+      "EventId": 33,
+      "Id": "9f0867580c39f9a0fcbdec9f8409b8e80f2744e911c9dc3dcd65cce500bf1e29",
+      "Name": "pipeline.stop",
+      "EventTimestamp": "2026-12-18T12:31:55.504Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "AgentcoreSession",
+      "EventId": 34,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "pipeline",
+      "EventTimestamp": "2026-12-18T12:31:55.532Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 35,
+      "EventTimestamp": "2026-12-18T12:31:55.650Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2026-12-18T12:31:55.053Z",
+        "EndTimestamp": "2026-12-18T12:31:55.647Z",
+        "RequestId": "a024b6a9-669c-4027-9bb8-3d9525360590"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 36,
+      "Id": "fa01424a-4a57-3d1c-9243-3560b699a025",
+      "Name": "standard-1797596806941",
+      "EventTimestamp": "2026-12-18T12:31:55.650Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

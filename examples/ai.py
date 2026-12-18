@@ -1,9 +1,9 @@
 from aws_durable_execution_sdk_python.context import DurableContext
 from aws_durable_execution_sdk_python.execution import durable_execution
-from aws_durable_execution_sdk_python_extensions.ai import decider, llm, sagemaker_transport
+from aws_durable_execution_sdk_python_extensions.ai import decider, lambda_transport, llm
 
-# Create the helpers once, when the module loads.
-decide = decider(transport=sagemaker_transport("strands-decider-2b-qwen3-5-v1-2610"))
+# Create the helpers once, when the module loads. The decision model runs as a Lambda function.
+decide = decider(transport=lambda_transport("decider-stub"))
 model = llm()
 
 
