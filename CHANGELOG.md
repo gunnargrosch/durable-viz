@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.17.0] - 2026-12-18
+
+### Added
+
+- **AgentCore extension for TypeScript/JavaScript and Python.** `agentcore` is one job in a new AgentCore Runtime session. `agentcoreSession` (`agentcore_session`) is one session shared by several `session.invoke` jobs, drawn as a container with the handler's operations inside it. Both have their own node kind, card, Mermaid shape and Build mode palette entry. The extension's own session, callback, request and stop steps are hidden.
+- **AI extension for TypeScript/JavaScript and Python.** Each `check`, `classify`, `label`, `score` and `ask` call on a `decider()` or `llm()` object is a step. The label is the call's `name` option, or `decider.check`, `llm.ask` and so on when there is none. The operation shows as the subtype, such as `DeciderCheck`. A call counts only when the first argument is the durable context, and the object came from the extension's factory. Namespace and aliased imports work.
+- **Guard clauses.** A branch with no durable calls that ends the run, such as `if (!id) return`, `if not id: raise ...` or a `catch` that returns, is now a condition whose "yes" edge goes to End and whose "no" edge continues. Before, the condition was dropped and the diagram showed a straight line. Go's `if err != nil { return }` is left out, because it follows nearly every call. In the examples, the check after `waitForCallback` (`if (!approval.approved) return ...`) now shows up.
+- **Deployed runs of AgentCore and AI calls.** AgentCore calls and session jobs match their runs, and the extension's internal operations are not listed under **Not in source**. A guard clause's "yes" edge to End is taken only in a run that returned there. Before, End was reached by the normal flow too, so the edge showed as taken in every finished run.
+- Recorded runs of the AI and AgentCore examples are test fixtures, and the recording scripts have an extensions group. See `recording/README.md`.
+- Examples: `agentcore.ts`, `agentcore.py`, `ai.ts` and `ai.py`.
+- Condition nodes accept an optional `thenExits` for a then-branch with no durable calls that ends the run.
+
+### Fixed
+
+- **Step semantics use one set of names in every runtime.** The SDKs renamed `AtMostOncePerRetry` to `AtMostOnce` and `AtLeastOncePerRetry` to `AtLeastOnce`, and added `AtLeastOnceAsync`. Python showed `AT MOST ONCE`, Rust the raw name, Go nothing, and Java `AT MOST ONCE PER RETRY`. Every spelling now shows `AtMostOncePerRetry` or `AtLeastOnceAsync`. The default, at least once, shows no annotation, so an explicit `AtLeastOnce` in Python, Go and C# no longer adds one.
+- Python: `@durable_execution` in a comment is no longer taken for the handler (#18).
+- Python: A `return` in a block nested in a branch no longer counts as the branch returning. One-line guards such as `if x: return y` are read, and so are lambdas passed to `run_in_child_context`. A helper that only passes the context to an extension call is followed.
+- Java: `if` statements without braces are read, as are `else` bodies without braces.
+- TypeScript: A child context or retry callback with an expression body (`async (ctx) => ctx.step(...)`) shows its steps. Before, it showed an empty container.
+
+### Known limits
+
+- The AgentCore and AI extensions are experimental in the SDKs. An AI call is found only when its object is assigned from `decider()` or `llm()` in the same file.
+- No MicroVM run was recorded for the tests.
+- `default_step_semantics` and the handler-level default retry strategy change what an unannotated step does. They are not shown.
+
 ## [0.16.0] - 2026-12-08
 
 ### Added
