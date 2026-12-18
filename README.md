@@ -359,7 +359,7 @@ The parser extracts configuration metadata and displays it as annotations on dia
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Nesting type (`FLAT`/`NESTED`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Completion config | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Step semantics (`AtMostOncePerRetry`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Step semantics (`AtMostOnce`, `AtLeastOnceAsync`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Tenant isolation (`tenantId`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Custom subtype (`subType`) | ✓ | ✓ | — | ✓ | ✓ | ✓ |
 | Concurrency limit (`maxConcurrency`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

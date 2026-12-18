@@ -401,3 +401,15 @@ describe('RustParser if / else if / else', () => {
     assert.equal(new Set(steps).size, steps.length)
   })
 })
+
+describe('step semantics names', () => {
+  it('shows old and new SDK names the same way and hides the default', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_step_semantics.rs'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics]),
+      [['most-old', 'AtMostOncePerRetry'], ['most-new', 'AtMostOncePerRetry'], ['async', 'AtLeastOnceAsync'], ['least', undefined]],
+    )
+  })
+})

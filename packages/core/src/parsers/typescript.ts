@@ -27,7 +27,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel } from '../graph.js'
+import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -1094,7 +1094,7 @@ function extractFromBlock(
           kind: 'step',
           label: name ?? 'step',
           retryStrategy: getRetryStrategy(call),
-          stepSemantics: semantics?.includes('AtMostOnce') ? 'AtMostOncePerRetry' : undefined,
+          stepSemantics: normalizeStepSemantics(semantics),
           subType: getConfigProp(call, 'subType'),
           sourceLine: lineOf(call),
         })

@@ -154,7 +154,7 @@ describe('JavaParser', () => {
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate-order')
     assert.ok(step, 'Should find validate-order step')
-    assert.equal(step.stepSemantics, 'AT MOST ONCE PER RETRY')
+    assert.equal(step.stepSemantics, 'AtMostOncePerRetry')
   })
 
   it('extracts nestingType from parallel config', () => {
@@ -445,5 +445,17 @@ describe('JavaParser source lines for End', () => {
     const lines = sourceLinesOf('JavaElseIfTry.java')
     const end = parser.parseFile(resolve(fixturesDir, 'JavaElseIfTry.java')).nodes.find((n) => n.kind === 'end')
     assert.ok(lines[(end?.sourceLine ?? 1) - 1].includes('return new BasketResult("completed"'))
+  })
+})
+
+describe('step semantics names', () => {
+  it('shows old and new SDK names the same way and hides the default', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaStepSemantics.java'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics]),
+      [['most-old', 'AtMostOncePerRetry'], ['most-new', 'AtMostOncePerRetry'], ['async', 'AtLeastOnceAsync'], ['least', undefined]],
+    )
   })
 })
