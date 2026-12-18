@@ -394,6 +394,8 @@ Durable-viz reads the handler source and imported helpers only. A plugin selecte
 
 Operations inside `runInChildContext`, retry blocks, and MicroVM sessions are drawn as a compound dashed subgraph. The container connects to its first body operation with a dashed edge, and the solid workflow flow exits from the last nested operation. The OTel tab shows the same nesting in the expected span tree. Click any nested node to jump to its source line.
 
+A guard clause (`if (!id) return`, `if not id: raise ...`, or a `catch` that returns) is drawn as a condition whose "yes" edge goes to End and whose "no" edge continues, even when its branch has no durable calls. Go's `if err != nil { return }` is not drawn.
+
 ### Visual Encoding
 
 In the VS Code View mode and the browser page, every node is drawn as a card. Each card has an icon and a kind label, and the color is only an accent on the icon. Start and End are yellow circles. Cards follow your VS Code theme in the extension and your OS color scheme in the browser.

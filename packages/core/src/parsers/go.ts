@@ -958,11 +958,24 @@ interface GoClause {
  */
 function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
-  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+  // Go's `if err != nil { return ... }` follows nearly every call, so it is not drawn as a condition.
+  const isGuard = (clause: GoClause) =>
+    clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns && !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? '')
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
+    if (isGuard(clause)) {
+      const label = clause.condition ?? ''
+      segments.push({
+        cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+        nodes: [],
+        returns: true,
+      })
+      continue
+    }
     if (clause.nodes.length === 0) {
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseReturns = true

@@ -158,10 +158,11 @@ function findHelperFunctions(source: string): Map<string, PythonHelper> {
     const startIdx = match.index + match[0].length
     const body = extractPythonBlock(source, startIdx)
 
-    // Check if the body contains durable calls
+    // Check if the body contains durable calls, or hands the context to another function
+    // (an extension operation such as `decide.check(ctx, ...)`, or another helper).
     const hasContextCall = Object.keys(PRIMITIVES).some((method) =>
       body.includes(`${contextParam}.${method}(`)
-    )
+    ) || new RegExp(`[\\w.]\\s*\\(\\s*${contextParam}\\s*[,)]`).test(body)
 
     if (hasContextCall) {
       helpers.set(funcName, {
@@ -229,32 +230,56 @@ function findMicrovmInfo(source: string): PythonMicrovmInfo {
   const agentcoreSessionNames = new Set<string>()
   const aiFactories = new Map<string, 'decider' | 'llm'>()
 
-  const importPattern = /from\s+([A-Za-z0-9_.]+)\s+import\s+(?:\(([\s\S]*?)\)|([^\n#]+))/g
-  for (const match of source.matchAll(importPattern)) {
-    const isMicrovm = /(^|\.)compute\.microvm$/.test(match[1])
-    const isAgentcore = /(^|\.)compute\.agentcore$/.test(match[1])
-    const isAi = /(^|[._])extensions\.ai$/.test(match[1])
-    if (!isMicrovm && !isAgentcore && !isAi) continue
-    const imported = (match[2] ?? match[3] ?? '').replace(/#.*/g, '')
+  // Imports and assignments are read from the code without comments.
+  const code = blankComments(source)
+  type ModuleFamily = 'microvm' | 'agentcore' | 'ai'
+  const familyOf = (module: string): ModuleFamily | undefined => {
+    if (/(^|\.)compute\.microvm(\.\w+)?$/.test(module)) return 'microvm'
+    if (/(^|\.)compute\.agentcore(\.\w+)?$/.test(module)) return 'agentcore'
+    if (/(^|[._])extensions\.ai(\.\w+)?$/.test(module)) return 'ai'
+    return undefined
+  }
+  const addMember = (family: ModuleFamily, name: string, local: string) => {
+    if (family === 'microvm' && name === 'microvm') microvmNames.add(local)
+    if (family === 'microvm' && name === 'microvm_session') sessionNames.add(local)
+    if (family === 'agentcore' && name === 'agentcore') agentcoreNames.add(local)
+    if (family === 'agentcore' && name === 'agentcore_session') agentcoreSessionNames.add(local)
+    if (family === 'ai' && (name === 'decider' || name === 'llm')) aiFactories.set(local, name)
+  }
+  const addModuleAlias = (family: ModuleFamily, alias: string) => {
+    for (const name of ['microvm', 'microvm_session', 'agentcore', 'agentcore_session', 'decider', 'llm']) {
+      addMember(family, name, `${alias}.${name}`)
+    }
+  }
+
+  // from ...compute.agentcore import agentcore, agentcore_session as session
+  // from ...extensions import ai            (the module itself)
+  const importPattern = /from\s+([A-Za-z0-9_.]+)\s+import\s+(?:\(([\s\S]*?)\)|([^\n]+))/g
+  for (const match of code.matchAll(importPattern)) {
+    const family = familyOf(match[1])
+    const imported = match[2] ?? match[3] ?? ''
     for (const item of imported.split(',')) {
       const cleaned = item.trim()
       if (!cleaned) continue
       const [original, alias] = cleaned.split(/\s+as\s+/)
       const name = original.trim()
       const local = alias?.trim() || name
-      if (isMicrovm && name === 'microvm') microvmNames.add(local)
-      if (isMicrovm && name === 'microvm_session') sessionNames.add(local)
-      if (isAgentcore && name === 'agentcore') agentcoreNames.add(local)
-      if (isAgentcore && name === 'agentcore_session') agentcoreSessionNames.add(local)
-      if (isAi && (name === 'decider' || name === 'llm')) aiFactories.set(local, name)
+      if (family) addMember(family, name, local)
+      const submodule = familyOf(`${match[1]}.${name}`)
+      if (submodule && !family) addModuleAlias(submodule, local)
     }
   }
+  // import ...extensions.ai as ai
+  for (const match of code.matchAll(/^\s*import\s+([A-Za-z0-9_.]+)\s+as\s+(\w+)/gm)) {
+    const family = familyOf(match[1])
+    if (family) addModuleAlias(family, match[2])
+  }
 
-  // decide = decider(...) and model = llm(...)
+  // decide = decider(...), model: Llm = llm(...) and self.model = llm(...)
   const aiHandles = new Map<string, 'decider' | 'llm'>()
   for (const [factory, kind] of aiFactories) {
-    const assign = new RegExp(`^[ \\t]*(\\w+)\\s*(?::[^=\\n]+)?=\\s*${escapeRegExp(factory)}\\s*\\(`, 'gm')
-    for (const match of source.matchAll(assign)) aiHandles.set(match[1], kind)
+    const assign = new RegExp(`^[ \\t]*([\\w.]+)\\s*(?::[^=\\n]+)?=\\s*${escapeRegExp(factory)}\\s*\\(`, 'gm')
+    for (const match of code.matchAll(assign)) aiHandles.set(match[1], kind)
   }
 
   const handlers = new Map<string, PythonMicrovmHandler>()
@@ -295,6 +320,15 @@ function extractMicrovmCallName(callText: string, callee: string): string | unde
 /** Extract the job name from `vm.invoke(ctx, "name", ...)`. */
 function extractMicrovmJobName(callText: string): string | undefined {
   return callText.match(/\.invoke\s*\(\s*\w+\s*,\s*["']([^"']+)["']/)?.[1]
+}
+
+/** The string `name=` keyword argument of the call `callee(...)` that starts on line `lineIdx`, ignoring nested calls. */
+function aiStepName(lines: string[], lineIdx: number, callee: string): string | undefined {
+  const { text } = callSpan(lines, lineIdx)
+  const open = new RegExp(`${escapeRegExp(callee)}\\s*\\(`).exec(text)
+  if (!open) return undefined
+  const nameArg = parseArgsAt(text, open.index + open[0].length - 1).find((arg) => arg.keyword === 'name')
+  return nameArg && stringLiteral(nameArg.value)
 }
 
 /** Remove a trailing # comment from a line, ignoring # inside quoted strings. */
@@ -531,9 +565,13 @@ function extractNodes(
     return types ? `on ${types}` : 'on error'
   }
 
-  const clauseHeader = (index: number): { kind: ClauseKind; condition?: string } | undefined => {
+  const clauseHeader = (index: number): { kind: ClauseKind; condition?: string; inline?: boolean } | undefined => {
     const text = stripComment(lines[index]).trim()
-    let match = text.match(/^if\s+(.+?)\s*:$/)
+    // One-line guard: `if not event: return {...}` or `if bad: raise ValueError(...)`
+    let match = text.match(/^(if|elif)\s+(.+?)\s*:\s*(?:return|raise)\b.*$/)
+    if (match) return { kind: match[1] as 'if' | 'elif', condition: match[2], inline: true }
+    if (/^else\s*:\s*(?:return|raise)\b.*$/.test(text)) return { kind: 'else', inline: true }
+    match = text.match(/^if\s+(.+?)\s*:$/)
     if (match) return { kind: 'if', condition: match[1] }
     match = text.match(/^elif\s+(.+?)\s*:$/)
     if (match) return { kind: 'elif', condition: match[1] }
@@ -553,12 +591,34 @@ function extractNodes(
     let header: ReturnType<typeof clauseHeader> = first
 
     while (header) {
+      if (header.inline) {
+        // The body is on the header line and ends the run.
+        const inlineStatement = stripComment(lines[index]).replace(/^[^:]*?:\s*(?=(?:return|raise)\b)/, '')
+        const inlineNodes = extractNodes(inlineStatement, contextNames, helpers, visited, source, baseLineOffset + index, microvm, microvmHandles)
+        chain.push({ kind: header.kind, condition: header.condition, nodes: inlineNodes, returns: true, line: baseLineOffset + index, endIdx: index })
+        if (header.kind === 'else') break
+        let following = index + 1
+        while (following < lines.length && (lines[following].trim() === '' || lines[following].trim().startsWith('#'))) following++
+        if (following >= lines.length || indentOf(following) !== indent) break
+        const nextInline = clauseHeader(following)
+        const continuesInline = nextInline && (nextInline.kind === 'else' || nextInline.kind === (first.kind === 'if' ? 'elif' : 'except'))
+        if (!continuesInline) break
+        index = following
+        header = nextInline
+        continue
+      }
       const clauseBody = extractPythonBlock(body, lineStarts[index] + lines[index].length)
       const firstBodyLine = blockFirstLine(index)
       const bodyLines = clauseBody.split('\n')
       const endIdx = firstBodyLine + bodyLines.length - 1
       const clauseNodes = extractNodes(clauseBody, contextNames, helpers, visited, source, baseLineOffset + firstBodyLine, microvm, microvmHandles)
-      const lastCode = [...bodyLines].reverse().map((l) => l.trim()).find((l) => l !== '' && !l.startsWith('#')) ?? ''
+      // The last statement of the body itself, not of a block nested in it: a return inside an
+      // inner `if` does not end this clause.
+      const codeLines = bodyLines.filter((l) => l.trim() !== '' && !l.trim().startsWith('#'))
+      const bodyIndent = codeLines.length > 0 ? codeLines[0].length - codeLines[0].trimStart().length : 0
+      const lastCode = [...codeLines].reverse().find((l) =>
+        l.length - l.trimStart().length === bodyIndent && !/^\s*[)\]}]/.test(l)
+      )?.trim() ?? ''
       chain.push({
         kind: header.kind,
         condition: header.condition,
@@ -589,11 +649,22 @@ function extractNodes(
    */
   const emitClauseChain = (chain: Clause[]): WorkflowNode[] => {
     const guarded = chain.filter((clause) => clause.kind !== 'else')
-    const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+    // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+    const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+    const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
     const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
     let elseReturns = false
 
     for (const clause of chain) {
+      if (isGuard(clause)) {
+        const label = clause.condition ?? ''
+        segments.push({
+          cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+          nodes: [],
+          returns: true,
+        })
+        continue
+      }
       if (clause.nodes.length === 0) {
         // An else without durable calls that ends the run sends the "no" path to End.
         if (clause.kind === 'else' && clause.returns) elseReturns = true
@@ -850,16 +921,16 @@ function extractNodes(
     // decide.check(context, ...) and model.ask(context, ...): one step each
     if (!matched && microvm.aiHandles.size > 0) {
       for (const [handle, factory] of microvm.aiHandles) {
-        const call = new RegExp(`(^|[^\\w.])${escapeRegExp(handle)}\\.(\\w+)\\s*\\(\\s*(\\w+)\\s*[,)]`).exec(line)
+        if (!line.includes(`${handle}.`)) continue
+        const call = new RegExp(`(^|[^\\w.])${escapeRegExp(handle)}\\.(\\w+)\\s*\\(\\s*(\\w+)\\s*[,)]`).exec(extractCallText(lines, i))
         if (!call || !contextNames.includes(call[3])) continue
         const operation = AI_OPERATIONS[call[2]]
         if (!operation || operation.subType.startsWith(factory === 'llm' ? 'Decider' : 'Llm')) continue
         matched = true
-        const callText = extractCallText(lines, i)
         nodes.push({
           id: nextId('step'),
           kind: 'step',
-          label: callText.match(/\bname\s*=\s*(?:"([^"]+)"|'([^']+)')/)?.slice(1).find(Boolean) ?? operation.defaultName,
+          label: aiStepName(lines, i, `${handle}.${call[2]}`) ?? operation.defaultName,
           subType: operation.subType,
           sourceLine: absLine,
         })
@@ -938,6 +1009,20 @@ function extractNodes(
               microvm,
               microvmHandles,
             )
+          } else {
+            // run_in_child_context(lambda child: ..., name="x")
+            const span = callSpan(lines, i)
+            const openIdx = span.text.search(/\.run_in_child_context\s*\(/)
+            const callArgs = openIdx === -1 ? [] : parseArgsAt(span.text, span.text.indexOf('(', openIdx))
+            const fn = callArgs.find((arg) => arg.keyword === 'func') ?? callArgs.find((arg) => arg.keyword === undefined)
+            const lambda = fn?.value.match(/^lambda\b([^:]*):([\s\S]*)$/)
+            if (fn && lambda) {
+              const param = lambda[1].split(',')[0].trim().split(/[\s=:]/)[0]
+              const bodyText = lambda[2]
+              const bodyLine = baseLineOffset + i + span.text.slice(0, fn.start + fn.value.length - bodyText.length).split('\n').length - 1
+              const lambdaNodes = extractNodes(bodyText, [...new Set([...(param ? [param] : []), ...contextNames])], helpers, new Set(), source, bodyLine, microvm, microvmHandles)
+              if (lambdaNodes.length > 0) node.children = lambdaNodes
+            }
           }
         }
 

@@ -391,9 +391,15 @@ function collectMicrovmInfo(sourceFile: SourceFile): MicrovmInfo {
     const isAgentcore = /\/compute\/agentcore$/.test(specifier)
     const isAi = /-extensions\/ai$/.test(specifier)
     if (!isMicrovm && !isAgentcore && !isAi) continue
-    for (const named of imp.getNamedImports()) {
-      const original = named.getName()
-      const local = named.getAliasNode()?.getText() ?? original
+    // import { agentcore as run } from '...'  and  import * as ac from '...' (used as ac.agentcore)
+    const members: [string, string][] = imp.getNamedImports().map((named) => [named.getName(), named.getAliasNode()?.getText() ?? named.getName()])
+    const namespace = imp.getNamespaceImport()?.getText()
+    if (namespace) {
+      for (const name of ['microvm', 'microvmSession', 'agentcore', 'agentcoreSession', 'decider', 'llm']) {
+        members.push([name, `${namespace}.${name}`])
+      }
+    }
+    for (const [original, local] of members) {
       if (isMicrovm && original === 'microvm') microvmNames.add(local)
       if (isMicrovm && original === 'microvmSession') sessionNames.add(local)
       if (isAgentcore && original === 'agentcore') agentcoreNames.add(local)
@@ -408,7 +414,7 @@ function collectMicrovmInfo(sourceFile: SourceFile): MicrovmInfo {
     const init = varDecl.getInitializer()
     if (init?.getKind() !== SyntaxKind.CallExpression) continue
     const callee = (init as CallExpression).getExpression()
-    const factory = callee.getKind() === SyntaxKind.Identifier ? aiFactories.get(callee.getText()) : undefined
+    const factory = aiFactories.get(callee.getText())
     if (factory) aiHandles.set(varDecl.getName(), factory)
   }
 
@@ -433,7 +439,7 @@ function collectMicrovmInfo(sourceFile: SourceFile): MicrovmInfo {
 /** Check for a call to one of the imported MicroVM functions. */
 function isMicrovmFunctionCall(call: CallExpression, names: Set<string>): boolean {
   const expr = call.getExpression()
-  return expr.getKind() === SyntaxKind.Identifier && names.has(expr.getText())
+  return (expr.getKind() === SyntaxKind.Identifier || expr.getKind() === SyntaxKind.PropertyAccessExpression) && names.has(expr.getText())
 }
 
 /** Check for a `vm.invoke(...)` call on a MicroVM session handle. */
@@ -583,7 +589,9 @@ function extractNestedFunctionNodes(
 
   const fn = fnArg as ArrowFunction | FunctionExpression
   const body = fn.getBody()
-  if (!body || body.getKind() !== SyntaxKind.Block) return []
+  if (!body) return []
+  // An expression body (`async (ctx) => ctx.step(...)`) is one statement.
+  const statements = body.getKind() === SyntaxKind.Block ? (body as Block).getStatements() : [body]
 
   const childContextNames = new Set<string>()
   const params = fn.getParameters()
@@ -597,7 +605,7 @@ function extractNestedFunctionNodes(
   if (childContextNames.size === 0) return []
 
   return extractFromBlock(
-    (body as Block).getStatements(),
+    statements,
     childContextNames,
     durableFunctions,
     new Set(),
@@ -992,11 +1000,22 @@ function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes:
  */
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
-  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
+    if (isGuard(clause)) {
+      const label = clause.condition ?? ''
+      segments.push({
+        cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+        nodes: [],
+        returns: true,
+      })
+      continue
+    }
     if (clause.nodes.length === 0) {
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseReturns = true
@@ -1082,7 +1101,7 @@ function extractFromBlock(
     // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
       const clauses = readIfChain(stmt as IfStatement, extractClause)
-      if (clauses.some((clause) => clause.nodes.length > 0)) {
+      if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.returns))) {
         nodes.push(...emitClauseChain(clauses))
         continue
       }

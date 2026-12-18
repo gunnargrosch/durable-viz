@@ -513,11 +513,22 @@ interface ClauseBody {
  */
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
-  const hasCondition = guarded.some((clause) => clause.nodes.length > 0)
+  // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
+  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+  const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
+    if (isGuard(clause)) {
+      const label = clause.condition ?? ''
+      segments.push({
+        cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+        nodes: [],
+        returns: true,
+      })
+      continue
+    }
     if (clause.nodes.length === 0) {
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseReturns = true

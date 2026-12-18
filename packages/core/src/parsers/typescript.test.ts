@@ -597,3 +597,30 @@ describe('TypeScriptParser extensions', () => {
     assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['llm.ask'])
   })
 })
+
+describe('TypeScriptParser extension imports and callbacks', () => {
+  it('finds decider, llm and agentcore through namespace imports, aliases and helpers', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_ai_imports.ts'))
+    const labels = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => `${n.kind}:${n.label}`)
+    assert.deepEqual(labels.slice(0, 8), [
+      'step:classify-named',
+      'step:decider.check',
+      'step:llm.ask',
+      'step:llm.ask',
+      'agentcore:ns-agentcore',
+      'agentcore:alias-agentcore',
+      'step:decider.check',
+      'agentcore:named-handler',
+    ])
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['decider.check'], ['llm.ask']])
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((n) => n.label), ['decider.check'])
+  })
+
+  it('reads child context callbacks with an expression body', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_child_expression.ts'))
+    const children = graph.nodes.filter((n) => n.kind === 'runInChildContext').map((n) => n.children?.map((c) => c.label))
+    assert.deepEqual(children, [['inner-expr'], ['inner-block'], ['inner-await']])
+  })
+})

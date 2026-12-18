@@ -52,6 +52,12 @@ export interface WorkflowNode {
    * the run with a return or throw, so the "no" edge goes to End.
    */
   elseReturns?: boolean
+  /**
+   * For condition nodes, whether the then-branch has no durable calls and ends the run
+   * (a guard clause such as `if (!id) return`). No nodes follow it for that branch: the
+   * "yes" edge goes to End and the "no" edge continues with the next node.
+   */
+  thenExits?: boolean
   /** Whether the run ends after this node (the branch it closes returns or throws), so the flow goes to End. */
   exits?: boolean
   /** For invoke nodes, the target function reference. */
@@ -223,7 +229,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   const loopEnds = new Map<number, number>()
 
   for (let i = 0; i < nodes.length; i++) {
-    if (nodes[i].kind === 'condition') {
+    if (nodes[i].kind === 'condition' && nodes[i].thenExits) {
+      // A guard clause has no then-branch nodes to track.
+      continue
+    } else if (nodes[i].kind === 'condition') {
       const thenCount = nodes[i].thenCount ?? 1
       const returns = nodes[i].thenReturns === true
       const rangeStart = i + 1
@@ -312,6 +321,17 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       const exit = flowAfter(bodyEnd, i)
       if (exit) {
         pushFlowEdge(current, exit, 'done')
+      }
+    } else if (current.kind === 'condition' && current.thenExits) {
+      // Guard clause: "yes" ends the run, "no" carries on. At the end of a then-branch
+      // that returns, carrying on also ends the run.
+      if (endNode) edges.push({ from: current.id, to: endNode.id, label: 'yes' })
+      if (current.elseReturns && endNode) {
+        edges.push({ from: current.id, to: endNode.id, label: 'no' })
+      } else if (thenTerminals.has(i) && endNode) {
+        edges.push({ from: current.id, to: endNode.id, label: 'no' })
+      } else {
+        pushFlowEdge(current, flowAfter(jumpFrom(i)), 'no')
       }
     } else if (current.kind === 'condition') {
       const thenCount = current.thenCount ?? 1
