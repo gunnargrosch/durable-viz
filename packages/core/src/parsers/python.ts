@@ -353,7 +353,17 @@ function parseArgsAt(text: string, parenIdx: number): CallArg[] {
 
 /** The text of a string literal, with f-string placeholders shown as `*`. */
 function stringLiteral(expr: string): string | undefined {
-  const match = expr.trim().match(/^(f?)(["'])([\s\S]*)\2$/)
+  const match = expr.trim().match(/^(f?)(["'])((?:\\[\s\S]|(?!\2)[^\\])*)\2$/)
+  if (!match) return undefined
+  return match[1] ? match[3].replace(/\{[^}]*\}/g, '?') : match[3]
+}
+
+/**
+ * The first string literal of an expression that is more than one literal, such as
+ * `"a-" + str(i)`, `"x" if ok else "y"` or `"lit" "eral"`. A value with no leading literal gives undefined.
+ */
+function leadingStringLiteral(expr: string): string | undefined {
+  const match = expr.trim().match(/^(f?)(["'])((?:\\[\s\S]|(?!\2)[^\\])*)\2/)
   if (!match) return undefined
   return match[1] ? match[3].replace(/\{[^}]*\}/g, '?') : match[3]
 }
@@ -960,7 +970,7 @@ function extractNameArg(lines: string[], lineIdx: number, contextName: string, m
   const args = parseArgsAt(text, call.index + call[0].length - 1)
   const nameArg = args.find((arg) => arg.keyword === 'name')
   // Explicit name= string literal is most reliable
-  const literal = nameArg && stringLiteral(nameArg.value)
+  const literal = nameArg && (stringLiteral(nameArg.value) || leadingStringLiteral(nameArg.value))
   if (literal) return literal
   // Function reference from first positional arg (more descriptive than unresolved variable)
   const fnRef = args.find((arg) => arg.keyword === undefined)?.value.match(/^(\w+)\s*\(/)

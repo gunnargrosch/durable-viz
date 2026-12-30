@@ -40,7 +40,17 @@ describe('PythonParser', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_nested_name_kwarg.py'))
 
     const steps = graph.nodes.filter((n) => n.kind === 'step')
-    assert.deepEqual(steps.map((n) => n.label), ['outer', 'step'])
+    assert.deepEqual(steps.map((n) => n.label).slice(0, 2), ['outer', 'step'])
+  })
+
+  it('keeps the leading literal of a name= that is an expression, and reads a quote inside a literal', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_nested_name_kwarg.py'))
+
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.slice(2).map((n) => n.label),
+      ['a-', 'x', 'lit', 'item-?', 'it\\"s'],
+    )
   })
 
   it('follows helper functions with DurableContext', () => {
