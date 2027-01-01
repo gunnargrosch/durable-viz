@@ -21,5 +21,5 @@ export type {
   OverlayNode,
   RunOverlay,
 } from './graph.js'
-export { buildEdges, edgeKey, applyHandlerDefaults, type HandlerDefaults } from './graph.js'
+export { buildEdges, edgeKey, applyHandlerDefaults, hasBranchLayout, COMBINATOR_KINDS, type HandlerDefaults } from './graph.js'
 export { renderOtelTree, isOtelOperation, isUnnamed, otelModeLabel } from './otel.js'

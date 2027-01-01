@@ -1,0 +1,686 @@
+{
+  "example": "invoke-combinators.ts",
+  "runtime": "typescript",
+  "case": "all-forms",
+  "input": {
+    "run": "batch-2"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-invoke-combinators:2/durable-execution/batch-2/847579c3-32ae-32f9-b946-920e32880e98",
+    "DurableExecutionName": "batch-2",
+    "FunctionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-invoke-combinators:2",
+    "InputPayload": "{\"run\":\"batch-2\"}",
+    "Result": "{\"done\":true}",
+    "StartTimestamp": "2027-01-01T20:49:40.520000+01:00",
+    "Status": "SUCCEEDED",
+    "EndTimestamp": "2027-01-01T20:49:50.071000+01:00",
+    "Version": "2",
+    "TraceHeader": {
+      "XAmznTraceId": "Root=1-6b380354-56ebfa4556bfdca574e78454;Parent=412fc3838224f328;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+      "RetentionPeriodInDays": 7,
+      "ExecutionTimeout": 900
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "847579c3-32ae-32f9-b946-920e32880e98",
+      "Name": "batch-2",
+      "EventTimestamp": "2027-01-01T20:49:40.520000+01:00",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Payload": "{\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutionTimeout": 900
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "seq-email",
+      "EventTimestamp": "2027-01-01T20:49:44.305000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-email",
+        "Input": {
+          "Payload": "{\"case\":\"sequential\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 3,
+      "EventTimestamp": "2027-01-01T20:49:44.461000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:40.561000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:44.457000+01:00",
+        "RequestId": "7d50ea47-c3dd-43a1-9ca3-cf85ab17fc12"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 4,
+      "Id": "c4ca4238a0b92382",
+      "Name": "seq-email",
+      "EventTimestamp": "2027-01-01T20:49:44.544000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 5,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "seq-sms",
+      "EventTimestamp": "2027-01-01T20:49:44.820000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-sms",
+        "Input": {
+          "Payload": "{\"case\":\"sequential\",\"target\":\"sms\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 6,
+      "EventTimestamp": "2027-01-01T20:49:44.837000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:44.584000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:44.832000+01:00",
+        "RequestId": "b39525e8-c807-47d8-8865-45be96c7b6d3"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 7,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "seq-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.070000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 8,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "seq-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.186000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-crm",
+        "Input": {
+          "Payload": "{\"case\":\"sequential\",\"target\":\"crm\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-01T20:49:45.203000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:45.109000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:45.199000+01:00",
+        "RequestId": "8dfabc4d-8732-45f5-95ab-1de433345616"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 10,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "seq-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.462000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 11,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "all-email",
+      "EventTimestamp": "2027-01-01T20:49:45.597000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-email",
+        "Input": {
+          "Payload": "{\"case\":\"promise-all\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 12,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "all-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.597000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-sms",
+        "Input": {
+          "Payload": "{\"case\":\"promise-all\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 13,
+      "Id": "1679091c5a880faf",
+      "Name": "all-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.597000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-crm",
+        "Input": {
+          "Payload": "{\"case\":\"promise-all\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2027-01-01T20:49:45.622000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:45.501000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:45.618000+01:00",
+        "RequestId": "7434a215-4661-49f9-be62-2445ceed6f89"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 15,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "all-email",
+      "EventTimestamp": "2027-01-01T20:49:45.634000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 16,
+      "Id": "1679091c5a880faf",
+      "Name": "all-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.643000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 17,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "all-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.659000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 18,
+      "EventTimestamp": "2027-01-01T20:49:45.695000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:45.673000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:45.691000+01:00",
+        "RequestId": "dacc71f7-ba2f-4246-9828-8b98cc19f739"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Parallel",
+      "EventId": 19,
+      "Id": "8f14e45fceea167a",
+      "Name": "par",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 20,
+      "Id": "a514839c4971406f",
+      "Name": "par-email",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 21,
+      "Id": "6ab5dbc886d46770",
+      "Name": "par-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 22,
+      "Id": "d5ac5a27c34ebfd7",
+      "Name": "par-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 23,
+      "Id": "56eae2fe6ac8ba57",
+      "Name": "par-email",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "a514839c4971406f",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-email",
+        "Input": {
+          "Payload": "{\"case\":\"parallel\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 24,
+      "Id": "b6bd55ee745b0668",
+      "Name": "par-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "6ab5dbc886d46770",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-sms",
+        "Input": {
+          "Payload": "{\"case\":\"parallel\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 25,
+      "Id": "17bf8bfddfd5d650",
+      "Name": "par-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.895000+01:00",
+      "ParentId": "d5ac5a27c34ebfd7",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-crm",
+        "Input": {
+          "Payload": "{\"case\":\"parallel\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 26,
+      "EventTimestamp": "2027-01-01T20:49:45.921000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:45.726000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:45.917000+01:00",
+        "RequestId": "547d6c53-6edf-4033-86ad-aa654d50fc70"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 27,
+      "Id": "b6bd55ee745b0668",
+      "Name": "par-sms",
+      "EventTimestamp": "2027-01-01T20:49:45.935000+01:00",
+      "ParentId": "6ab5dbc886d46770",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 28,
+      "Id": "56eae2fe6ac8ba57",
+      "Name": "par-email",
+      "EventTimestamp": "2027-01-01T20:49:45.937000+01:00",
+      "ParentId": "a514839c4971406f",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 29,
+      "Id": "17bf8bfddfd5d650",
+      "Name": "par-crm",
+      "EventTimestamp": "2027-01-01T20:49:45.937000+01:00",
+      "ParentId": "d5ac5a27c34ebfd7",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 34,
+      "Id": "d3d9446802a44259",
+      "Name": "notify-all",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 30,
+      "Id": "a514839c4971406f",
+      "Name": "par-email",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 31,
+      "Id": "6ab5dbc886d46770",
+      "Name": "par-sms",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 32,
+      "Id": "d5ac5a27c34ebfd7",
+      "Name": "par-crm",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ParentId": "8f14e45fceea167a",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Parallel",
+      "EventId": 33,
+      "Id": "8f14e45fceea167a",
+      "Name": "par",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"all\":[{\"result\":{\"ok\":true},\"index\":0,\"status\":\"SUCCEEDED\"},{\"result\":{\"ok\":true},\"index\":1,\"status\":\"SUCCEEDED\"},{\"result\":{\"ok\":true},\"index\":2,\"status\":\"SUCCEEDED\"}],\"completionReason\":\"ALL_COMPLETED\"}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 35,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "ctx-email",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-email",
+        "Input": {
+          "Payload": "{\"case\":\"context-all\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 36,
+      "Id": "45c48cce2e2d7fbd",
+      "Name": "ctx-sms",
+      "EventTimestamp": "2027-01-01T20:49:46.033000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-sms",
+        "Input": {
+          "Payload": "{\"case\":\"context-all\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 37,
+      "Id": "45c48cce2e2d7fbd",
+      "Name": "ctx-sms",
+      "EventTimestamp": "2027-01-01T20:49:46.073000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 38,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "ctx-email",
+      "EventTimestamp": "2027-01-01T20:49:46.078000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 39,
+      "EventTimestamp": "2027-01-01T20:49:46.084000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:45.970000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:46.079000+01:00",
+        "RequestId": "036775e6-932d-4638-aff6-a6f80edc52b8"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 41,
+      "Id": "c51ce410c124a10e",
+      "Name": "fastest-channel",
+      "EventTimestamp": "2027-01-01T20:49:46.247000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 40,
+      "Id": "d3d9446802a44259",
+      "Name": "notify-all",
+      "EventTimestamp": "2027-01-01T20:49:46.247000+01:00",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "[{\"ok\":true},{\"ok\":true}]",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 42,
+      "Id": "6512bd43d9caa6e0",
+      "Name": "race-email",
+      "EventTimestamp": "2027-01-01T20:49:46.247000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-email",
+        "Input": {
+          "Payload": "{\"case\":\"context-race\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 43,
+      "Id": "c20ad4d76fe97759",
+      "Name": "race-crm",
+      "EventTimestamp": "2027-01-01T20:49:46.247000+01:00",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "notify-crm",
+        "Input": {
+          "Payload": "{\"case\":\"context-race\",\"target\":\"email\",\"run\":\"batch-2\"}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 44,
+      "EventTimestamp": "2027-01-01T20:49:46.265000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:46.113000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:46.259000+01:00",
+        "RequestId": "f25d862f-3ea1-4b43-985a-6929bd8ebfe4"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 45,
+      "Id": "6512bd43d9caa6e0",
+      "Name": "race-email",
+      "EventTimestamp": "2027-01-01T20:49:46.285000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 46,
+      "Id": "c20ad4d76fe97759",
+      "Name": "race-crm",
+      "EventTimestamp": "2027-01-01T20:49:46.287000+01:00",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 47,
+      "Id": "c51ce410c124a10e",
+      "Name": "fastest-channel",
+      "EventTimestamp": "2027-01-01T20:49:49.956000+01:00",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"ok\":true}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 48,
+      "EventTimestamp": "2027-01-01T20:49:50.071000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T20:49:46.316000+01:00",
+        "EndTimestamp": "2027-01-01T20:49:50.066000+01:00",
+        "RequestId": "b0aaaeed-5914-488d-a1d9-901cfd305f3e"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 49,
+      "Id": "847579c3-32ae-32f9-b946-920e32880e98",
+      "Name": "batch-2",
+      "EventTimestamp": "2027-01-01T20:49:50.071000+01:00",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Payload": "{\"done\":true}",
+          "Truncated": false
+        }
+      }
+    }
+  ]
+}

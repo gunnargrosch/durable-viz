@@ -139,15 +139,19 @@ The skill carries a version, a hash of its text. `durable-viz --skill-version` p
 | AgentCore | `agentcore()`, `agentcoreSession()` | `agentcore()`, `agentcore_session()` | — | — | — | — |
 | AI (`decider`, `llm`) | `decide.check()`, `model.ask()` | `decide.check()`, `model.ask()` | — | — | — | — |
 
-TypeScript also supports `context.promise.all()`, `context.promise.any()`, `context.promise.race()`, and `context.promise.allSettled()`, plus `microvm` calls inside `context.map` callbacks.
+TypeScript also supports `context.promise.all()`, `context.promise.any()`, `context.promise.race()`, and `context.promise.allSettled()`, plain `Promise.all()` and its relatives over durable operations, plus `microvm` calls inside `context.map` callbacks.
 
 TypeScript/JavaScript and Python also support the MicroVM extension operations. `microvm` is one job in a new MicroVM. `microvmSession` is one MicroVM shared by `vm.invoke` jobs, drawn as a container with the session handler operations inside it. The extension internals are hidden. `agentcore` and `agentcoreSession` work the same way for the AgentCore extension, and `decide.check()`, `model.ask()` and the other `decider()` and `llm()` calls show as steps with their operation as subtype.
 
 Java also supports `DurableFuture.allOf(futures...)` and `DurableFuture.anyOf(futures...)`, plus the async operation variants (`stepAsync`, `waitAsync`, `invokeAsync`, `runInChildContextAsync`, `mapAsync`, `waitForCallbackAsync`, `waitForConditionAsync`, `withRetryAsync`).
 
-Rust also supports `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, plus the `.future()` and `.spawn()` builder modifiers.
+Rust also supports `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, `tokio::join!` over spawned operations, plus the `.future()` and `.spawn()` builder modifiers.
 
 Go (GA v1.0) also supports `durable.ParallelMixed()` with its `NewTypedBranch` branches, `durable.All()`, `durable.AllSettled()`, `durable.Any()`, `durable.Race()`, `durable.Join()`, and `durable.Select()`, the concurrent child context `durable.Go()`, and the async variants (`StepAsync`, `InvokeAsync`, `WaitAsync`, `RunInChildContextAsync`).
+
+C# also supports `Task.WhenAll()` and `Task.WhenAny()` over durable operations.
+
+A combinator is drawn like a parallel: one branch for each operation it waits on, whether the operation is written inside the call or started earlier and passed in a variable, because those operations run at the same time. A list built with `.map()`, `.Select()` or `.stream().map()` is one branch, like a map. Operations added to a list in a loop stay where they are, and the combinator is drawn on its own. A few forms aren't drawn side by side yet: operations started without waiting and then awaited one at a time, with no combinator, members started in a different block from the combinator, such as before an `if`, and a combinator passed to another one, which is drawn before it. Those operations keep their place in the sequence.
 
 TypeScript, Python, C#, Rust, and Go custom operation subtypes (`subType` / `sub_type` / `SubType` / `WithStepSubType` / `.sub_type(...)`) are shown as annotations on the diagram.
 

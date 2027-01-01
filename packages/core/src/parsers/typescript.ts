@@ -27,7 +27,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -85,20 +85,6 @@ function isDurableCall(node: Node, method: string, contextNames: Set<string>): b
     const text = expr.getText()
     for (const name of contextNames) {
       if (text === `${name}.${method}`) return true
-    }
-  }
-  return false
-}
-
-/** Check if a call is <contextName>.promise.<method>(). */
-function isPromiseCall(node: Node, method: string, contextNames: Set<string>): boolean {
-  if (node.getKind() !== SyntaxKind.CallExpression) return false
-  const call = node as CallExpression
-  const expr = call.getExpression()
-  if (expr.getKind() === SyntaxKind.PropertyAccessExpression) {
-    const text = expr.getText()
-    for (const name of contextNames) {
-      if (text === `${name}.promise.${method}`) return true
     }
   }
   return false
@@ -1063,6 +1049,48 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   return out
 }
 
+const COMBINATORS: Record<string, { kind: 'promiseAll' | 'promiseAny' | 'promiseRace' | 'promiseAllSettled'; prefix: string }> = {
+  all: { kind: 'promiseAll', prefix: 'pall' },
+  any: { kind: 'promiseAny', prefix: 'pany' },
+  race: { kind: 'promiseRace', prefix: 'prace' },
+  allSettled: { kind: 'promiseAllSettled', prefix: 'psettled' },
+}
+
+/** The combinator method of a call: `<context>.promise.<m>()` (durable) or `Promise.<m>()` (plain). */
+function combinatorOf(call: CallExpression, contextNames: Set<string>): { method: string; plain: boolean } | undefined {
+  const callee = call.getExpression()
+  if (!Node.isPropertyAccessExpression(callee)) return undefined
+  const method = callee.getName()
+  if (!(method in COMBINATORS)) return undefined
+  const text = callee.getExpression().getText()
+  if (text === 'Promise') return { method, plain: true }
+  for (const name of contextNames) {
+    if (text === `${name}.promise`) return { method, plain: false }
+  }
+  return undefined
+}
+
+/** True for `xs.map(fn)` that is not a durable `context.map`. */
+function isPlainMapCall(node: Node, contextNames: Set<string>): boolean {
+  if (!Node.isCallExpression(node)) return false
+  const callee = node.getExpression()
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== 'map') return false
+  if (isDurableCall(node, 'map', contextNames)) return false
+  const first = node.getArguments()[0]
+  return !!first && (Node.isArrowFunction(first) || Node.isFunctionExpression(first))
+}
+
+/** The array literal an identifier was declared with, in the same file. */
+function declaredArrayLiteral(node: Node): Node | undefined {
+  if (!Node.isIdentifier(node)) return undefined
+  const declaration = node.getSymbol()?.getValueDeclaration()
+  if (!declaration || !Node.isVariableDeclaration(declaration)) return undefined
+  const initializer = declaration.getInitializer()
+  if (!initializer) return undefined
+  const unwrapped = unwrapExpression(initializer)
+  return Node.isArrayLiteralExpression(unwrapped) ? unwrapped : undefined
+}
+
 /**
  * Walk statements and extract durable primitives in order.
  *
@@ -1096,6 +1124,85 @@ function extractFromBlock(
       microvmHandles,
     ),
   })
+
+  // Variables holding a started (not awaited) durable operation, by name
+  const started = new Map<string, { node: WorkflowNode; dynamic: boolean }>()
+
+  /**
+   * Build a combinator node with one branch per member it waits on. Members
+   * held in variables move out of the sequence into their branch.
+   * Returns undefined for a plain `Promise.*` call that waits on no durable operation.
+   */
+  const buildCombinator = (call: CallExpression): WorkflowNode | undefined => {
+    const info = combinatorOf(call, contextNames)
+    if (!info) return undefined
+    const { kind, prefix } = COMBINATORS[info.method]
+    const args = call.getArguments()
+    const listArg = args.length >= 2 ? args[1] : args[0]
+    const name = info.plain ? undefined : getStringArg(call, 0)
+
+    const branches: WorkflowBranch[] = []
+    const leftover: WorkflowNode[] = []
+    const fromVariables: WorkflowNode[] = []
+    const extract = (node: Node) =>
+      extractFromBlock([node], contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
+
+    const list = listArg ? unwrapExpression(listArg) : undefined
+    const addDynamic = (memberNodes: WorkflowNode[]) => {
+      if (memberNodes.length > 0) branches.push({ name: memberNodes[0].label, dynamic: true, nodes: memberNodes })
+    }
+
+    if (list && Node.isIdentifier(list) && started.get(list.getText())?.dynamic) {
+      const entry = started.get(list.getText())!
+      fromVariables.push(entry.node)
+      addDynamic([entry.node])
+    } else if (list && isPlainMapCall(list, contextNames)) {
+      addDynamic(extract(list))
+    } else if (list) {
+      const array = Node.isArrayLiteralExpression(list) ? list : declaredArrayLiteral(list)
+      for (const element of array && Node.isArrayLiteralExpression(array) ? array.getElements() : []) {
+        const member = unwrapExpression(element)
+        if (Node.isIdentifier(member)) {
+          const entry = started.get(member.getText())
+          if (entry && !entry.dynamic) {
+            fromVariables.push(entry.node)
+            branches.push({ name: entry.node.label, dynamic: false, nodes: [entry.node] })
+          }
+        } else if (Node.isCallExpression(member) || Node.isAwaitExpression(member)) {
+          const memberNodes = extract(member)
+          if (memberNodes.length === 1) {
+            branches.push({ name: memberNodes[0].label, dynamic: false, nodes: memberNodes })
+          } else {
+            leftover.push(...memberNodes)
+          }
+        }
+      }
+    }
+
+    // A plain Promise.* call only counts when it waits on a durable operation
+    if (info.plain && branches.length === 0 && leftover.length === 0) return undefined
+
+    for (const moved of fromVariables) {
+      const index = nodes.indexOf(moved)
+      if (index >= 0) nodes.splice(index, 1)
+      else {
+        // Defined outside this block: it stays where it is, so it gets no branch
+        for (let b = branches.length - 1; b >= 0; b--) {
+          if (branches[b].nodes.includes(moved)) branches.splice(b, 1)
+        }
+      }
+    }
+    nodes.push(...leftover)
+
+    return {
+      id: nextId(prefix),
+      kind,
+      label: name ?? (info.plain ? `Promise.${info.method}` : `promise.${info.method}`),
+      ...(branches.length > 0 ? { branches } : {}),
+      ...(info.plain ? { noOperation: true } : {}),
+      sourceLine: lineOf(call),
+    }
+  }
 
   for (const stmt of statements) {
     // if / else if / else chains are read as one unit
@@ -1169,8 +1276,18 @@ function extractFromBlock(
     ]
     const consumed = new Set<number>()
 
+    const countBefore = nodes.length
+
     for (const call of calls) {
       if (consumed.has(call.getStart())) continue
+
+      // --- Combinators: promise.all and relatives wait on operations that run together ---
+      const combinator = buildCombinator(call)
+      if (combinator) {
+        markDescendants(call, consumed)
+        nodes.push(combinator)
+        continue
+      }
 
       // --- Durable primitives ---
 
@@ -1289,22 +1406,6 @@ function extractFromBlock(
           tenantId,
           sourceLine: lineOf(call),
         })
-      } else if (isPromiseCall(call, 'all', contextNames)) {
-        markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
-        nodes.push({ id: nextId('pall'), kind: 'promiseAll', label: name ?? 'promise.all', sourceLine: lineOf(call) })
-      } else if (isPromiseCall(call, 'any', contextNames)) {
-        markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
-        nodes.push({ id: nextId('pany'), kind: 'promiseAny', label: name ?? 'promise.any', sourceLine: lineOf(call) })
-      } else if (isPromiseCall(call, 'race', contextNames)) {
-        markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
-        nodes.push({ id: nextId('prace'), kind: 'promiseRace', label: name ?? 'promise.race', sourceLine: lineOf(call) })
-      } else if (isPromiseCall(call, 'allSettled', contextNames)) {
-        markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
-        nodes.push({ id: nextId('psettled'), kind: 'promiseAllSettled', label: name ?? 'promise.allSettled', sourceLine: lineOf(call) })
       } else if (isWithRetryCall(call, contextNames)) {
         markDescendants(call, consumed)
         // withRetry(context, "name", fn, config) or withRetry(context, fn, config)
@@ -1384,6 +1485,26 @@ function extractFromBlock(
 
           visited.delete(calledName)
         }
+      }
+    }
+
+    // Remember `const x = context.step(...)` (started, not awaited) so a combinator can claim it
+    if (Node.isVariableStatement(stmt)) {
+      const declarations = stmt.getDeclarations()
+      const declaration = declarations[0]
+      const initializer = declaration?.getInitializer()
+      if (
+        declarations.length === 1 &&
+        Node.isIdentifier(declaration.getNameNode()) &&
+        initializer &&
+        !Node.isAwaitExpression(initializer) &&
+        Node.isCallExpression(unwrapExpression(initializer)) &&
+        nodes.length - countBefore === 1
+      ) {
+        started.set(declaration.getName(), {
+          node: nodes[nodes.length - 1],
+          dynamic: isPlainMapCall(unwrapExpression(initializer), contextNames),
+        })
       }
     }
   }
@@ -1624,6 +1745,7 @@ export class TypeScriptParser implements Parser {
     if (defaults.pauses) markInheritedPauses(workflowNodes)
     applyHandlerDefaults(workflowNodes, defaults)
     const allNodes = [startNode, ...workflowNodes, endNode]
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     const otel = detectTypeScriptOtel(sourceFile.getFullText(), filePath)
 

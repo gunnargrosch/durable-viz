@@ -170,6 +170,51 @@ describe('reconcile a guard after a parallel block', () => {
   })
 })
 
+describe('reconcile combinators', () => {
+  // batch-2: The same invokes one after another, with Promise.all, in a parallel, and with
+  // context.promise.all and race. The members are siblings in the history. context.promise.*
+  // records a context of its own, Promise.all records nothing.
+  const file = 'ts-invoke-combinators.all-forms.json'
+
+  it('should match every operation, with nothing left over', () => {
+    const { graph, overlay } = overlayFor(file)
+    assert.deepEqual(overlay.unmatched, [])
+    for (const label of ['seq-email', 'all-email', 'all-sms', 'all-crm', 'par-sms', 'ctx-email', 'ctx-sms', 'race-email', 'race-crm']) {
+      assert.equal(overlay.nodes[byLabel(graph, label).id]?.status, 'succeeded', label)
+    }
+  })
+
+  it('should give a combinator with no operation the status of its members', () => {
+    const { graph, overlay } = overlayFor(file)
+    const node = byLabel(graph, 'Promise.all')
+    assert.equal(node.noOperation, true)
+    assert.equal(overlay.nodes[node.id]?.status, 'succeeded')
+    assert.deepEqual(overlay.nodes[node.id]?.runIds, [])
+  })
+
+  it('should match context.promise.* to the context it records', () => {
+    const { graph, overlay } = overlayFor(file)
+    for (const label of ['notify-all', 'fastest-channel']) {
+      const node = byLabel(graph, label)
+      assert.equal(overlay.nodes[node.id]?.runIds.length, 1, label)
+      assert.equal(overlay.nodes[node.id]?.status, 'succeeded', label)
+    }
+  })
+
+  it('should take the edges into and out of each member', () => {
+    const { graph, overlay } = overlayFor(file)
+    for (const label of ['Promise.all', 'notify-all', 'fastest-channel']) {
+      const node = byLabel(graph, label)
+      assert.ok(node.branches && node.branches.length >= 2, label)
+      for (const branch of node.branches) {
+        const member = branch.nodes[0]
+        assert.ok(overlay.takenEdges.includes(`${node.id}->${member.id}`), `${label} -> ${member.label}`)
+        assert.ok(overlay.takenEdges.some((key) => key.startsWith(`${member.id}->`)), `${member.label} ->`)
+      }
+    }
+  })
+})
+
 describe('reconcile AgentCore operations', () => {
   for (const file of ['ts-agentcore.standard.json', 'py-agentcore.standard.json']) {
     it(`${file}: matches the calls, the session jobs and the handler operations`, () => {

@@ -15,6 +15,8 @@
  *   ctx.ParallelAsync(...)          → parallel
  *   ctx.CreateParallel(...).Branch() → parallel
  *   ctx.MapAsync(...)               → map
+ *   Task.WhenAll / Task.WhenAny     → promiseAll / promiseRace over the durable
+ *                                     operations they wait on (noOperation)
  *
  * Entry points — two programming models:
  *   Executable:  HandlerWrapper.GetHandlerWrapper + LambdaBootstrap
@@ -25,7 +27,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import type { Parser, ParseOptions } from '../parser.js'
@@ -864,6 +866,328 @@ function extractNodes(
     return []
   }
 
+  // Spans of the body already read as part of an earlier call (the arguments of a
+  // ParallelAsync, a child context or a combinator). Calls inside them are not scanned again.
+  const consumedSpans: { start: number; end: number }[] = []
+  const isConsumed = (pos: number): boolean => consumedSpans.some((span) => pos >= span.start && pos < span.end)
+
+  // Where each call on this level was emitted, so a combinator can find members declared earlier.
+  const nodeAtOffset = new Map<number, WorkflowNode>()
+  const offsetOfNode = new Map<WorkflowNode, number>()
+
+  const contextAlternation = contextNames.map(escapeRegExp).join('|')
+  const allMethods = Object.keys(PRIMITIVES)
+  const operandMethods = allMethods.filter((method) => method !== 'CreateParallel')
+  const callSource = (methods: string[]): string =>
+    `(?<![\\w.])(?:${contextAlternation})\\.(${methods.join('|')})\\s*(?:<[^()]*>)?\\s*\\(`
+  const combinatorSource = '(?<![\\w.])(?:System\\.Threading\\.Tasks\\.)?Task\\.(WhenAll|WhenAny)\\s*(?:<[^()]*>)?\\s*\\('
+
+  interface LineEvent {
+    start: number
+    open: number
+    method?: string
+    combinator?: 'WhenAll' | 'WhenAny'
+  }
+
+  /** Every durable call and Task.WhenAll/WhenAny on one masked line, left to right. */
+  const lineEvents = (maskedLine: string, lineStart: number): LineEvent[] => {
+    const events: LineEvent[] = []
+    if (contextAlternation !== '') {
+      const calls = new RegExp(callSource(allMethods), 'g')
+      let found: RegExpExecArray | null
+      while ((found = calls.exec(maskedLine)) !== null) {
+        events.push({ start: lineStart + found.index, open: lineStart + found.index + found[0].length - 1, method: found[1] })
+      }
+    }
+    const combinators = new RegExp(combinatorSource, 'g')
+    let found: RegExpExecArray | null
+    while ((found = combinators.exec(maskedLine)) !== null) {
+      events.push({
+        start: lineStart + found.index,
+        open: lineStart + found.index + found[0].length - 1,
+        combinator: found[1] as 'WhenAll' | 'WhenAny',
+      })
+    }
+    return events.sort((a, b) => a.start - b.start)
+  }
+
+  const containsDurable = (start: number, end: number): boolean =>
+    contextAlternation !== '' && new RegExp(callSource(operandMethods)).test(masked.slice(start, end))
+
+  /** Build the node for the durable call whose `(` is at `openIdx`. */
+  const buildPrimitive = (method: string, callStart: number, openIdx: number): WorkflowNode => {
+    const info = PRIMITIVES[method]
+    const closeIdx = findCloseParen(masked, openIdx)
+    const callEnd = closeIdx === -1 ? body.length : closeIdx
+    const callText = body.slice(callStart, callEnd + 1)
+    const args = parseCallArguments(body, masked, openIdx, callEnd)
+    const absLine = lineOfOffset(callStart)
+
+    // The call's own name: argument. Names of steps inside a lambda argument are not it.
+    const ownName = args.find((arg) => arg.name === 'name')
+    const nameArg = (ownName && stringLiteral(ownName.value)) || fallbackLabel(callText, method)
+
+    const node: WorkflowNode = {
+      id: nextId(info.idPrefix),
+      kind: info.kind,
+      label: nameArg ?? method.replace(/Async$/, '').replace(/([A-Z])/g, ' $1').toLowerCase().trim(),
+      sourceLine: absLine,
+    }
+    const config = extractCSharpConfig(configText(args))
+
+    if (info.kind === 'invoke') {
+      const fnMatch = callText.match(/InvokeAsync\s*<\s*[\w,\s]+\s*>\s*\(\s*(?:functionName:\s*)?\s*"([^"]+)"/)
+      if (fnMatch) node.target = fnMatch[1]
+      if (config.tenantId) node.tenantId = config.tenantId
+    }
+
+    if (info.kind === 'parallel' || info.kind === 'map') {
+      if (info.kind === 'map') {
+        node.branches = branchesFromMapCall(args)
+      } else if (method === 'CreateParallel') {
+        const lineStart = lineStarts[lineIndexOf(callStart)]
+        const handleName = masked.slice(lineStart, callStart).match(/(\w+)\s*=\s*(?:await\s+)?$/)?.[1]
+        node.branches = branchesFromHandle(handleName, callEnd)
+      } else {
+        node.branches = branchesFromParallelCall(openIdx, callEnd)
+      }
+      // The arguments were read as branches, so they are not scanned again.
+      if (method !== 'CreateParallel') consumedSpans.push({ start: callStart, end: callEnd + 1 })
+      if (config.nestingType) node.nestingType = config.nestingType
+      if (config.completionConfig) node.completionConfig = config.completionConfig
+      if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+      if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
+    }
+
+    if (info.kind === 'runInChildContext') {
+      if (config.nestingType) node.nestingType = config.nestingType
+      if (config.subType) node.subType = config.subType
+      const childFunction = args.map((arg) => resolveFunction(arg)).find((resolved) => resolved !== undefined)
+      node.children = childFunction?.nodes ?? []
+      consumedSpans.push({ start: callStart, end: callEnd + 1 })
+    }
+
+    if (info.kind === 'step') {
+      if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+      if (config.semanticsExplicit) node.semanticsExplicit = true
+      if (config.subType) node.subType = config.subType
+      if (config.retryStrategy) node.retryStrategy = config.retryStrategy
+    }
+
+    if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
+      if (config.subType) node.subType = config.subType
+      if (info.kind === 'waitForCallback' && config.retryStrategy) node.retryStrategy = config.retryStrategy
+    }
+
+    nodeAtOffset.set(callStart, node)
+    offsetOfNode.set(node, callStart)
+    return node
+  }
+
+  interface Operand {
+    branches: WorkflowBranch[]
+    /** Nodes emitted earlier on this level that now belong to a branch. */
+    remove: WorkflowNode[]
+    /** Text of the operand that was built here and must not be scanned again. */
+    spans: { start: number; end: number }[]
+    /** The operand holds a durable call, resolved or not. */
+    durable: boolean
+  }
+
+  /** Index of the bracket that closes the one at `openIdx`, or -1. */
+  const findMatching = (openIdx: number): number => {
+    let depth = 0
+    for (let k = openIdx; k < masked.length; k++) {
+      const ch = masked[k]
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        depth--
+        if (depth === 0) return k
+      }
+    }
+    return -1
+  }
+
+  /** Split the text between two offsets at top-level commas, leaving commas inside generic arguments alone. */
+  const splitOperands = (from: number, to: number): { start: number; end: number }[] => {
+    const parts: { start: number; end: number }[] = []
+    let depth = 0
+    let partStart = from
+    const generic = /<[\w\s,.?<>[\]]*>/y
+    for (let k = from; k < to; k++) {
+      const ch = masked[k]
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') depth--
+      else if (ch === '<' && depth === 0 && /\w/.test(masked[k - 1] ?? '')) {
+        generic.lastIndex = k
+        const found = generic.exec(masked)
+        if (found && found.index + found[0].length <= to) k += found[0].length - 1
+      } else if (ch === ',' && depth === 0) {
+        parts.push({ start: partStart, end: k })
+        partStart = k + 1
+      }
+    }
+    parts.push({ start: partStart, end: to })
+    return parts
+  }
+
+  /**
+   * Resolve one argument of a combinator (or one element of a list it is given) to branches.
+   * `comb` is the offset of the combinator call: text before it was already scanned, text
+   * after it has not been.
+   */
+  const resolveOperand = (rawStart: number, rawEnd: number, comb: number, seen: ReadonlySet<string>): Operand => {
+    const result: Operand = { branches: [], remove: [], spans: [], durable: false }
+    const merge = (other: Operand): void => {
+      result.branches.push(...other.branches)
+      result.remove.push(...other.remove)
+      result.spans.push(...other.spans)
+      result.durable ||= other.durable
+    }
+    let start = rawStart
+    let end = rawEnd
+    while (start < end && /\s/.test(masked[start])) start++
+    while (end > start && /\s/.test(masked[end - 1])) end--
+    if (start >= end) return result
+    const fresh = start >= comb
+    const text = masked.slice(start, end)
+
+    // An inline durable call: ctx.StepAsync(...)
+    if (contextAlternation !== '') {
+      const callRe = new RegExp(callSource(operandMethods), 'y')
+      callRe.lastIndex = start
+      const call = callRe.exec(masked)
+      if (call && findCloseParen(masked, start + call[0].length - 1) === end - 1) {
+        result.durable = true
+        const existing = nodeAtOffset.get(start)
+        let node: WorkflowNode | undefined
+        if (existing) {
+          if (nodes.includes(existing)) {
+            node = existing
+            result.remove.push(existing)
+          }
+        } else if (fresh) {
+          node = buildPrimitive(call[1], start, start + call[0].length - 1)
+          result.spans.push({ start, end })
+        }
+        if (node) result.branches.push({ name: node.label, dynamic: false, nodes: [node] })
+        return result
+      }
+    }
+
+    // A list: new[] { a, b }, new List<Task<T>> { a, b }, [a, b]
+    let listOpen = -1
+    if (text[0] === '[') listOpen = start
+    else {
+      const literal = /^new\b[^{}();]*(?:\(\s*\)\s*)?\{/.exec(text)
+      if (literal) listOpen = start + literal[0].length - 1
+    }
+    if (listOpen !== -1 && findMatching(listOpen) === end - 1) {
+      for (const element of splitOperands(listOpen + 1, end - 1)) merge(resolveOperand(element.start, element.end, comb, seen))
+      return result
+    }
+
+    // A dynamic list: items.Select(i => ctx.StepAsync(...))
+    const select = /\.\s*Select\s*(?:<[^()]*>)?\s*\(/.exec(text)
+    if (select) {
+      const openIdx = start + select.index + select[0].length - 1
+      const closeIdx = findCloseParen(masked, openIdx)
+      const lambdaArg = closeIdx === -1
+        ? undefined
+        : parseCallArguments(body, masked, openIdx, closeIdx).find((arg) => arg.value.includes('=>'))
+      const lambda = lambdaArg ? parseLambda(masked.slice(lambdaArg.start, lambdaArg.start + lambdaArg.value.length), lambdaArg.start) : undefined
+      if (lambdaArg && lambda && containsDurable(lambda.bodyStart, lambda.bodyEnd)) {
+        result.durable = true
+        let mapped: WorkflowNode[]
+        if (fresh) {
+          mapped = resolveFunction(lambdaArg)?.nodes ?? []
+          if (mapped.length > 0) result.spans.push({ start, end })
+        } else {
+          mapped = [...offsetOfNode]
+            .filter(([node, offset]) => offset >= lambda.bodyStart && offset < lambda.bodyEnd && nodes.includes(node))
+            .map(([node]) => node)
+          result.remove.push(...mapped)
+        }
+        if (mapped.length > 0) result.branches.push({ name: mapped[0].label, dynamic: true, nodes: mapped })
+      }
+      return result
+    }
+
+    // A variable: its last assignment before the combinator, then the items added with .Add(...)
+    if (/^[A-Za-z_]\w*$/.test(text) && !seen.has(text)) {
+      const name = escapeRegExp(text)
+      const before = masked.slice(0, comb)
+      const assignment = new RegExp(`(?<![\\w.])${name}\\s*=(?![=>])\\s*`, 'g')
+      let last: RegExpExecArray | null = null
+      let found: RegExpExecArray | null
+      while ((found = assignment.exec(before)) !== null) last = found
+      const nextSeen = new Set([...seen, text])
+      if (last) {
+        const valueStart = last.index + last[0].length
+        merge(resolveOperand(valueStart, findStatementEnd(masked, valueStart), comb, nextSeen))
+      }
+      const adds = new RegExp(`(?<![\\w.])${name}\\.Add\\s*\\(`, 'g')
+      adds.lastIndex = last ? last.index : 0
+      while ((found = adds.exec(before)) !== null) {
+        const openIdx = found.index + found[0].length - 1
+        const closeIdx = findCloseParen(masked, openIdx)
+        if (closeIdx === -1) break
+        const args = parseCallArguments(body, masked, openIdx, closeIdx)
+        if (args.length === 1) merge(resolveOperand(args[0].start, args[0].start + args[0].value.length, comb, nextSeen))
+        adds.lastIndex = closeIdx + 1
+      }
+      return result
+    }
+
+    result.durable = containsDurable(start, end)
+    return result
+  }
+
+  /** Task.WhenAll / Task.WhenAny over durable operations, as a combinator with one branch per operation. */
+  function handleCombinator(which: 'WhenAll' | 'WhenAny', callStart: number, openIdx: number): void {
+    const closeIdx = findCloseParen(masked, openIdx)
+    if (closeIdx === -1) return
+    const merged: Operand = { branches: [], remove: [], spans: [], durable: false }
+    for (const arg of splitOperands(openIdx + 1, closeIdx)) {
+      // A combinator passed to this one, as in Task.WhenAll(Task.WhenAll(a, b), c), finishes first,
+      // so it's drawn before this one, as a node of its own. Drawing it inside a branch would need
+      // the renderer to nest a combinator in a branch.
+      const inner = /^\s*Task\s*\.\s*(WhenAll|WhenAny)\s*\(/.exec(masked.slice(arg.start, arg.end))
+      if (inner) {
+        const innerStart = arg.start + inner[0].search(/Task/)
+        const innerOpen = arg.start + inner[0].length - 1
+        const before = nodes.length
+        handleCombinator(inner[1] as 'WhenAll' | 'WhenAny', innerStart, innerOpen)
+        const innerClose = findCloseParen(masked, innerOpen)
+        if (innerClose !== -1) consumedSpans.push({ start: innerStart, end: innerClose + 1 })
+        merged.durable ||= nodes.length > before
+        continue
+      }
+      const operand = resolveOperand(arg.start, arg.end, callStart, new Set())
+      merged.branches.push(...operand.branches)
+      merged.remove.push(...operand.remove)
+      merged.spans.push(...operand.spans)
+      merged.durable ||= operand.durable
+    }
+    // Task.Run and other tasks that hold no durable operation are not a combinator of interest.
+    if (!merged.durable) return
+
+    for (const member of merged.remove) {
+      const index = nodes.indexOf(member)
+      if (index !== -1) nodes.splice(index, 1)
+    }
+    consumedSpans.push(...merged.spans)
+    const node: WorkflowNode = {
+      id: nextId('combinator'),
+      kind: which === 'WhenAll' ? 'promiseAll' : 'promiseRace',
+      label: `Task.${which}`,
+      sourceLine: lineOfOffset(callStart),
+      noOperation: true,
+    }
+    if (merged.branches.length > 0) node.branches = merged.branches
+    nodes.push(node)
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
@@ -871,10 +1195,13 @@ function extractNodes(
     if (line === '') continue
     if (consumedRanges.some((range) => lineStarts[i] >= range.start && lineStarts[i] < range.end)) continue
 
+    // A line that starts inside a call already read (a ParallelAsync argument, a combinator) holds no statement of its own.
+    const insideConsumed = isConsumed(lineStarts[i])
+
     const statementStart = lineStarts[i] + (lines[i].length - lines[i].trimStart().length)
 
     // if / else if / else chain → one condition node per clause
-    if (/^if\s*\(/.test(line)) {
+    if (!insideConsumed && /^if\s*\(/.test(line)) {
       const chain = readIfChain(statementStart)
       if (chain) {
         nodes.push(...emitClauseChain(chain.clauses))
@@ -885,7 +1212,7 @@ function extractNodes(
     }
 
     // try / catch / finally → try body, then one `on <Exception>` condition per catch
-    if (/^try\b/.test(line)) {
+    if (!insideConsumed && /^try\b/.test(line)) {
       const statement = readTryStatement(statementStart)
       if (statement) {
         nodes.push(...statement.tryNodes)
@@ -898,7 +1225,7 @@ function extractNodes(
 
     // for / foreach / while / do-while → loop node followed by the loop body.
     // The opening brace is either at the end of the line or alone on the next one.
-    const loopHead = parseCStyleLoopHead(line)
+    const loopHead = insideConsumed ? undefined : parseCStyleLoopHead(line)
     if (loopHead && (loopHead.rest === '{' || loopHead.rest === '')) {
       let braceLine = i
       let braceIdx = -1
@@ -940,83 +1267,13 @@ function extractNodes(
       }
     }
 
-    // Durable primitives
-    let matched = false
-    for (const method of Object.keys(PRIMITIVES)) {
-      if (matched) break
-      for (const ctxName of contextNames) {
-        const callPattern = new RegExp(`(?<![\\w.])${escapeRegExp(ctxName)}\\.${method}\\s*(?:<[^()]*>)?\\s*\\(`)
-        const callMatch = callPattern.exec(maskedLines[i])
-        if (!callMatch) continue
-
-        matched = true
-        const info = PRIMITIVES[method]
-        const callStart = lineStarts[i] + callMatch.index
-        const openIdx = callStart + callMatch[0].length - 1
-        const closeIdx = findCloseParen(masked, openIdx)
-        const callEnd = closeIdx === -1 ? body.length : closeIdx
-        const callText = body.slice(callStart, callEnd + 1)
-        const args = parseCallArguments(body, masked, openIdx, callEnd)
-
-        // The call's own name: argument. Names of steps inside a lambda argument are not it.
-        const ownName = args.find((arg) => arg.name === 'name')
-        const nameArg = (ownName && stringLiteral(ownName.value)) || fallbackLabel(callText, method)
-
-        const node: WorkflowNode = {
-          id: nextId(info.idPrefix),
-          kind: info.kind,
-          label: nameArg ?? method.replace(/Async$/, '').replace(/([A-Z])/g, ' $1').toLowerCase().trim(),
-          sourceLine: absLine,
-        }
-        const config = extractCSharpConfig(configText(args))
-        let skipToLine = -1
-
-        if (info.kind === 'invoke') {
-          const fnMatch = callText.match(/InvokeAsync\s*<\s*[\w,\s]+\s*>\s*\(\s*(?:functionName:\s*)?\s*"([^"]+)"/)
-          if (fnMatch) node.target = fnMatch[1]
-          if (config.tenantId) node.tenantId = config.tenantId
-        }
-
-        if (info.kind === 'parallel' || info.kind === 'map') {
-          if (info.kind === 'map') {
-            node.branches = branchesFromMapCall(args)
-          } else if (method === 'CreateParallel') {
-            const handleName = maskedLines[i].slice(0, callMatch.index).match(/(\w+)\s*=\s*(?:await\s+)?$/)?.[1]
-            node.branches = branchesFromHandle(handleName, callEnd)
-          } else {
-            node.branches = branchesFromParallelCall(openIdx, callEnd)
-          }
-          // The arguments were read as branches, so do not scan them again line by line.
-          if (method !== 'CreateParallel') skipToLine = lineIndexOf(callEnd)
-          if (config.nestingType) node.nestingType = config.nestingType
-          if (config.completionConfig) node.completionConfig = config.completionConfig
-          if (config.stepSemantics) node.stepSemantics = config.stepSemantics
-          if (config.maxConcurrency != null) node.maxConcurrency = config.maxConcurrency
-        }
-
-        if (info.kind === 'runInChildContext') {
-          if (config.nestingType) node.nestingType = config.nestingType
-          if (config.subType) node.subType = config.subType
-          const childFunction = args.map((arg) => resolveFunction(arg)).find((resolved) => resolved !== undefined)
-          node.children = childFunction?.nodes ?? []
-          skipToLine = lineIndexOf(callEnd)
-        }
-
-        if (info.kind === 'step') {
-          if (config.stepSemantics) node.stepSemantics = config.stepSemantics
-          if (config.semanticsExplicit) node.semanticsExplicit = true
-          if (config.subType) node.subType = config.subType
-          if (config.retryStrategy) node.retryStrategy = config.retryStrategy
-        }
-
-        if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
-          if (config.subType) node.subType = config.subType
-          if (info.kind === 'waitForCallback' && config.retryStrategy) node.retryStrategy = config.retryStrategy
-        }
-
-        nodes.push(node)
-        if (skipToLine > i) i = skipToLine
-        break
+    // Durable primitives and Task.WhenAll / Task.WhenAny, every call on the line in source order
+    for (const event of lineEvents(maskedLines[i], lineStarts[i])) {
+      if (isConsumed(event.start)) continue
+      if (event.combinator) {
+        handleCombinator(event.combinator, event.start, event.open)
+      } else {
+        nodes.push(buildPrimitive(event.method!, event.start, event.open))
       }
     }
   }
@@ -1256,6 +1513,7 @@ export class CSharpParser implements Parser {
     const allNodes = [startNode, ...workflowNodes, endNode]
     // The .NET SDK has no handler-level defaults. This only strips the semanticsExplicit marker.
     applyHandlerDefaults(allNodes)
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
 
     return {

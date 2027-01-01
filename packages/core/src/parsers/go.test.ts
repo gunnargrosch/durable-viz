@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { GoParser } from './go.js'
 import { parseFile } from '../parser.js'
+import type { WorkflowNode } from '../graph.js'
 
 const parser = new GoParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -227,13 +228,16 @@ describe('GoParser', () => {
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('createCallback'))
-    assert.ok(kinds.includes('runInChildContext'))
+    // The Go future is a member of the Join, so it appears in the Join's branch and not in the sequence.
+    assert.ok(!kinds.includes('runInChildContext'))
     assert.ok(kinds.includes('promiseAll'))
     assert.ok(kinds.includes('promiseRace'))
 
     const createCb = graph.nodes.find((n) => n.kind === 'createCallback')
     assert.equal(createCb?.label, 'external-callback')
-    const go_ = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    const join = graph.nodes.find((n) => n.kind === 'promiseAll')
+    const go_ = join?.branches?.[0].nodes[0]
+    assert.equal(go_?.kind, 'runInChildContext')
     assert.equal(go_?.label, 'background')
   })
 
@@ -603,5 +607,126 @@ describe('GoParser handler defaults and unreadable options', () => {
       ],
     )
     assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})
+
+describe('GoParser combinators', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'combinators.go'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)
+  const memberLabels = (label: string) => byLabel(label)?.branches?.map((b) => b.nodes.map((n) => n.label).join(','))
+  const sequence = graph.nodes.map((n) => n.label)
+
+  it('maps each combinator to its kind', () => {
+    assert.equal(byLabel('pre-checks')?.kind, 'promiseAll')
+    assert.equal(byLabel('settle-payment')?.kind, 'promiseAll')
+    assert.equal(byLabel('paperwork')?.kind, 'promiseAllSettled')
+    assert.equal(byLabel('first-notification')?.kind, 'promiseAny')
+    assert.equal(byLabel('carrier-timeout')?.kind, 'promiseRace')
+    assert.equal(byLabel('shipping-quote')?.kind, 'promiseRace')
+  })
+
+  it('uses the name argument as the label and does not set noOperation', () => {
+    for (const label of ['pre-checks', 'settle-payment', 'paperwork', 'first-notification', 'carrier-timeout', 'shipping-quote']) {
+      assert.equal(byLabel(label)?.noOperation, undefined)
+      assert.equal(byLabel(label)?.completionConfig, undefined)
+    }
+  })
+
+  it('builds one branch per member written in variables, in argument order', () => {
+    assert.deepEqual(memberLabels('pre-checks'), ['check-inventory', 'fraud-screen'])
+    assert.deepEqual(byLabel('pre-checks')?.branches?.map((b) => [b.name, b.dynamic]), [
+      ['check-inventory', false],
+      ['fraud-screen', false],
+    ])
+    assert.deepEqual(memberLabels('paperwork'), ['print-label', 'create-invoice'])
+  })
+
+  it('accepts `var x = ...` members and a Join over mixed futures', () => {
+    assert.deepEqual(memberLabels('settle-payment'), ['charge-card', 'reserve-stock'])
+  })
+
+  it('keeps the member node as the parser builds it today', () => {
+    const invoice = byLabel('paperwork')?.branches?.[1].nodes[0]
+    assert.equal(invoice?.kind, 'invoke')
+    assert.equal(invoice?.target, 'invoiceFnArn')
+    assert.equal(invoice?.sourceLine, 46)
+  })
+
+  it('keeps the children of a Go member', () => {
+    const go = byLabel('settle-payment')?.branches?.[1].nodes[0]
+    assert.equal(go?.kind, 'runInChildContext')
+    assert.deepEqual(go?.children?.map((c) => c.label), ['reserve-items'])
+  })
+
+  it('builds branches from members written inline in the call', () => {
+    assert.deepEqual(memberLabels('carrier-timeout'), ['carrier-wait-short', 'carrier-wait-long'])
+    assert.deepEqual(byLabel('carrier-timeout')?.branches?.map((b) => b.nodes[0].kind), ['wait', 'wait'])
+  })
+
+  it('builds branches from members written inline in a slice variable', () => {
+    assert.deepEqual(memberLabels('first-notification'), ['notify-email', 'notify-sms'])
+  })
+
+  it('removes members from the main sequence', () => {
+    for (const label of [
+      'check-inventory', 'fraud-screen', 'charge-card', 'reserve-stock', 'print-label', 'create-invoice',
+      'notify-email', 'notify-sms', 'carrier-wait-short', 'carrier-wait-long', 'compute-tax',
+    ]) {
+      assert.ok(!graph.nodes.some((n) => n.label === label), `${label} should be only in a branch`)
+    }
+  })
+
+  it('keeps the order of nodes between a member and its combinator', () => {
+    assert.ok(sequence.indexOf('reserve-dock') > sequence.indexOf('settle-payment'))
+    assert.ok(sequence.indexOf('reserve-dock') < sequence.indexOf('paperwork'))
+  })
+
+  it('places the combinator at its call line', () => {
+    assert.equal(byLabel('pre-checks')?.sourceLine, 22)
+  })
+
+  it('maps Select to a race with one branch per Branch literal', () => {
+    const select = byLabel('shipping-quote')
+    assert.deepEqual(select?.branches?.map((b) => b.name), ['primary', 'fallback'])
+    assert.deepEqual(memberLabels('shipping-quote'), ['primary-quote', 'fallback-quote'])
+  })
+
+  it('leaves a slice built in a loop without branches and keeps its operations', () => {
+    assert.equal(byLabel('audit-all')?.kind, 'promiseAll')
+    assert.equal(byLabel('audit-all')?.branches, undefined)
+    assert.ok(graph.nodes.some((n) => n.label === 'audit-item'))
+  })
+
+  it('resolves what it can and leaves a future from a helper out', () => {
+    assert.deepEqual(memberLabels('totals'), ['compute-tax'])
+  })
+
+  it('connects the combinator to each branch and every branch to what follows', () => {
+    const all = byLabel('pre-checks')!
+    const next = byLabel('settle-payment')!
+    const members = all.branches!.map((b) => b.nodes[0].id)
+    for (const id of members) {
+      assert.ok(graph.edges.some((e) => e.from === all.id && e.to === id))
+      assert.ok(graph.edges.some((e) => e.from === id && e.to === next.id))
+    }
+  })
+})
+
+describe('GoParser futures reused by several combinators', () => {
+  it('draws the futures in the first combinator and the later ones as plain nodes', () => {
+    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const all = graph.nodes.find((node) => node.label === 'await-all')
+    assert.deepEqual(all?.branches?.map((branch) => branch.name), ['charge-async', 'notify-async'])
+    for (const label of ['await-any', 'await-race', 'await-settled']) {
+      assert.equal(graph.nodes.find((node) => node.label === label)?.branches, undefined, label)
+    }
+    const ids = new Set<string>()
+    const visit = (list: WorkflowNode[]) => list.forEach((node) => {
+      assert.ok(!ids.has(node.id), `duplicate node ${node.id}`)
+      ids.add(node.id)
+      visit(node.children ?? [])
+      node.branches?.forEach((branch) => visit(branch.nodes))
+    })
+    visit(graph.nodes)
   })
 })

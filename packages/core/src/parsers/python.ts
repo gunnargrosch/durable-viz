@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { HandlerDefaults, WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
 import { basename } from 'node:path'
@@ -1342,6 +1342,7 @@ export class PythonParser implements Parser {
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     applyHandlerDefaults(allNodes, findHandlerDefaults(source))
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     const otel = detectPythonOtel(source, filePath)
 

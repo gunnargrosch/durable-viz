@@ -26,7 +26,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
 import { basename } from 'node:path'
@@ -1117,6 +1117,89 @@ function isUsedAsFunctionValue(source: string, ident: string): boolean {
   return pattern.test(mask)
 }
 
+/** Combinators that wait on a slice of futures (`Select` runs its own branches). */
+const COMBINATOR_METHODS = new Set(['All', 'Join', 'AllSettled', 'Any', 'Race'])
+
+/** Calls that return a future, which starts running at the call. */
+const FUTURE_METHODS = new Set(['StepAsync', 'WaitAsync', 'InvokeAsync', 'RunInChildContextAsync', 'Go'])
+
+/**
+ * Resolve the futures a combinator waits on into one branch each. `sliceArg` is the
+ * slice argument: a literal written in the call, or a variable holding one. An element
+ * is a variable assigned earlier in the same function, or an operation call written in
+ * place. Members found are removed from `nodes`, so each shows only in its branch.
+ * Anything that cannot be resolved (a slice built with `append`, a helper's future) is
+ * left out and keeps its place in the sequence.
+ */
+function resolveCombinatorBranches(
+  sliceArg: TextPart | undefined,
+  callText: string,
+  callLine: number,
+  nodes: WorkflowNode[],
+  futureVars: Map<string, WorkflowNode>,
+  contextNames: string[],
+  helpers: HelperMap,
+  visited: Set<string>,
+  source: string,
+  alias: string,
+): WorkflowBranch[] {
+  if (!sliceArg) return []
+  const members: WorkflowNode[] = []
+  const take = (member: WorkflowNode | undefined) => {
+    if (member && !members.includes(member)) members.push(member)
+  }
+
+  let text = callText
+  let mask = maskCode(callText)
+  let literalStart: number
+  let lineOfOffset = (offset: number) => callLine + newlinesBefore(callText, offset)
+  let inPlace = true
+  if (sliceArg.text.startsWith('[]')) {
+    literalStart = sliceArg.start
+  } else if (/^[A-Za-z_]\w*$/.test(sliceArg.text)) {
+    const at = findSliceLiteral(source, sliceArg.text)
+    if (at === undefined) return []
+    const views = sourceViews(source)
+    text = views.code
+    mask = views.mask
+    literalStart = at
+    lineOfOffset = (offset) => lineAtIndex(source, offset)
+    inPlace = false
+  } else {
+    return []
+  }
+
+  const open = mask.indexOf('{', literalStart)
+  if (open === -1) return []
+  const close = matchingClose(mask, open)
+  const elements = splitTopLevelParts(text, mask, open + 1, close === -1 ? text.length : close)
+  const callPattern = new RegExp(`^${alias}\\.(\\w+)`)
+  for (const element of elements) {
+    if (/^[A-Za-z_]\w*$/.test(element.text)) {
+      take(futureVars.get(element.text))
+      continue
+    }
+    const method = callPattern.exec(element.text)?.[1]
+    if (!method || !FUTURE_METHODS.has(method)) continue
+    const line = lineOfOffset(element.start)
+    if (inPlace) {
+      const parsed = extractNodes(element.text, contextNames, helpers, visited, source, line, alias)
+      take(parsed[0])
+      // Anything else the element produced stays in the sequence.
+      nodes.push(...parsed.slice(1))
+    } else {
+      // A slice variable's literal was read as ordinary lines: its operations are already in the sequence.
+      take(nodes.find((node) => node.sourceLine === line && !members.includes(node)))
+    }
+  }
+
+  for (const member of members) {
+    const at = nodes.indexOf(member)
+    if (at !== -1) nodes.splice(at, 1)
+  }
+  return members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] }))
+}
+
 function extractNodes(
   body: string,
   contextNames: string[],
@@ -1127,6 +1210,8 @@ function extractNodes(
   alias = 'durable',
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
+  // Futures assigned to a variable (`a := durable.StepAsync(...)`), for combinators that take them by name.
+  const futureVars = new Map<string, WorkflowNode>()
   // Parse from a comment-free copy so brackets in comments cannot confuse
   // argument and condition parsing. Line structure is unchanged.
   const bodyCode = blankComments(body)
@@ -1387,7 +1472,24 @@ function extractNodes(
         node.children = extractNestedFunctionNodes(argParts[2], callText, absLine, helpers, source, alias)
       }
 
+      if (COMBINATOR_METHODS.has(call.method)) {
+        const branches = resolveCombinatorBranches(
+          argParts[2], callText, absLine, nodes, futureVars, contextNames, helpers, visited, source, alias,
+        )
+        if (branches.length > 0) node.branches = branches
+      }
+
+      if (call.method === 'Select') {
+        const branches = extractBranches(callText, openRel, absLine, helpers, source, alias)
+        if (branches.length > 0) node.branches = branches
+      }
+
       nodes.push(node)
+
+      if (FUTURE_METHODS.has(call.method)) {
+        const assigned = maskTrimmed.slice(0, call.index).match(/^(?:var\s+)?(\w+)(?:\s+[^=]+?)?\s*:?=\s*$/)
+        if (assigned) futureVars.set(assigned[1], node)
+      }
 
       // Skip lines consumed by this (possibly multi-line) call.
       i = Math.max(i, endLine)
@@ -1472,6 +1574,7 @@ export class GoParser implements Parser {
     }
     applyHandlerDefaults(workflowNodes, extractHandlerDefaults(source, alias))
     const allNodes = [startNode, ...workflowNodes, endNode]
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
 
     return { name, nodes: allNodes, edges }

@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
@@ -936,6 +936,96 @@ function extractNodes(
     return [{ name: branchNodes[0].label, dynamic: true, nodes: branchNodes }]
   }
 
+  // Futures assigned to a variable (`var a = ctx.stepAsync(...)`) and lists built by a
+  // stream map (`var fs = items.stream().map(i -> ctx.stepAsync(...)).toList()`), so a
+  // later allOf / anyOf can take them out of the sequence and into its branches.
+  const futureVars = new Map<string, WorkflowNode>()
+  const mappedVars = new Map<string, { statementStart: number; nodes: WorkflowNode[] }>()
+  const STREAM_MAP = /\.(?:map|mapToObj)\s*\(/
+  const MAP_LAMBDA_END = /(\w+)\s*=\s*[^=;]*?\.(?:map|mapToObj)\s*\(\s*(?:\([^()]*\)|\w+)\s*->\s*(?:\{\s*(?:return\s+)?)?$/
+
+  const staticImports = new Set<string>()
+  for (const imported of source.matchAll(/^\s*import\s+static\s+[\w.]*\bDurableFuture\s*\.\s*(allOf|anyOf|\*)\s*;/gm)) {
+    if (imported[1] === '*') {
+      staticImports.add('allOf')
+      staticImports.add('anyOf')
+    } else {
+      staticImports.add(imported[1])
+    }
+  }
+
+  /** Remember the variable a future-returning call is assigned to. */
+  const recordFuture = (node: WorkflowNode, method: string, matchOffset: number, call: ParsedCall | undefined): void => {
+    if (!/Async$/.test(method) && method !== 'createCallback') return
+    const statementStart = Math.max(
+      body.lastIndexOf(';', matchOffset - 1),
+      body.lastIndexOf('{', matchOffset - 1),
+      body.lastIndexOf('}', matchOffset - 1),
+    ) + 1
+    const before = body.slice(statementStart, matchOffset)
+    const direct = /(\w+)\s*=\s*$/.exec(before)
+    if (direct && call && /^\s*;/.test(body.slice(call.closeIdx + 1, call.closeIdx + 40))) {
+      futureVars.set(direct[1], node)
+      return
+    }
+    const mapped = MAP_LAMBDA_END.exec(before)
+    if (mapped) {
+      const existing = mappedVars.get(mapped[1])
+      if (existing && existing.statementStart === statementStart) existing.nodes.push(node)
+      else mappedVars.set(mapped[1], { statementStart, nodes: [node] })
+    }
+  }
+
+  /** The elements of `name = List.of(...)` / `Arrays.asList(...)` declared before `beforeOffset`. */
+  const listElements = (name: string, beforeOffset: number): CallArg[] | undefined => {
+    const pattern = new RegExp(`(?<![\\w$.])${name}\\s*=\\s*(?:List|Arrays)\\s*\\.\\s*(?:of|asList)\\s*\\(`, 'g')
+    const head = body.slice(0, beforeOffset)
+    let last: RegExpExecArray | undefined
+    let found
+    while ((found = pattern.exec(head)) !== null) last = found
+    if (!last) return undefined
+    return parseCallArgs(body, last.index + last[0].length - 1)?.args
+  }
+
+  /**
+   * Branches for one argument of allOf / anyOf. Members defined on their own statement are
+   * added to `taken` so they can be removed from the sequence. An argument that is not
+   * resolved gives no branch, and whatever it refers to stays where it is.
+   */
+  const resolveCombinatorArg = (
+    arg: CallArg,
+    callOffset: number,
+    taken: Set<WorkflowNode>,
+    depth = 0,
+  ): WorkflowBranch[] => {
+    const text = arg.text
+    if (depth > 3) return []
+    if (/^[A-Za-z_]\w*$/.test(text)) {
+      const future = futureVars.get(text)
+      if (future) {
+        taken.add(future)
+        return [{ name: future.label, dynamic: false, nodes: [future] }]
+      }
+      const mapped = mappedVars.get(text)
+      if (mapped && mapped.nodes.length > 0) {
+        for (const node of mapped.nodes) taken.add(node)
+        return [{ name: mapped.nodes[0].label, dynamic: true, nodes: mapped.nodes }]
+      }
+      const elements = listElements(text, callOffset)
+      return (elements ?? []).flatMap((element) => resolveCombinatorArg(element, callOffset, taken, depth + 1))
+    }
+    const literalList = /^(?:List|Arrays)\s*\.\s*(?:of|asList)\s*\(/.exec(text)
+    if (literalList) {
+      const parsed = parseCallArgs(body, arg.start + literalList[0].length - 1)
+      return (parsed?.args ?? []).flatMap((element) => resolveCombinatorArg(element, callOffset, taken, depth + 1))
+    }
+    const inline = extractNodes(text, contextNames, helpers, visited, source, absLineAt(arg.start))
+    if (inline.length === 0) return []
+    if (STREAM_MAP.test(text)) return [{ name: inline[0].label, dynamic: true, nodes: inline }]
+    const startsWithCall = contextNames.some((name) => new RegExp(`^${name}\\s*\\.\\s*\\w+\\s*\\(`).test(text))
+    return startsWithCall ? [{ name: inline[0].label, dynamic: false, nodes: [inline[0]] }] : []
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
@@ -990,6 +1080,34 @@ function extractNodes(
         i += loopBody.split('\n').length - 1
         continue
       }
+    }
+
+    // DurableFuture.allOf / anyOf: one branch per future they wait on. Checked before the
+    // primitives because inline members put ctx.stepAsync(...) on the same line.
+    const combinatorMatch = /(?<![\w$.])(?:DurableFuture\s*\.\s*)?(allOf|anyOf)\s*\(/.exec(lines[i])
+    if (combinatorMatch && (combinatorMatch[0].startsWith('DurableFuture') || staticImports.has(combinatorMatch[1]))) {
+      const openIdx = lineStarts[i] + combinatorMatch.index + combinatorMatch[0].length - 1
+      const call = parseCallArgs(body, openIdx)
+      const isAll = combinatorMatch[1] === 'allOf'
+      const node: WorkflowNode = {
+        id: nextId(isAll ? 'pall' : 'prace'),
+        kind: isAll ? 'promiseAll' : 'promiseRace',
+        label: combinatorMatch[1],
+        sourceLine: absLine,
+        noOperation: true,
+      }
+      if (call) {
+        const taken = new Set<WorkflowNode>()
+        const branches = call.args.flatMap((arg) => resolveCombinatorArg(arg, openIdx, taken))
+        if (branches.length > 0) node.branches = branches
+        for (let k = nodes.length - 1; k >= 0; k--) {
+          if (taken.has(nodes[k])) nodes.splice(k, 1)
+        }
+        // The arguments were read as branches, so do not scan them again line by line.
+        i = Math.max(i, lineIdxAt(call.closeIdx))
+      }
+      nodes.push(node)
+      continue
     }
 
     // Check for durable primitive calls
@@ -1064,6 +1182,7 @@ function extractNodes(
           if (opaque || /\.retryStrategy\s*\(/.test(callText)) node.retryExplicit = true
         }
 
+        recordFuture(node, method, lineStarts[i] + callMatch.index, call)
         nodes.push(node)
         break
       }
@@ -1088,33 +1207,6 @@ function extractNodes(
           children: extractNestedLambdaNodes(
             body, lineStarts, i, 'withRetry', helpers, visited, source, baseLineOffset
           ),
-        })
-      }
-    }
-
-    // Check for DurableFuture.allOf / anyOf static calls
-    if (!matched) {
-      const allOfPattern = /DurableFuture\.allOf\s*\(/
-      if (allOfPattern.test(line)) {
-        matched = true
-        nodes.push({
-          id: nextId('pall'),
-          kind: 'promiseAll',
-          label: 'allOf',
-          sourceLine: absLine,
-        })
-      }
-    }
-
-    if (!matched) {
-      const anyOfPattern = /DurableFuture\.anyOf\s*\(/
-      if (anyOfPattern.test(line)) {
-        matched = true
-        nodes.push({
-          id: nextId('pany'),
-          kind: 'promiseAny',
-          label: 'anyOf',
-          sourceLine: absLine,
         })
       }
     }
@@ -1259,6 +1351,7 @@ export class JavaParser implements Parser {
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
     applyHandlerDefaults(allNodes, extractHandlerDefaults(source))
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     const otel = detectJavaOtel(originalSource, filePath)
 

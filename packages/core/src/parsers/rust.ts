@@ -11,12 +11,15 @@
  *   ctx.parallel(branches).name("fanout").nesting(NestingMode::Flat).await?
  *   ctx.run_in_child_context(body).name("child").virtual_context().await?
  *
- * Combinators are detected too: join_all, try_join_all, select_ok, race.
+ * Combinators are detected too: join_all, try_join_all, select_ok, race, and
+ * `tokio::join!` over spawned handles. Each gets one branch per operation it
+ * waits on, taken from an array or `vec![...]` (inline or in a variable) or
+ * from a `.map(...)` over items (one dynamic branch).
  */
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { basename } from 'node:path'
 
@@ -708,6 +711,62 @@ function rustLoopIterations(header: string): number | undefined {
   return count > 0 ? count : undefined
 }
 
+/** A `let name = ...;` statement at the top level of a block. Offsets are in the block's text. */
+interface LetStatement {
+  name: string
+  /** Offset of the `let` keyword. */
+  from: number
+  /** Offset of the `;` that ends the statement. */
+  to: number
+}
+
+/** The `let name ...` statements of a block, not counting the ones in nested blocks or closures. */
+function topLevelLets(text: string): LetStatement[] {
+  const lets: LetStatement[] = []
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (depth === 0 && ch === 'l' && text.startsWith('let', i) && !/\w/.test(text[i - 1] ?? '')) {
+      const match = /^let\s+(?:mut\s+)?(\w+)\s*[:=]/.exec(text.slice(i, i + 300))
+      if (match) lets.push({ name: match[1], from: i, to: findStatementEnd(text, i) })
+    }
+  }
+  return lets
+}
+
+/** Argument range of the last top-level `.map(...)` call in an expression, as offsets in `text`. */
+function lastMapCall(text: string): { argsStart: number; argsEnd: number } | undefined {
+  let found: { argsStart: number; argsEnd: number } | undefined
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const literal = literalEnd(text, i)
+    if (literal > i) {
+      i = literal - 1
+      continue
+    }
+    const ch = text[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (depth === 0 && ch === '.') {
+      const match = /^\.\s*map\s*\(/.exec(text.slice(i, i + 40))
+      if (!match) continue
+      const open = i + match[0].length - 1
+      const close = matchingClose(text, open)
+      if (close === -1) break
+      found = { argsStart: open + 1, argsEnd: close }
+      i = close
+    }
+  }
+  return found
+}
+
 // ---------------------------------------------------------------------------
 // Statement scanning
 // ---------------------------------------------------------------------------
@@ -917,6 +976,110 @@ function extractNodes(
     return best
   }
 
+  // Offset of the call that produced each node, to tell which node a `let` statement holds.
+  const offsetOf = new Map<WorkflowNode, number>()
+  const letStatements = topLevelLets(body)
+
+  const nodesIn = (from: number, to: number): WorkflowNode[] =>
+    nodes.filter((node) => {
+      const at = offsetOf.get(node)
+      return at !== undefined && at >= from && at <= to
+    })
+  const lastLet = (name: string, before: number): LetStatement | undefined =>
+    [...letStatements].reverse().find((statement) => statement.name === name && statement.from < before)
+  const letInitializer = (statement: LetStatement): { text: string; start: number } | undefined => {
+    const head = /^let\s+(?:mut\s+)?\w+\s*(?::[^=]*)?=(?!=)/.exec(body.slice(statement.from, statement.to))
+    if (!head) return undefined
+    const start = statement.from + head[0].length
+    return { text: body.slice(start, statement.to), start }
+  }
+
+  /** The operation node for one member of a combinator: a variable, or a call written in place. */
+  const resolveMember = (text: string, start: number, before: number): WorkflowNode | undefined => {
+    const trimmed = text.trim()
+    const from = start + (text.length - text.trimStart().length)
+    const variable = /^&?\s*(?:mut\s+)?(\w+)$/.exec(trimmed)
+    if (variable) {
+      const statement = lastLet(variable[1], before)
+      return statement ? nodesIn(statement.from, statement.to)[0] : undefined
+    }
+    const existing = nodesIn(from, from + trimmed.length)[0]
+    if (existing) return existing
+    return extractNodes(trimmed, contextNames, source, lineAt(from))[0]
+  }
+
+  /**
+   * The branches of a combinator's list argument: an array or `vec![...]`, a variable
+   * that holds one, or a `.map(...)` over items (one dynamic branch). `used` are the
+   * nodes that now sit in a branch and must leave the sequence.
+   */
+  const resolveList = (
+    text: string,
+    start: number,
+    before: number,
+    depth = 0,
+    own?: LetStatement,
+  ): { branches: WorkflowBranch[]; used: WorkflowNode[] } => {
+    const none = { branches: [], used: [] }
+    if (depth > 4) return none
+    const trimmed = text.trim()
+    const from = start + (text.length - text.trimStart().length)
+
+    const literal = /^(?:vec\s*!\s*)?\[/.exec(trimmed)
+    if (literal) {
+      const open = literal[0].length - 1
+      if (matchingClose(trimmed, open) === trimmed.length - 1) {
+        const inner = trimmed.slice(open + 1, -1)
+        if (findStatementEnd(inner, 0) < inner.length) return none
+        const branches: WorkflowBranch[] = []
+        const used: WorkflowNode[] = []
+        for (const element of splitArguments(inner, from + open + 1)) {
+          const member = resolveMember(element.text, element.start, before)
+          if (!member) continue
+          branches.push({ name: member.label, dynamic: false, nodes: [member] })
+          used.push(member)
+        }
+        return { branches, used }
+      }
+    }
+
+    const variable = /^&?\s*(?:mut\s+)?(\w+)$/.exec(trimmed)
+    if (variable) {
+      const statement = lastLet(variable[1], before)
+      const initializer = statement && letInitializer(statement)
+      return statement && initializer
+        ? resolveList(initializer.text, initializer.start, statement.from, depth + 1, statement)
+        : none
+    }
+
+    const mapCall = lastMapCall(trimmed)
+    if (mapCall) {
+      const argument = trimmed.slice(mapCall.argsStart, mapCall.argsEnd).trim()
+      if (/^(?:move\s+)?\|/.test(argument)) {
+        const mapped = own
+          ? nodesIn(own.from, own.to)
+          : resolveBodyExpression(argument, lineAt(from + mapCall.argsStart), contextNames, source).nodes
+        if (mapped.length > 0) {
+          return {
+            branches: [{ name: mapped[0].label, dynamic: true, nodes: mapped }],
+            used: own ? mapped : [],
+          }
+        }
+      }
+      // `builders.into_iter().map(ChildBuilder::spawn)`: the mapped items come from the receiver.
+      const root = /^(\w+)\s*\./.exec(trimmed)?.[1]
+      if (root && lastLet(root, before)) return resolveList(root, from, before, depth + 1)
+    }
+    return none
+  }
+
+  const withoutUsed = (used: WorkflowNode[]): void => {
+    for (const node of used) {
+      const index = nodes.indexOf(node)
+      if (index !== -1) nodes.splice(index, 1)
+    }
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
@@ -964,6 +1127,39 @@ function extractNodes(
     // Durable primitive calls: ctx.<method>( with the full builder chain read
     // as one unit, so the name and config come from this call and no other.
     const call = findCall(i)
+
+    // tokio::join!(a, b) over spawned handles: a combinator that records no operation.
+    const join = /(?<![\w])(?:\w+::)*join!\s*\(/.exec(lines[i])
+    if (join && !isConsumed(lineStarts[i] + join.index) && (!call || lineStarts[i] + join.index < call.dotIndex)) {
+      const open = lineStarts[i] + join.index + join[0].length - 1
+      const close = matchingClose(body, open)
+      if (close !== -1) {
+        const branches: WorkflowBranch[] = []
+        const used: WorkflowNode[] = []
+        for (const element of splitArguments(body.slice(open + 1, close), open + 1)) {
+          const member = resolveMember(element.text, element.start, open)
+          if (!member) continue
+          branches.push({ name: member.label, dynamic: false, nodes: [member] })
+          used.push(member)
+        }
+        if (branches.length > 0) {
+          withoutUsed(used)
+          const joined: WorkflowNode = {
+            id: nextId('all'),
+            kind: 'promiseAll',
+            label: 'join!',
+            branches,
+            noOperation: true,
+            sourceLine: lineAt(open),
+          }
+          offsetOf.set(joined, open)
+          nodes.push(joined)
+          i = Math.max(i, lineIndexAt(close))
+          continue
+        }
+      }
+    }
+
     if (!call) continue
 
     const info = PRIMITIVES[call.method]
@@ -1044,6 +1240,17 @@ function extractNodes(
 
     if (config.pauses && (info.kind === 'step' || info.kind === 'waitForCallback')) node.pauses = true
 
+    if (COMBINATOR_KINDS.has(info.kind)) {
+      // One branch per operation the combinator waits on; those leave the main sequence.
+      const list = splitArguments(body.slice(primary.argsStart, primary.argsEnd), primary.argsStart)[0]
+      const resolved = list ? resolveList(list.text, list.start, call.dotIndex) : undefined
+      if (resolved && resolved.branches.length > 0) {
+        node.branches = resolved.branches
+        withoutUsed(resolved.used)
+      }
+    }
+
+    offsetOf.set(node, call.dotIndex)
     nodes.push(node)
 
     // The chain and its arguments were read above: do not scan them again.
@@ -1145,6 +1352,7 @@ export class RustParser implements Parser {
     }
     applyHandlerDefaults(workflowNodes, findHandlerDefaults(source, alias))
     const allNodes = [startNode, ...workflowNodes, endNode]
+    keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
 
     return { name, nodes: allNodes, edges }
