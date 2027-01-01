@@ -158,6 +158,20 @@ describe('reconcile a guard after a parallel block', () => {
     assert.equal(overlay.nodes[byLabel(graph, 'send-confirmation').id]?.status, 'succeeded')
   })
 
+  it('should stop the path at a callback the run is still waiting on', () => {
+    // order-1002: over 5000, so it waits for manager approval. Nothing after the callback has run.
+    const { graph, overlay } = overlayFor('ts-order-parallel-guard.waiting-approval.json')
+    const approval = byLabel(graph, 'manager-approval')
+    assert.equal(overlay.nodes[approval.id]?.status, 'callback')
+    const into = graph.edges.find((edge) => edge.to === approval.id)
+    assert.ok(into && overlay.takenEdges.includes(key(into)), 'edge into the callback')
+    const out = graph.edges.filter((edge) => edge.from === approval.id)
+    assert.ok(out.length > 0)
+    for (const edge of out) assert.ok(!overlay.takenEdges.includes(key(edge)), key(edge))
+    const check = byLabel(graph, '!approval.approved')
+    assert.ok(!overlay.takenEdges.some((edge) => edge.startsWith(`${check.id}->`)), 'edges out of !approval.approved')
+  })
+
   it('should keep both edges when nothing after the condition could have run', () => {
     // Without operations past it, a condition leaves no evidence either way.
     const graph: WorkflowGraph = {

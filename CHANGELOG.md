@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A running run stops at what it's waiting on.** A run waiting on a callback, a wait or a running step drew the edge out of it, and the next condition, as taken, as if it had got past it. The path now stops there.
+- **A wait for callback that's waiting says so.** A run waiting for an answer to `waitForCallback` showed the wait as "running" in the text summary and on its card, as if code were executing. It now shows "waiting for callback" once its submitter has finished.
 - **A successful run no longer takes a guard's "yes" edge.** When a guard's "no" side leads to another condition, such as `if (results.failureCount > 0) throw ...` followed by `if (event.total > 5000)`, a run that went on past both drew the guard's "yes" edge to End as taken too. The guard only checked whether the operation after it ran, and a condition has no history of its own. It now checks whether an operation after that condition ran, the same way the failed-run fix in 0.18.1 does.
 
 ## [0.18.2] - 2027-01-01

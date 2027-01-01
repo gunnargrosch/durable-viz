@@ -296,7 +296,12 @@ function allNodes(nodes: WorkflowNode[]): WorkflowNode[] {
  * edge is taken when the node it leads to ran more often than the "yes"
  * target, which also covers a condition inside a loop that went both ways.
  */
-function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => number, finished: boolean): string[] {
+function takenEdges(
+  graph: WorkflowGraph,
+  runCount: (node: WorkflowNode) => number,
+  finished: boolean,
+  unfinished: (node: WorkflowNode) => boolean = () => false,
+): string[] {
   const hasRunInside = (node: WorkflowNode): boolean =>
     allNodes(node.children ?? []).some((child) => runCount(child) > 0)
     || (COMBINATOR_KINDS.has(node.kind) && allNodes((node.branches ?? []).flatMap((branch) => branch.nodes)).some((inner) => runCount(inner) > 0))
@@ -340,6 +345,8 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
       if (!target || !isControl(target) || reached.has(target.id) || !reached.has(edge.from)) continue
       if (target.kind === 'end' && !finished) continue
       const source = byId.get(edge.from)
+      // A run waiting on a callback, a wait or a running step hasn't got past it yet.
+      if (source && !isControl(source) && unfinished(source)) continue
       if (source?.kind === 'condition' && target.kind !== 'end' && after(target.id) === 'notRun') continue
       reached.add(target.id)
       changed = true
@@ -370,6 +377,8 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
   for (const edge of edges) {
     if (!reached.has(edge.from) || !reached.has(edge.to)) continue
     const source = byId.get(edge.from)
+    const target = byId.get(edge.to)
+    if (source && target && !isControl(source) && isControl(target) && unfinished(source)) continue
     if (source?.kind === 'condition' && edge.label === 'no') {
       const yes = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'yes')
       const yesCount = yes ? count(yes.to) : 0
@@ -434,7 +443,12 @@ export function reconcile(graph: WorkflowGraph, tree: RunTree): RunOverlay {
     executionStatus: tree.status,
     version: tree.version,
     nodes,
-    takenEdges: takenEdges(graph, (node) => matcher.matches.get(node.id)?.length ?? 0, finished),
+    takenEdges: takenEdges(
+      graph,
+      (node) => matcher.matches.get(node.id)?.length ?? 0,
+      finished,
+      (node) => ACTIVE.includes(nodes[node.id]?.status as RunStatus),
+    ),
     unmatched: matcher.unmatched.map((run) => ({ id: run.id, kind: run.kind, name: run.name, status: run.status })),
   }
 }

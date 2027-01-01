@@ -170,6 +170,25 @@ describe('foldHistory edge cases', () => {
     assert.equal(container.children[0].status, 'callback')
   })
 
+  it('should show a wait for callback as waiting while its callback is open', () => {
+    // order-1002 from the blog post's sample: over 5000, so it waits for manager approval.
+    const fixture = loadFixture('ts-order-parallel-guard.waiting-approval.json')
+    const tree = foldHistory(fixture.events, fixture.execution)
+    assert.equal(tree.status, 'RUNNING')
+    const approval = tree.root.children.find((child) => child.name === 'manager-approval')
+    assert.equal(approval?.kind, 'waitForCallback')
+    assert.equal(approval?.status, 'callback')
+  })
+
+  it('should keep a wait for callback running while its submitter runs', () => {
+    const tree = foldHistory([
+      { EventId: 1, EventType: 'ContextStarted', Id: 'c', Name: 'approval', SubType: 'WaitForCallback' },
+      { EventId: 2, EventType: 'CallbackStarted', Id: 'cb', ParentId: 'c', SubType: 'Callback', CallbackStartedDetails: { CallbackId: 'x' } },
+      { EventId: 3, EventType: 'StepStarted', Id: 's', ParentId: 'c', Name: 'submitter', SubType: 'Step' },
+    ])
+    assert.equal(tree.root.children[0].status, 'running')
+  })
+
   it('should skip event types it does not know', () => {
     const tree = foldHistory([
       { EventId: 1, EventType: 'SomethingNew', Id: 'z' },

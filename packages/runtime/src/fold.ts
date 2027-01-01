@@ -162,6 +162,13 @@ function refineContextKinds(node: RunNode): void {
   if (node.kind === 'context' && node.children.some((child) => child.kind === 'callback')) {
     node.kind = 'waitForCallback'
   }
+  // A wait for callback is a context, so it starts as running. While its callback waits for an
+  // answer and nothing else under it runs (the submitter step has finished), it's waiting too.
+  if (node.kind === 'waitForCallback' && node.status === 'running') {
+    const waiting = node.children.some((child) => child.kind === 'callback' && child.status === 'callback')
+    const busy = node.children.some((child) => child.status === 'running' || child.status === 'retrying')
+    if (waiting && !busy) node.status = 'callback'
+  }
 }
 
 function sortChildren(node: RunNode): void {
