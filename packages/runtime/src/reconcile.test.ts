@@ -143,6 +143,21 @@ describe('reconcile a guard after a parallel block', () => {
     for (const edge of touching) assert.ok(!overlay.takenEdges.includes(key(edge)), key(edge))
   })
 
+  it('should take only the no edge when the run went on past the next condition', () => {
+    // order-1001: The parallel succeeded, so the run went "no" to `event.total > 5000` and on to fulfill-order.
+    const { graph, overlay } = overlayFor('ts-order-parallel-guard.standard.json')
+    const guard = byLabel(graph, 'results.failureCount > 0')
+    const yes = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'yes')
+    const no = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'no')
+    assert.ok(yes && no)
+    assert.ok(!overlay.takenEdges.includes(key(yes)), 'yes edge')
+    assert.ok(overlay.takenEdges.includes(key(no)), 'no edge')
+    const total = byLabel(graph, 'event.total > 5000')
+    const small = graph.edges.find((edge) => edge.from === total.id && edge.label === 'no')
+    assert.ok(small && overlay.takenEdges.includes(key(small)), 'total no edge')
+    assert.equal(overlay.nodes[byLabel(graph, 'send-confirmation').id]?.status, 'succeeded')
+  })
+
   it('should keep both edges when nothing after the condition could have run', () => {
     // Without operations past it, a condition leaves no evidence either way.
     const graph: WorkflowGraph = {

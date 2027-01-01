@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A successful run no longer takes a guard's "yes" edge.** When a guard's "no" side leads to another condition, such as `if (results.failureCount > 0) throw ...` followed by `if (event.total > 5000)`, a run that went on past both drew the guard's "yes" edge to End as taken too. The guard only checked whether the operation after it ran, and a condition has no history of its own. It now checks whether an operation after that condition ran, the same way the failed-run fix in 0.18.1 does.
+
 ## [0.18.2] - 2027-01-01
 
 ### Fixed

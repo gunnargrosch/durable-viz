@@ -388,6 +388,9 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
       const no = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'no')
       const noTarget = no ? byId.get(no.to) : undefined
       if (noTarget && !isControl(noTarget) && count(noTarget.id) > 0) continue
+      // The "no" side leads to another condition or a loop, which has no history of its own.
+      // The run went that way if an operation past it ran.
+      if (noTarget && (noTarget.kind === 'condition' || noTarget.kind === 'loop') && after(noTarget.id) === 'ran') continue
     }
     taken.push(edgeKey(edge))
   }
