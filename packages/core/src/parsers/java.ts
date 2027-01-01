@@ -545,6 +545,18 @@ function isFunctionArg(argText: string): boolean {
 }
 
 /**
+ * The future variables of the blocks around the one being read, so a combinator can wait on
+ * operations started before the `try` or `if` it sits in. `take` removes a member from the
+ * sequence of the block that holds it.
+ */
+interface FutureScope {
+  future(name: string): WorkflowNode | undefined
+  mapped(name: string): WorkflowNode[] | undefined
+  listNames(name: string): string[] | undefined
+  take(taken: Set<WorkflowNode>): void
+}
+
+/**
  * Extract durable primitive calls from a block of Java code.
  */
 function extractNodes(
@@ -554,6 +566,7 @@ function extractNodes(
   visited: Set<string>,
   source: string,
   baseLineOffset: number,
+  outer?: FutureScope,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -620,7 +633,7 @@ function extractNodes(
   }
 
   const blockNodes = (block: { text: string; start: number }): WorkflowNode[] =>
-    extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start))
+    extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start), blockScope())
 
   /** Read an if / else if / else chain whose `if` is the first thing on line `start`. */
   const readIfChain = (start: number): { clauses: Clause[]; endOffset: number } | undefined => {
@@ -706,7 +719,7 @@ function extractNodes(
     const tryNodes = resourceText !== undefined
       ? extractNodes(
         `${resourceText};${body.slice(cursor, tryBlock.start).replace(/\S/g, ' ')}${tryBlock.text}`,
-        contextNames, helpers, visited, source, absLineAt(resourceStart),
+        contextNames, helpers, visited, source, absLineAt(resourceStart), blockScope(),
       )
       : blockNodes(tryBlock)
     const catches: Clause[] = []
@@ -954,6 +967,28 @@ function extractNodes(
     }
   }
 
+  /** The scope a nested block sees: this block's futures first, then the ones around it. */
+  const blockScope = (): FutureScope => ({
+    future: (name) => futureVars.get(name) ?? outer?.future(name),
+    mapped: (name) => mappedVars.get(name)?.nodes ?? outer?.mapped(name),
+    listNames: (name) => {
+      if (futureVars.has(name) || mappedVars.has(name)) return undefined
+      const elements = listElements(name, body.length)
+      if (elements) return elements.map((element) => element.text)
+      return outer?.listNames(name)
+    },
+    take: (taken) => {
+      removeTaken(taken)
+      outer?.take(taken)
+    },
+  })
+
+  const removeTaken = (taken: Set<WorkflowNode>): void => {
+    for (let k = nodes.length - 1; k >= 0; k--) {
+      if (taken.has(nodes[k])) nodes.splice(k, 1)
+    }
+  }
+
   /** Remember the variable a future-returning call is assigned to. */
   const recordFuture = (node: WorkflowNode, method: string, matchOffset: number, call: ParsedCall | undefined): void => {
     if (!/Async$/.test(method) && method !== 'createCallback') return
@@ -1001,18 +1036,23 @@ function extractNodes(
     const text = arg.text
     if (depth > 3) return []
     if (/^[A-Za-z_]\w*$/.test(text)) {
-      const future = futureVars.get(text)
+      const future = futureVars.get(text) ?? outer?.future(text)
       if (future) {
         taken.add(future)
         return [{ name: future.label, dynamic: false, nodes: [future] }]
       }
-      const mapped = mappedVars.get(text)
-      if (mapped && mapped.nodes.length > 0) {
-        for (const node of mapped.nodes) taken.add(node)
-        return [{ name: mapped.nodes[0].label, dynamic: true, nodes: mapped.nodes }]
+      const mappedNodes = mappedVars.get(text)?.nodes ?? outer?.mapped(text)
+      if (mappedNodes && mappedNodes.length > 0) {
+        for (const node of mappedNodes) taken.add(node)
+        return [{ name: mappedNodes[0].label, dynamic: true, nodes: mappedNodes }]
       }
       const elements = listElements(text, callOffset)
-      return (elements ?? []).flatMap((element) => resolveCombinatorArg(element, callOffset, taken, depth + 1))
+      if (elements) return elements.flatMap((element) => resolveCombinatorArg(element, callOffset, taken, depth + 1))
+      // A list declared in an enclosing block: only its plain variable elements are followed.
+      const outerNames = outer?.listNames(text)
+      return (outerNames ?? [])
+        .filter((name) => /^[A-Za-z_]\w*$/.test(name))
+        .flatMap((name) => resolveCombinatorArg({ text: name, start: arg.start }, callOffset, taken, depth + 1))
     }
     const literalList = /^(?:List|Arrays)\s*\.\s*(?:of|asList)\s*\(/.exec(text)
     if (literalList) {
@@ -1059,7 +1099,7 @@ function extractNodes(
     if (loopHead && loopHead.rest === '{') {
       const braceIdx = lineStarts[i] + lines[i].replace(/\s*\/\/.*$/, '').trimEnd().length
       const loopBody = extractJavaBlock(body, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine)
+      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, blockScope())
 
       if (bodyNodes.length > 0) {
         const header = loopHead.keyword === 'do'
@@ -1100,9 +1140,8 @@ function extractNodes(
         const taken = new Set<WorkflowNode>()
         const branches = call.args.flatMap((arg) => resolveCombinatorArg(arg, openIdx, taken))
         if (branches.length > 0) node.branches = branches
-        for (let k = nodes.length - 1; k >= 0; k--) {
-          if (taken.has(nodes[k])) nodes.splice(k, 1)
-        }
+        removeTaken(taken)
+        outer?.take(taken)
         // The arguments were read as branches, so do not scan them again line by line.
         i = Math.max(i, lineIdxAt(call.closeIdx))
       }

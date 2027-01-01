@@ -839,3 +839,67 @@ describe('TypeScriptParser combinators', () => {
     assert.deepEqual(g.nodes.filter((n) => n.kind === 'step').map((n) => n.label), [])
   })
 })
+
+describe('TypeScriptParser combinators over members started in an enclosing block', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'combinator-blocks.ts'))
+  const everyNode = graph.nodes.flatMap((n) => [n, ...(n.branches ?? []).flatMap((b) => b.nodes)])
+  const labelOf = (id: string) => everyNode.find((n) => n.id === id)!.label
+  const byLabel = (label: string) => {
+    const node = everyNode.find((n) => n.label === label)
+    assert.ok(node, `no node labelled ${label}`)
+    return node
+  }
+  const members = (label: string) => byLabel(label).branches?.map((b) => b.nodes.map((n) => n.label).join(','))
+  const topLevel = () => graph.nodes.map((n) => n.label)
+  const edgeLabels = (from: string, to?: string) =>
+    graph.edges
+      .filter((e) => e.from === byLabel(from).id && (to === undefined || e.to === byLabel(to).id))
+      .map((e) => `${labelOf(e.to)}${e.label ? `(${e.label})` : ''}`)
+
+  it('takes outer members into a combinator inside try', () => {
+    assert.deepEqual(members('both'), ['charge', 'notify'])
+    assert.ok(!topLevel().includes('charge') && !topLevel().includes('notify'))
+  })
+
+  it('keeps the on error condition edges after the members move', () => {
+    const cond = graph.nodes.find((n) => n.kind === 'condition' && n.label === 'on error')!
+    assert.equal(cond.thenCount, 1)
+    assert.deepEqual(edgeLabels('Start'), ['both'])
+    assert.deepEqual(edgeLabels('both'), ['charge', 'notify'])
+    const catchEdges = graph.edges.filter((e) => e.from === cond.id).map((e) => `${e.label}>${labelOf(e.to)}`)
+    assert.deepEqual(catchEdges, ['yes>compensate', 'no>event.id'])
+    assert.ok(graph.edges.some((e) => e.from === byLabel('charge').id && e.to === cond.id))
+    assert.ok(graph.edges.some((e) => e.from === byLabel('compensate').id && e.to === byLabel('event.id').id))
+  })
+
+  it('takes outer members into a combinator inside an if', () => {
+    assert.deepEqual(members('reserve-or-hold'), ['reserve', 'hold'])
+    const cond = graph.nodes.filter((n) => n.label === 'event.id')[0]
+    assert.equal(cond.thenCount, 1)
+  })
+
+  it('keeps the if edges', () => {
+    const cond = graph.nodes.filter((n) => n.label === 'event.id')[0]
+    const out = graph.edges.filter((e) => e.from === cond.id).map((e) => `${e.label}>${labelOf(e.to)}`)
+    assert.deepEqual(out, ['yes>reserve-or-hold', 'no>after-if'])
+    assert.deepEqual(edgeLabels('reserve', 'after-if'), ['after-if'])
+    assert.deepEqual(edgeLabels('hold', 'after-if'), ['after-if'])
+  })
+
+  it('resolves a shadowed variable to the nearest declaration', () => {
+    assert.deepEqual(members('shadow-any'), ['inner-shadowed'])
+    assert.ok(topLevel().includes('outer-shadowed'))
+  })
+
+  it('leaves a member started in a loop and combined after it unresolved', () => {
+    assert.equal(byLabel('after-loop').branches, undefined)
+    assert.ok(topLevel().includes('looped'))
+    assert.equal(byLabel('loop: const id of [1, 2] x2').bodyCount, 1)
+  })
+
+  it('mixes one outer member with one inline member', () => {
+    assert.deepEqual(members('mixed'), ['mixed-outer', 'mixed-inline'])
+    assert.ok(!topLevel().includes('mixed-outer') && !topLevel().includes('mixed-inline'))
+    assert.deepEqual(edgeLabels('mixed-recover'), ['End'])
+  })
+})

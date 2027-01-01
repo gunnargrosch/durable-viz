@@ -856,11 +856,22 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   return out
 }
 
+/**
+ * What a nested block can see of the blocks around it: the operation a variable
+ * holds (`null` when the nearest declaration holds none, which also stops the search),
+ * and a way to take a node out of the sequence that holds it.
+ */
+interface OuterScope {
+  find(name: string): { node?: WorkflowNode } | undefined
+  remove(node: WorkflowNode): void
+}
+
 function extractNodes(
   body: string,
   contextNames: string[],
   source: string,
   baseLineOffset: number,
+  outer?: OuterScope,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -917,7 +928,7 @@ function extractNodes(
       chain.push({
         kind: chain.length === 0 ? 'if' : 'elif',
         condition: body.slice(cursor + 2, open).replace(/\s+/g, ' ').trim(),
-        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open)),
+        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open), scopeAt(open)),
         returns: /^return\b/.test(clauseBody.slice(lastStatementStart(clauseBody))),
         line: lineAt(cursor),
       })
@@ -936,7 +947,7 @@ function extractNodes(
           const elseBody = body.slice(afterElse + 1, elseClose)
           chain.push({
             kind: 'else',
-            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse)),
+            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse), scopeAt(afterElse)),
             returns: /^return\b/.test(elseBody.slice(lastStatementStart(elseBody))),
             line: lineAt(close + 1 + elseMatch[0].search(/\S/)),
           })
@@ -980,11 +991,26 @@ function extractNodes(
   const offsetOf = new Map<WorkflowNode, number>()
   const letStatements = topLevelLets(body)
 
+  // Members of a combinator that were found in an enclosing block.
+  const outerUsed: WorkflowNode[] = []
+
   const nodesIn = (from: number, to: number): WorkflowNode[] =>
     nodes.filter((node) => {
       const at = offsetOf.get(node)
       return at !== undefined && at >= from && at <= to
     })
+  /** The scope a block that opens at `offset` in this body sees: this body's lets before it, then the outer ones. */
+  const scopeAt = (offset: number): OuterScope => ({
+    find: (name) => {
+      const statement = lastLet(name, offset)
+      return statement ? { node: nodesIn(statement.from, statement.to)[0] } : outer?.find(name)
+    },
+    remove: (node) => {
+      const index = nodes.indexOf(node)
+      if (index !== -1) nodes.splice(index, 1)
+      else outer?.remove(node)
+    },
+  })
   const lastLet = (name: string, before: number): LetStatement | undefined =>
     [...letStatements].reverse().find((statement) => statement.name === name && statement.from < before)
   const letInitializer = (statement: LetStatement): { text: string; start: number } | undefined => {
@@ -1001,7 +1027,10 @@ function extractNodes(
     const variable = /^&?\s*(?:mut\s+)?(\w+)$/.exec(trimmed)
     if (variable) {
       const statement = lastLet(variable[1], before)
-      return statement ? nodesIn(statement.from, statement.to)[0] : undefined
+      if (statement) return nodesIn(statement.from, statement.to)[0]
+      const found = outer?.find(variable[1])?.node
+      if (found) outerUsed.push(found)
+      return found
     }
     const existing = nodesIn(from, from + trimmed.length)[0]
     if (existing) return existing
@@ -1078,6 +1107,8 @@ function extractNodes(
       const index = nodes.indexOf(node)
       if (index !== -1) nodes.splice(index, 1)
     }
+    // Members started in an enclosing block leave the sequence that holds them.
+    for (const node of outerUsed.splice(0)) outer?.remove(node)
   }
 
   for (let i = 0; i < lines.length; i++) {
@@ -1104,7 +1135,7 @@ function extractNodes(
       const header = loopMatch[1] === 'loop' ? '' : loopMatch[2].trim()
       const braceIdx = lineStarts[i] + lines[i].trimEnd().length - 1
       const loopBody = extractBraceBlock(body, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, source, absLine)
+      const bodyNodes = extractNodes(loopBody, contextNames, source, absLine, scopeAt(braceIdx))
 
       if (bodyNodes.length > 0) {
         const iterations = loopMatch[1] === 'for' ? rustLoopIterations(header) : undefined

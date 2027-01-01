@@ -901,3 +901,67 @@ describe('CSharpParser nested Task.WhenAll', () => {
     assert.ok(labels.indexOf('confirm-order') > graph.nodes.indexOf(outer))
   })
 })
+
+describe('CSharpParser combinator members started in an enclosing block', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpCombinatorBlocks.cs'))
+  const combinators = graph.nodes.filter((node) => node.kind === 'promiseAll')
+  const topLabels = graph.nodes.map((node) => node.label)
+  const edges = edgeLines(graph)
+
+  it('draws a combinator in try with outer members, and keeps the catch condition right', () => {
+    const [combinator] = combinators
+    assert.deepEqual(combinator.branches?.map((b) => b.name), ['charge-card', 'notify-customer'])
+    assert.ok(!topLabels.includes('charge-card') && !topLabels.includes('notify-customer'))
+    const cond = graph.nodes.find((node) => node.label === 'on Exception')
+    assert.equal(cond?.thenCount, 1)
+    assert.ok(graph.nodes.indexOf(combinator) < graph.nodes.indexOf(cond!))
+    assert.ok(edges.includes('Task.WhenAll -> charge-card'), edges.join('\n'))
+    assert.ok(edges.includes('Task.WhenAll -> notify-customer'))
+    assert.ok(edges.includes('charge-card -> on Exception'))
+    assert.ok(edges.includes('notify-customer -> on Exception'))
+    assert.ok(edges.includes('on Exception -> compensate [yes]'))
+    assert.ok(edges.includes('on Exception -> order.Urgent [no]'))
+    assert.ok(edges.includes('compensate -> order.Urgent'))
+  })
+
+  it('draws a combinator in an if, and keeps the condition counts right', () => {
+    const combinator = combinators[1]
+    assert.deepEqual(combinator.branches?.map((b) => b.name), ['audit-order', 'archive-order'])
+    assert.ok(!topLabels.includes('audit-order') && !topLabels.includes('archive-order'))
+    const cond = graph.nodes.filter((node) => node.label === 'order.Urgent')[0]
+    assert.equal(cond.thenCount, 1)
+    assert.ok(edges.includes('order.Urgent -> Task.WhenAll [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('order.Urgent -> outer-label [no]'))
+    assert.ok(edges.includes('audit-order -> outer-label'))
+    assert.ok(edges.includes('archive-order -> outer-label'))
+  })
+
+  it('takes the nearest declaration of a shadowed variable', () => {
+    const combinator = combinators[2]
+    assert.deepEqual(combinator.branches?.map((b) => b.name), ['inner-label'])
+    assert.ok(topLabels.includes('outer-label'))
+    assert.ok(!topLabels.includes('inner-label'))
+    assert.ok(edges.includes('outer-label -> order.Urgent'))
+    assert.ok(edges.includes('order.Urgent -> Task.WhenAll [yes]'))
+    assert.ok(edges.includes('order.Urgent -> loop: var item in order.Items [no]'), edges.join('\n'))
+  })
+
+  it('leaves a member started in a loop and combined after it unresolved', () => {
+    const combinator = combinators[3]
+    assert.equal(combinator.branches, undefined)
+    assert.ok(topLabels.includes('loop-item'))
+    const loop = graph.nodes.find((node) => node.kind === 'loop')
+    assert.equal(loop?.bodyCount, 1)
+    assert.ok(edges.includes('loop-item -> loop: var item in order.Items [next]') || edges.some((line) => line.startsWith('loop-item -> loop')), edges.join('\n'))
+  })
+
+  it('mixes a member started outside with an inline one', () => {
+    const combinator = combinators[4]
+    assert.deepEqual(combinator.branches?.map((b) => b.name), ['reserve-stock', 'hold-payment'])
+    assert.ok(!topLabels.includes('reserve-stock'))
+    assert.ok(edges.includes('reserve-stock -> on Exception'))
+    assert.ok(edges.includes('hold-payment -> on Exception'))
+    assert.ok(edges.includes('on Exception -> release [yes]'))
+    assert.ok(edges.includes('on Exception -> End [no]') || edges.some((line) => line.startsWith('on Exception -> ') && line.endsWith('[no]')))
+  })
+})

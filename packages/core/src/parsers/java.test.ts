@@ -642,3 +642,62 @@ public class Notify extends DurableHandler<Order, String> {
     assert.ok(!labels.includes('async-validate') && !labels.includes('any-fulfillment'))
   })
 })
+
+describe('JavaParser combinator members from enclosing blocks', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaCombinatorBlocks.java'))
+  const combinators = graph.nodes.filter((n) => n.kind === 'promiseAll' || n.kind === 'promiseRace')
+  const branchNames = (node: (typeof combinators)[number]) => node.branches?.map((b) => b.name)
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)!
+  const edge = (from: string, to: string) => graph.edges.find((e) => e.from === from && e.to === to)
+
+  it('takes outer members into a combinator inside try/catch and keeps the edges', () => {
+    assert.deepEqual(branchNames(combinators[0]), ['charge', 'notify'])
+    const sequence = graph.nodes.filter((n) => n.id !== 'node_start' && n.id !== 'node_end')
+    assert.deepEqual(
+      sequence.slice(0, 5).map((n) => n.label),
+      ['start', 'allOf', 'on RuntimeException', 'compensate', 'input.isEmpty()'],
+    )
+    const cond = sequence[2]
+    assert.equal(cond.thenCount, 1)
+    const [charge, notify] = combinators[0].branches!.map((b) => b.nodes[0].id)
+    assert.ok(edge(combinators[0].id, charge) && edge(combinators[0].id, notify))
+    assert.ok(edge(charge, cond.id) && edge(notify, cond.id))
+    assert.equal(edge(cond.id, byLabel('compensate').id)?.label, 'yes')
+    assert.equal(edge(cond.id, sequence[4].id)?.label, 'no')
+    assert.ok(edge(byLabel('compensate').id, sequence[4].id))
+  })
+
+  it('takes outer members into a combinator inside an if', () => {
+    assert.equal(combinators[1].kind, 'promiseRace')
+    assert.deepEqual(branchNames(combinators[1]), ['audit', 'index'])
+    const cond = graph.nodes.find((n) => n.label === 'input.isEmpty()')!
+    assert.equal(cond.thenCount, 1)
+    assert.equal(edge(cond.id, combinators[1].id)?.label, 'yes')
+    assert.ok(graph.nodes.indexOf(cond) + 1 === graph.nodes.indexOf(combinators[1]))
+    assert.ok(!graph.nodes.some((n) => n.label === 'audit' || n.label === 'index'))
+  })
+
+  it('prefers the nearest declaration and ignores sibling blocks', () => {
+    assert.deepEqual(branchNames(combinators[2]), ['block-pick'])
+    assert.deepEqual(branchNames(combinators[3]), ['outer-pick'])
+    assert.ok(!graph.nodes.some((n) => n.label === 'block-pick' || n.label === 'outer-pick'))
+  })
+
+  it('leaves a member started in a loop unresolved', () => {
+    const unresolved = combinators[4]
+    assert.equal(unresolved.branches, undefined)
+    const loop = graph.nodes.find((n) => n.kind === 'loop')!
+    assert.equal(loop.bodyCount, 1)
+    assert.ok(graph.nodes.some((n) => n.label === 'in-loop'))
+    assert.ok(edge(loop.id, unresolved.id))
+  })
+
+  it('mixes an outer member with an inline one', () => {
+    assert.deepEqual(branchNames(combinators[5]), ['outer-one', 'inline-one'])
+    const cond = graph.nodes.find((n) => n.label === 'on RuntimeException' && (n.sourceLine ?? 0) > (combinators[5].sourceLine ?? 0))!
+    assert.equal(cond.thenCount, 1)
+    assert.equal(edge(cond.id, byLabel('finish').id)?.label, 'no')
+    assert.equal(edge(cond.id, byLabel('mixed-failed').id)?.label, 'yes')
+  })
+
+})

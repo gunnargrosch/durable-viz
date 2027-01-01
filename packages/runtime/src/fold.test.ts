@@ -54,7 +54,12 @@ describe('foldHistory on recorded histories', () => {
 
       for (const node of nodes) {
         assert.ok(node.startedAt === undefined || !Number.isNaN(Date.parse(node.startedAt)))
-        if (tree.status === 'SUCCEEDED') {
+        // A finished execution has nothing left running. It can have failed operations, when
+        // the handler caught them (a combinator with a failing member, for one).
+        if (tree.status !== 'RUNNING') {
+          assert.ok(!['running', 'retrying', 'waiting', 'callback'].includes(node.status), `${node.kind} ${node.name ?? node.id} is ${node.status} in a ${tree.status} execution`)
+        }
+        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails')) {
           assert.equal(node.status, 'succeeded', `${node.kind} ${node.name ?? node.id} should have succeeded`)
         }
         if (node.kind === 'branch') assert.equal(walkRun(tree.root).find((n) => n.id === node.parentId)?.kind, 'parallel')

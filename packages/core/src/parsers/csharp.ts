@@ -594,6 +594,17 @@ function catchLabel(declaration: string): string {
 }
 
 /**
+ * The enclosing blocks of a block being read, so a combinator can find members started
+ * before the `try`, `if` or loop it sits in.
+ */
+interface OuterScope {
+  /** Branches for a variable declared in an enclosing block, or undefined when none declares it. */
+  resolve(name: string, seen: ReadonlySet<string>): { branches: WorkflowBranch[]; remove: WorkflowNode[]; spans: { start: number; end: number }[]; durable: boolean } | undefined
+  /** Take a node out of the block that holds it. */
+  remove(node: WorkflowNode): boolean
+}
+
+/**
  * Extract durable primitives from a block of C# code. `body` has its comments
  * removed, and `baseLineOffset` is the source line of its first character.
  * `resolving` holds the method names being expanded, to stop recursion.
@@ -604,6 +615,7 @@ function extractNodes(
   source: string,
   baseLineOffset: number,
   resolving: ReadonlySet<string> = new Set(),
+  outer?: OuterScope,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -632,7 +644,7 @@ function extractNodes(
 
   /** Nodes of a text range of this body, with correct source lines. */
   const nodesInRange = (start: number, end: number): WorkflowNode[] =>
-    extractNodes(body.slice(start, end), contextNames, source, lineOfOffset(start), resolving)
+    extractNodes(body.slice(start, end), contextNames, source, lineOfOffset(start), resolving, makeOuter(start))
 
   /** A `{ ... }` block, or a single statement when there are no braces. */
   const readClauseBody = (pos: number): ClauseBody => {
@@ -1031,6 +1043,104 @@ function extractNodes(
     return parts
   }
 
+  /** Brace depth of `masked` at each offset, counted from the start of this block. */
+  let depthTable: Int32Array | undefined
+  const braceDepthAt = (pos: number): number => {
+    if (!depthTable) {
+      depthTable = new Int32Array(masked.length + 1)
+      let depth = 0
+      for (let k = 0; k < masked.length; k++) {
+        depthTable[k] = depth
+        if (masked[k] === '{') depth++
+        else if (masked[k] === '}') depth--
+      }
+      depthTable[masked.length] = depth
+    }
+    return depthTable[pos]
+  }
+
+  /**
+   * The operands a variable holds at offset `comb`: its last assignment, then the items added
+   * with .Add(...). `topLevelOnly` takes assignments made directly in this block only, so a
+   * declaration in a block of its own (a sibling of the one asking) does not count.
+   */
+  const resolveVariable = (
+    name: string,
+    comb: number,
+    seen: ReadonlySet<string>,
+    topLevelOnly: boolean,
+  ): { operand: Operand; found: boolean } => {
+    const operand: Operand = { branches: [], remove: [], spans: [], durable: false }
+    const escaped = escapeRegExp(name)
+    const before = masked.slice(0, comb)
+    const assignment = new RegExp(`(?<![\\w.])${escaped}\\s*=(?![=>])\\s*`, 'g')
+    let last: RegExpExecArray | null = null
+    let found: RegExpExecArray | null
+    // An assignment made in a nested block after the last one of this block (a variable set in a
+    // loop) cannot be resolved to an operation, but the combinator still waits on a durable call.
+    let nestedDurable = false
+    while ((found = assignment.exec(before)) !== null) {
+      if (!topLevelOnly || braceDepthAt(found.index) === 0) {
+        last = found
+        nestedDurable = false
+      } else {
+        const valueStart = found.index + found[0].length
+        nestedDurable ||= containsDurable(valueStart, findStatementEnd(masked, valueStart))
+      }
+    }
+    const nextSeen = new Set([...seen, name])
+    const add = (other: Operand): void => {
+      operand.branches.push(...other.branches)
+      operand.remove.push(...other.remove)
+      operand.spans.push(...other.spans)
+      operand.durable ||= other.durable
+    }
+    let any = false
+    if (nestedDurable) {
+      any = true
+      operand.durable = true
+    }
+    if (last) {
+      any = true
+      const valueStart = last.index + last[0].length
+      add(resolveOperand(valueStart, findStatementEnd(masked, valueStart), comb, nextSeen))
+    }
+    const adds = new RegExp(`(?<![\\w.])${escaped}\\.Add\\s*\\(`, 'g')
+    adds.lastIndex = last ? last.index : 0
+    while ((found = adds.exec(before)) !== null) {
+      const openIdx = found.index + found[0].length - 1
+      const closeIdx = findCloseParen(masked, openIdx)
+      if (closeIdx === -1) break
+      const args = parseCallArguments(body, masked, openIdx, closeIdx)
+      if (args.length === 1) {
+        any = true
+        add(resolveOperand(args[0].start, args[0].start + args[0].value.length, comb, nextSeen))
+      }
+      adds.lastIndex = closeIdx + 1
+    }
+    return { operand, found: any }
+  }
+
+  /** What a block that starts at `blockStart` of this one sees of it. */
+  function makeOuter(blockStart: number): OuterScope {
+    return {
+      resolve: (name, seen) => {
+        if (seen.has(name)) return undefined
+        const variable = resolveVariable(name, blockStart, seen, true)
+        if (variable.found) return variable.operand
+        return outer?.resolve(name, seen)
+      },
+      remove: (node) => {
+        const index = nodes.indexOf(node)
+        if (index !== -1) {
+          nodes.splice(index, 1)
+          return true
+        }
+        return outer?.remove(node) ?? false
+      },
+    }
+  }
+
   /**
    * Resolve one argument of a combinator (or one element of a list it is given) to branches.
    * `comb` is the offset of the combinator call: text before it was already scanned, text
@@ -1115,26 +1225,12 @@ function extractNodes(
 
     // A variable: its last assignment before the combinator, then the items added with .Add(...)
     if (/^[A-Za-z_]\w*$/.test(text) && !seen.has(text)) {
-      const name = escapeRegExp(text)
-      const before = masked.slice(0, comb)
-      const assignment = new RegExp(`(?<![\\w.])${name}\\s*=(?![=>])\\s*`, 'g')
-      let last: RegExpExecArray | null = null
-      let found: RegExpExecArray | null
-      while ((found = assignment.exec(before)) !== null) last = found
-      const nextSeen = new Set([...seen, text])
-      if (last) {
-        const valueStart = last.index + last[0].length
-        merge(resolveOperand(valueStart, findStatementEnd(masked, valueStart), comb, nextSeen))
-      }
-      const adds = new RegExp(`(?<![\\w.])${name}\\.Add\\s*\\(`, 'g')
-      adds.lastIndex = last ? last.index : 0
-      while ((found = adds.exec(before)) !== null) {
-        const openIdx = found.index + found[0].length - 1
-        const closeIdx = findCloseParen(masked, openIdx)
-        if (closeIdx === -1) break
-        const args = parseCallArguments(body, masked, openIdx, closeIdx)
-        if (args.length === 1) merge(resolveOperand(args[0].start, args[0].start + args[0].value.length, comb, nextSeen))
-        adds.lastIndex = closeIdx + 1
+      const variable = resolveVariable(text, comb, seen, false)
+      merge(variable.operand)
+      // Not declared in this block: the enclosing blocks of the same function.
+      if (!variable.found && outer) {
+        const enclosing = outer.resolve(text, seen)
+        if (enclosing) merge(enclosing)
       }
       return result
     }
@@ -1175,6 +1271,7 @@ function extractNodes(
     for (const member of merged.remove) {
       const index = nodes.indexOf(member)
       if (index !== -1) nodes.splice(index, 1)
+      else outer?.remove(member)
     }
     consumedSpans.push(...merged.spans)
     const node: WorkflowNode = {
@@ -1243,7 +1340,7 @@ function extractNodes(
       if (braceIdx >= 0) {
         const loopEnd = findBlockEnd(masked, braceIdx + 1)
         const loopBody = body.slice(braceIdx + 1, loopEnd)
-        const bodyNodes = extractNodes(loopBody, contextNames, source, baseLineOffset + braceLine, resolving)
+        const bodyNodes = extractNodes(loopBody, contextNames, source, baseLineOffset + braceLine, resolving, makeOuter(braceIdx + 1))
 
         if (bodyNodes.length > 0) {
           const header = loopHead.keyword === 'do'

@@ -631,3 +631,54 @@ describe('RustParser combinators', () => {
     }
   })
 })
+
+describe('RustParser combinators over members started in an enclosing block', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_combinator_blocks.rs'))
+  const node = (label: string) => {
+    const found = [...graph.nodes, ...graph.nodes.flatMap((n) => (n.branches ?? []).flatMap((b) => b.nodes))].find((n) => n.label === label)
+    assert.ok(found, `no node labelled ${label}`)
+    return found
+  }
+  const branchLabels = (label: string) => (node(label).branches ?? []).map((b) => b.nodes[0].label)
+  const edge = (from: string, to: string) => graph.edges.find((e) => e.from === node(from).id && e.to === node(to).id)
+  const topLevel = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => n.label)
+
+  it('draws a combinator matched on its result with its outer members', () => {
+    assert.deepEqual(branchLabels('settle'), ['charge', 'notify'])
+    assert.ok(graph.edges.some((e) => e.from === 'node_start' && e.to === node('settle').id))
+    assert.ok(edge('notify', 'compensate'))
+    assert.ok(!topLevel.includes('charge') && !topLevel.includes('notify'))
+  })
+
+  it('moves outer members into a combinator inside an if, and keeps the condition counts', () => {
+    assert.deepEqual(branchLabels('fulfil'), ['reserve', 'ship'])
+    const cond = graph.nodes[graph.nodes.findIndex((n) => n.id === node('fulfil').id) - 1]
+    assert.equal(cond.kind, 'condition')
+    assert.equal(cond.thenCount, 1)
+    assert.equal(cond.thenSkip, undefined)
+    const yes = graph.edges.find((e) => e.from === cond.id && e.to === node('fulfil').id)
+    assert.ok(yes)
+    const no = graph.edges.find((e) => e.from === cond.id && e.to === node('outer-item').id)
+    assert.ok(no)
+    assert.ok(edge('reserve', 'outer-item') && edge('ship', 'outer-item'))
+  })
+
+  it('resolves a shadowed variable to the nearest declaration', () => {
+    assert.deepEqual(branchLabels('shadowed'), ['inner-item', 'other'])
+    assert.ok(topLevel.includes('outer-item'))
+  })
+
+  it('leaves a member started in a loop and combined after it unresolved', () => {
+    assert.equal(node('after-loop').branches, undefined)
+    const loop = graph.nodes.find((n) => n.kind === 'loop')
+    assert.ok(loop)
+    assert.equal(loop.bodyCount, 1)
+    assert.ok(graph.edges.some((e) => e.from === loop.id && e.to === node('after-loop').id))
+  })
+
+  it('mixes an outer member with an inline one', () => {
+    assert.deepEqual(branchLabels('mixed'), ['audit', 'inline'])
+    assert.ok(!topLevel.includes('audit'))
+    assert.ok(graph.edges.some((e) => e.from === node('audit').id && e.to === 'node_end'))
+  })
+})

@@ -349,7 +349,8 @@ function extractHandlerBody(
 
   // Inline function literal: Start(func(ctx durable.Context, ...) ... { ... })
   if (/^\s*func\s*\(/.test(argHead)) {
-    const braceIdx = mask.indexOf('{', argStart)
+    const parenIdx = mask.indexOf('(', argStart)
+    const braceIdx = findSignatureBrace(mask, parenIdx + 1)
     if (braceIdx === -1) return null
     const body = extractBlock(source, mask, braceIdx)
     return { body, offset: lineAtIndex(source, braceIdx) }
@@ -375,13 +376,22 @@ function extractHandlerBody(
  * `(O, error)`), so scan for the first `{` at paren depth zero.
  */
 function findSignatureBrace(mask: string, startIdx: number): number {
-  let depth = 0
+  // Callers often pass the index just after the opening `(` of the parameter list.
+  let depth = startIdx > 0 && mask[startIdx - 1] === '(' ? 1 : 0
   for (let i = startIdx; i < mask.length; i++) {
     const ch = mask[i]
     if (ch === '(') depth++
     else if (ch === ')') depth--
-    else if (ch === '{' && depth <= 0) return i
-    else if (ch === ';' && depth <= 0) return -1
+    else if (ch === '{') {
+      // `struct{}` and `interface{}` in a parameter or result type are not the body.
+      if (/\b(?:struct|interface)\s*$/.test(mask.slice(Math.max(0, i - 12), i))) {
+        const close = matchingClose(mask, i)
+        if (close === -1) return -1
+        i = close
+      } else if (depth <= 0) {
+        return i
+      }
+    } else if (ch === ';' && depth <= 0) return -1
   }
   return -1
 }
@@ -1117,6 +1127,16 @@ function isUsedAsFunctionValue(source: string, ident: string): boolean {
   return pattern.test(mask)
 }
 
+/**
+ * An enclosing block of the code being read: the futures it started and its node
+ * list so far. The list is still being built, so no condition or loop in it counts
+ * over the nodes taken from it.
+ */
+interface OuterScope {
+  futureVars: Map<string, WorkflowNode>
+  nodes: WorkflowNode[]
+}
+
 /** Combinators that wait on a slice of futures (`Select` runs its own branches). */
 const COMBINATOR_METHODS = new Set(['All', 'Join', 'AllSettled', 'Any', 'Race'])
 
@@ -1142,6 +1162,7 @@ function resolveCombinatorBranches(
   visited: Set<string>,
   source: string,
   alias: string,
+  outer: OuterScope[] = [],
 ): WorkflowBranch[] {
   if (!sliceArg) return []
   const members: WorkflowNode[] = []
@@ -1176,7 +1197,18 @@ function resolveCombinatorBranches(
   const callPattern = new RegExp(`^${alias}\\.(\\w+)`)
   for (const element of elements) {
     if (/^[A-Za-z_]\w*$/.test(element.text)) {
-      take(futureVars.get(element.text))
+      if (futureVars.has(element.text)) {
+        take(futureVars.get(element.text))
+        continue
+      }
+      // Not started in this block: the nearest enclosing block that started it wins.
+      const scope = outer.find((candidate) => candidate.futureVars.has(element.text))
+      const member = scope?.futureVars.get(element.text)
+      if (scope && member) {
+        take(member)
+        const at = scope.nodes.indexOf(member)
+        if (at !== -1) scope.nodes.splice(at, 1)
+      }
       continue
     }
     const method = callPattern.exec(element.text)?.[1]
@@ -1208,10 +1240,13 @@ function extractNodes(
   source: string,
   baseLineOffset: number,
   alias = 'durable',
+  outer: OuterScope[] = [],
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   // Futures assigned to a variable (`a := durable.StepAsync(...)`), for combinators that take them by name.
   const futureVars = new Map<string, WorkflowNode>()
+  // Blocks that enclose this one, nearest first, for futures started outside it.
+  const scopes: OuterScope[] = [{ futureVars, nodes }, ...outer]
   // Parse from a comment-free copy so brackets in comments cannot confuse
   // argument and condition parsing. Line structure is unchanged.
   const bodyCode = blankComments(body)
@@ -1258,6 +1293,7 @@ function extractNodes(
         source,
         baseLineOffset + lineIndexAt(openIdx),
         alias,
+        scopes,
       )
       const lastStatement = bodyCode
         .slice(openIdx + 1, closeIdx)
@@ -1347,7 +1383,7 @@ function extractNodes(
       const header = trimmed.slice(3, trimmed.length - 1).trim()
       const braceIdx = lineStarts[i] + indent + maskTrimmed.length - 1
       const loopBody = extractBlock(body, bodyMask, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, alias)
+      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, alias, scopes)
 
       if (bodyNodes.length > 0) {
         const iterations = goLoopIterations(header)
@@ -1474,7 +1510,7 @@ function extractNodes(
 
       if (COMBINATOR_METHODS.has(call.method)) {
         const branches = resolveCombinatorBranches(
-          argParts[2], callText, absLine, nodes, futureVars, contextNames, helpers, visited, source, alias,
+          argParts[2], callText, absLine, nodes, futureVars, contextNames, helpers, visited, source, alias, outer,
         )
         if (branches.length > 0) node.branches = branches
       }

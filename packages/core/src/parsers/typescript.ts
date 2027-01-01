@@ -1091,6 +1091,16 @@ function declaredArrayLiteral(node: Node): Node | undefined {
   return Node.isArrayLiteralExpression(unwrapped) ? unwrapped : undefined
 }
 
+/** A started operation held in a variable, with the node list it sits in. */
+interface StartedEntry {
+  node: WorkflowNode
+  owner: WorkflowNode[]
+  dynamic: boolean
+}
+
+/** Variables of one block: null marks a declaration that is not a started operation. */
+type StartedScope = Map<string, StartedEntry | null>
+
 /**
  * Walk statements and extract durable primitives in order.
  *
@@ -1110,8 +1120,20 @@ function extractFromBlock(
   sourceFile: SourceFile,
   microvm: MicrovmInfo,
   microvmHandles: Map<string, ComputeFamily>,
+  outerScopes: StartedScope[] = [],
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
+
+  // Variables declared in this block. A declaration that is not a started
+  // operation is stored as null so it shadows an outer variable of the same name.
+  const started: StartedScope = new Map()
+  const scopes = [started, ...outerScopes]
+  const lookup = (name: string): StartedEntry | undefined => {
+    for (const scope of scopes) {
+      if (scope.has(name)) return scope.get(name) ?? undefined
+    }
+    return undefined
+  }
 
   const extractClause = (clauseBody: Node): { nodes: WorkflowNode[] } => ({
     nodes: extractFromBlock(
@@ -1122,11 +1144,9 @@ function extractFromBlock(
       sourceFile,
       microvm,
       microvmHandles,
+      scopes,
     ),
   })
-
-  // Variables holding a started (not awaited) durable operation, by name
-  const started = new Map<string, { node: WorkflowNode; dynamic: boolean }>()
 
   /**
    * Build a combinator node with one branch per member it waits on. Members
@@ -1143,7 +1163,7 @@ function extractFromBlock(
 
     const branches: WorkflowBranch[] = []
     const leftover: WorkflowNode[] = []
-    const fromVariables: WorkflowNode[] = []
+    const fromVariables: StartedEntry[] = []
     const extract = (node: Node) =>
       extractFromBlock([node], contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
 
@@ -1152,9 +1172,9 @@ function extractFromBlock(
       if (memberNodes.length > 0) branches.push({ name: memberNodes[0].label, dynamic: true, nodes: memberNodes })
     }
 
-    if (list && Node.isIdentifier(list) && started.get(list.getText())?.dynamic) {
-      const entry = started.get(list.getText())!
-      fromVariables.push(entry.node)
+    if (list && Node.isIdentifier(list) && lookup(list.getText())?.dynamic) {
+      const entry = lookup(list.getText())!
+      fromVariables.push(entry)
       addDynamic([entry.node])
     } else if (list && isPlainMapCall(list, contextNames)) {
       addDynamic(extract(list))
@@ -1163,9 +1183,9 @@ function extractFromBlock(
       for (const element of array && Node.isArrayLiteralExpression(array) ? array.getElements() : []) {
         const member = unwrapExpression(element)
         if (Node.isIdentifier(member)) {
-          const entry = started.get(member.getText())
+          const entry = lookup(member.getText())
           if (entry && !entry.dynamic) {
-            fromVariables.push(entry.node)
+            fromVariables.push(entry)
             branches.push({ name: entry.node.label, dynamic: false, nodes: [entry.node] })
           }
         } else if (Node.isCallExpression(member) || Node.isAwaitExpression(member)) {
@@ -1182,11 +1202,11 @@ function extractFromBlock(
     // A plain Promise.* call only counts when it waits on a durable operation
     if (info.plain && branches.length === 0 && leftover.length === 0) return undefined
 
-    for (const moved of fromVariables) {
-      const index = nodes.indexOf(moved)
-      if (index >= 0) nodes.splice(index, 1)
+    for (const { node: moved, owner } of fromVariables) {
+      const index = owner.indexOf(moved)
+      if (index >= 0) owner.splice(index, 1)
       else {
-        // Defined outside this block: it stays where it is, so it gets no branch
+        // Already claimed or not in its block any more: it gets no branch
         for (let b = branches.length - 1; b >= 0; b--) {
           if (branches[b].nodes.includes(moved)) branches.splice(b, 1)
         }
@@ -1248,6 +1268,7 @@ function extractFromBlock(
         sourceFile,
         microvm,
         microvmHandles,
+        scopes,
       )
 
       if (bodyNodes.length > 0) {
@@ -1503,8 +1524,14 @@ function extractFromBlock(
       ) {
         started.set(declaration.getName(), {
           node: nodes[nodes.length - 1],
+          owner: nodes,
           dynamic: isPlainMapCall(unwrapExpression(initializer), contextNames),
         })
+      } else {
+        for (const declared of declarations) {
+          const nameNode = declared.getNameNode()
+          if (Node.isIdentifier(nameNode)) started.set(nameNode.getText(), null)
+        }
       }
     }
   }

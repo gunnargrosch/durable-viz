@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { GoParser } from './go.js'
 import { parseFile } from '../parser.js'
@@ -728,5 +729,114 @@ describe('GoParser futures reused by several combinators', () => {
       node.branches?.forEach((branch) => visit(branch.nodes))
     })
     visit(graph.nodes)
+  })
+})
+
+/** Parse a fixture that holds several handlers, with `durable.Start` pointing at `entry`. */
+function parseEntry(fixture: string, entry: string) {
+  const source = readFileSync(resolve(fixturesDir, fixture), 'utf-8').replace(/durable\.Start\(\w+\)/, `durable.Start(${entry})`)
+  const dir = mkdtempSync(resolve(tmpdir(), 'dv-go-'))
+  const file = resolve(dir, fixture)
+  writeFileSync(file, source)
+  return parser.parseFile(file)
+}
+
+describe('GoParser combinator members started in an enclosing block', () => {
+  const hasEdge = (graph: ReturnType<typeof parseEntry>, from: WorkflowNode, to: WorkflowNode, label?: string) =>
+    graph.edges.some((e) => e.from === from.id && e.to === to.id && (label === undefined || e.label === label))
+  const find = (graph: ReturnType<typeof parseEntry>, label: string) => graph.nodes.find((n) => n.label === label)!
+  const branchLabels = (node: WorkflowNode) => node.branches?.map((b) => b.name)
+  const topLevel = (graph: ReturnType<typeof parseEntry>) => graph.nodes.map((n) => n.label)
+
+  it('draws outer futures in an `if _, err := durable.All(...)` initializer form', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'handler')
+    const all = find(graph, 'both')
+    assert.deepEqual(branchLabels(all), ['charge', 'notify'])
+    assert.deepEqual(topLevel(graph), ['Start', 'both', 'compensate', 'End'])
+    const compensate = find(graph, 'compensate')
+    assert.ok(hasEdge(graph, find(graph, 'Start'), all))
+    assert.ok(hasEdge(graph, all, all.branches![0].nodes[0]))
+    assert.ok(hasEdge(graph, all.branches![1].nodes[0], compensate))
+    assert.ok(hasEdge(graph, compensate, find(graph, 'End')))
+  })
+
+  it('moves outer futures into a combinator inside an if block and keeps the condition edges', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'conditional')
+    const all = find(graph, 'fast-both')
+    const cond = graph.nodes.find((n) => n.kind === 'condition')!
+    const finish = find(graph, 'finish')
+    assert.deepEqual(branchLabels(all), ['reserve', 'audit'])
+    assert.equal(cond.thenCount, 1)
+    assert.deepEqual(topLevel(graph), ['Start', cond.label, 'fast-both', 'finish', 'End'])
+    assert.ok(hasEdge(graph, find(graph, 'Start'), cond))
+    assert.ok(hasEdge(graph, cond, all, '  yes  '.replace(/ /g, '\u00a0')) || hasEdge(graph, cond, all))
+    assert.ok(hasEdge(graph, cond, finish))
+    for (const branch of all.branches!) assert.ok(hasEdge(graph, branch.nodes[0], finish))
+  })
+
+  it('resolves a shadowed variable to the nearest declaration', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'shadowed')
+    const all = find(graph, 'shadow-all')
+    assert.deepEqual(branchLabels(all), ['inner-a', 'outer-b'])
+    assert.deepEqual(topLevel(graph).filter((l) => l === 'outer-a' || l === 'inner-a' || l === 'outer-b'), ['outer-a'])
+    const cond = graph.nodes.find((n) => n.kind === 'condition')!
+    assert.equal(cond.thenCount, 1)
+    assert.ok(hasEdge(graph, find(graph, 'outer-a'), cond))
+    assert.ok(hasEdge(graph, cond, find(graph, 'End')))
+  })
+
+  it('leaves a member started in a loop unresolved when combined after the loop', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'loopStarted')
+    assert.equal(find(graph, 'after-loop').branches, undefined)
+    assert.ok(graph.nodes.includes(find(graph, 'in-loop')))
+    assert.equal(graph.nodes.find((n) => n.kind === 'loop')?.bodyCount, 1)
+  })
+
+  it('combines an outer member with one started in place', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'mixed')
+    const all = find(graph, 'mixed-all')
+    assert.deepEqual(branchLabels(all), ['outer-member', 'inline-member'])
+    assert.deepEqual(topLevel(graph).filter((l) => l.endsWith('member')), [])
+    const cond = graph.nodes.find((n) => n.kind === 'condition')!
+    assert.equal(cond.thenCount, 1)
+    assert.ok(hasEdge(graph, cond, find(graph, 'End')))
+    for (const branch of all.branches!) assert.ok(hasEdge(graph, branch.nodes[0], find(graph, 'End')))
+  })
+
+  it('resolves outer futures combined in a switch case', () => {
+    const graph = parseEntry('go_combinator_blocks.go', 'switched')
+    const all = find(graph, 'switch-all')
+    assert.deepEqual(branchLabels(all), ['s1', 's2'])
+    assert.deepEqual(topLevel(graph).filter((l) => l === 's1' || l === 's2'), [])
+  })
+})
+
+describe('GoParser handler parameters that contain braces', () => {
+  for (const [entry, step] of [
+    ['emptyStruct', 'a'],
+    ['mapOfStruct', 'b'],
+    ['emptyInterface', 'c'],
+    ['inlineStruct', 'd'],
+  ]) {
+    it(`finds the operations of ${entry}`, () => {
+      const graph = parseEntry('go_brace_params.go', entry)
+      assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', step, 'End'])
+    })
+  }
+
+  it('finds the body of an inline handler with a struct{} parameter', () => {
+    const file = resolve(mkdtempSync(resolve(tmpdir(), 'dv-go-')), 'inline.go')
+    writeFileSync(file, `package main
+
+import "github.com/aws/aws-durable-execution-sdk-go/durable"
+
+func main() {
+	durable.Start(func(ctx durable.Context, _ struct{}) (any, error) {
+		_, _ = durable.Step(ctx, "only", func(sc durable.StepContext) (int, error) { return 1, nil })
+		return nil, nil
+	})
+}
+`)
+    assert.deepEqual(parser.parseFile(file).nodes.map((n) => n.label), ['Start', 'only', 'End'])
   })
 })
