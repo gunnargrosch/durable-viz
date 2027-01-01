@@ -147,3 +147,62 @@ jobs:
       - name: Publish to Open VSX Registry
         run: npx ovsx publish -p ${{ secrets.OVSX_PAT }} --no-dependencies --skip-duplicate
         working-directory: packages/vscode
+
+  # A GitHub release for the tag, with the extension's .vsix attached and the version's section of
+  # CHANGELOG.md as its notes. Editors that install from Open VSX can use the .vsix when Open VSX
+  # is behind. Running the workflow again replaces the .vsix and keeps the notes.
+  github-release:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package the extension
+        run: npx @vscode/vsce@^4 package --no-dependencies
+        working-directory: packages/vscode
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./packages/vscode/package.json').version")
+          TAG="v$VERSION"
+          VSIX="packages/vscode/durable-viz-$VERSION.vsix"
+          # A tag push must match the version in the packages, or the release would get the wrong file.
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "The tag is $GITHUB_REF_NAME, but the packages are at version $VERSION."
+            exit 1
+          fi
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {f=1; next} /^## \[/ {if (f) exit} f' CHANGELOG.md > section.md
+          if [ ! -s section.md ]; then
+            echo "CHANGELOG.md has no section for $VERSION."
+            exit 1
+          fi
+          {
+            echo "Install the CLI with \`npm install -g durable-viz@$VERSION\`. The VS Code extension is on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=gunnargrosch.durable-viz) and [Open VSX](https://open-vsx.org/extension/gunnargrosch/durable-viz). You can also install the attached \`.vsix\` with **Extensions: Install from VSIX...**."
+            echo
+            cat section.md
+          } > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$VSIX" --clobber
+          else
+            gh release create "$TAG" "$VSIX" --verify-tag --title "$TAG" --notes-file notes.md
+          fi
