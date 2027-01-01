@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEdges, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowNode } from './graph.js'
+import { buildEdges, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './graph.js'
+import { renderMermaid } from './renderers/mermaid.js'
 
 function makeNode(id: string, kind: NodeKind = 'step', extra: Partial<WorkflowNode> = {}): WorkflowNode {
   return { id, kind, label: id, ...extra }
@@ -166,5 +167,84 @@ describe('keepFirstUse', () => {
     const edges = buildEdges(nodes).map((edge) => `${edge.from}->${edge.to}`)
     assert.ok(edges.includes('all_3->step_1') && edges.includes('step_2->race_4'), edges.join(' '))
     assert.ok(edges.includes('race_4->node_end'))
+  })
+})
+
+describe('buildEdges loop jumps', () => {
+  const key = (edges: WorkflowEdge[]) => edges.map((edge) => `${edge.from}->${edge.to}${edge.label ? `[${edge.label}]` : ''}`)
+  // for (item of items) { step a; if (skip) continue|break; step b }, then step after
+  const loopWith = (guard: WorkflowNode): WorkflowNode[] => [
+    { id: 'node_start', kind: 'start', label: 'Start' },
+    { id: 'loop_1', kind: 'loop', label: 'loop', bodyCount: 3 },
+    { id: 'step_a', kind: 'step', label: 'a' },
+    guard,
+    { id: 'step_b', kind: 'step', label: 'b' },
+    { id: 'step_after', kind: 'step', label: 'after' },
+    { id: 'node_end', kind: 'end', label: 'End' },
+  ]
+
+  it('sends a continue guard back to the loop header', () => {
+    const edges = key(buildEdges(loopWith({ id: 'cond_g', kind: 'condition', label: 'skip', thenExits: true, loopJump: 'continue' })))
+    assert.ok(edges.includes('cond_g->loop_1[yes]'), edges.join(' '))
+    assert.ok(edges.includes('cond_g->step_b[no]'))
+    assert.ok(!edges.some((edge) => edge.startsWith('cond_g->node_end')))
+  })
+
+  it('sends a break guard past the loop', () => {
+    const edges = key(buildEdges(loopWith({ id: 'cond_g', kind: 'condition', label: 'stop', thenExits: true, loopJump: 'break' })))
+    assert.ok(edges.includes('cond_g->step_after[yes]'), edges.join(' '))
+    assert.ok(edges.includes('loop_1->step_after[done]'))
+  })
+
+  it('sends the last node of a branch that breaks past the loop', () => {
+    const nodes: WorkflowNode[] = [
+      { id: 'node_start', kind: 'start', label: 'Start' },
+      { id: 'loop_1', kind: 'loop', label: 'loop', bodyCount: 3 },
+      { id: 'cond_c', kind: 'condition', label: 'found', thenCount: 1, thenReturns: true },
+      { id: 'step_found', kind: 'step', label: 'record', loopJump: 'break' },
+      { id: 'step_b', kind: 'step', label: 'b' },
+      { id: 'step_after', kind: 'step', label: 'after' },
+      { id: 'node_end', kind: 'end', label: 'End' },
+    ]
+    const edges = key(buildEdges(nodes))
+    assert.ok(edges.includes('step_found->step_after[break]'), edges.join(' '))
+  })
+
+  it('sends the last node of a loop inside a returning branch back to the loop (DV-29)', () => {
+    const nodes: WorkflowNode[] = [
+      { id: 'node_start', kind: 'start', label: 'Start' },
+      { id: 'cond_e', kind: 'condition', label: 'failed', thenCount: 2, thenReturns: true },
+      { id: 'loop_1', kind: 'loop', label: 'comp of compensations', bodyCount: 1 },
+      { id: 'step_comp', kind: 'step', label: 'compensate' },
+      { id: 'step_ok', kind: 'step', label: 'confirm' },
+      { id: 'node_end', kind: 'end', label: 'End' },
+    ]
+    const edges = key(buildEdges(nodes))
+    assert.ok(edges.includes('step_comp->loop_1[next]'), edges.join(' '))
+    assert.ok(edges.includes('loop_1->node_end[done]'))
+    assert.ok(!edges.includes('step_comp->node_end'))
+  })
+
+  it('draws a continue inside a child context', () => {
+    const graph: WorkflowGraph = {
+      name: 'nested',
+      nodes: [
+        { id: 'node_start', kind: 'start', label: 'Start' },
+        {
+          id: 'child_1', kind: 'runInChildContext', label: 'batch', children: [
+            { id: 'loop_2', kind: 'loop', label: 'loop', bodyCount: 2 },
+            { id: 'cond_g', kind: 'condition', label: 'skip', thenExits: true, loopJump: 'continue' },
+            { id: 'step_b', kind: 'step', label: 'b' },
+          ],
+        },
+        { id: 'node_end', kind: 'end', label: 'End' },
+      ],
+      edges: [],
+    }
+    graph.edges = buildEdges(graph.nodes)
+    const mermaid = renderMermaid(graph, { clicks: false })
+    assert.match(mermaid, /cond_g -\.->\|&nbsp;&nbsp;yes&nbsp;&nbsp;\| loop_2/)
+    assert.match(mermaid, /step_b -\.->\|&nbsp;&nbsp;next&nbsp;&nbsp;\| loop_2/)
+    assert.doesNotMatch(mermaid, /cond_g -->[^\n]*node_end/)
   })
 })

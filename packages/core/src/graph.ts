@@ -70,6 +70,13 @@ export interface WorkflowNode {
   thenExits?: boolean
   /** Whether the run ends after this node (the branch it closes returns or throws), so the flow goes to End. */
   exits?: boolean
+  /**
+   * A `continue` or `break` of the innermost loop around this node, set together with
+   * `thenExits` (a guard such as `if (skip) continue`, whose "yes" jumps) or with `exits` (the
+   * last node of a branch that ends in `continue` or `break`). `continue` goes back to the loop
+   * header and `break` to whatever follows the loop, instead of to End.
+   */
+  loopJump?: 'continue' | 'break'
   /** For invoke nodes, the target function reference. */
   target?: string
   /** Retry strategy name if present. */
@@ -372,6 +379,43 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     return next ? { target: next, back: false } : undefined
   }
 
+  /**
+   * Whether the node at `index` is the last node of a loop body that sits inside a then-branch
+   * ending at the same node. The loop goes round again before the branch returns, so the node
+   * goes back to the loop header, not to End (DV-29).
+   */
+  const endsLoopInsideBranch = (index: number): boolean => {
+    const range = thenRanges.find((candidate) => candidate.end === index && candidate.returns)
+    if (!range) return false
+    for (const [loopIndex, endIndex] of loopEnds) {
+      if (endIndex === index && loopIndex >= range.start) return true
+    }
+    return false
+  }
+
+  /** Whether a loop that starts before `loopIndex` ends at `bodyEnd` too, so the branch goes round it. */
+  const enclosesLoopEnd = (loopIndex: number, bodyEnd: number): boolean => {
+    for (const [other, endIndex] of loopEnds) if (other < loopIndex && endIndex === bodyEnd) return true
+    return false
+  }
+
+  /** The innermost loop whose body holds the node at `index`, or -1. */
+  const enclosingLoop = (index: number): number => {
+    let innermost = -1
+    for (const [loopIndex, endIndex] of loopEnds) {
+      if (loopIndex < index && endIndex >= index && loopIndex > innermost) innermost = loopIndex
+    }
+    return innermost
+  }
+
+  /** Where a `continue` or `break` at `index` goes, or undefined outside a loop. */
+  const jumpTarget = (index: number, jump: 'continue' | 'break'): { target: WorkflowNode; back: boolean } | undefined => {
+    const loop = enclosingLoop(index)
+    if (loop < 0) return undefined
+    if (jump === 'continue') return { target: nodes[loop], back: true }
+    return flowAfter(loopEnds.get(loop) as number, loop) ?? (endNode ? { target: endNode, back: false } : undefined)
+  }
+
   const pushFlowEdge = (from: WorkflowNode, flow: { target: WorkflowNode; back: boolean } | undefined, label?: string) => {
     if (!flow) return
     const edge: WorkflowEdge = { from: from.id, to: flow.target.id }
@@ -412,14 +456,20 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // Enter the body, and exit to whatever follows it
       edges.push({ from: current.id, to: next.id })
       const bodyEnd = loopEnds.get(i) ?? i + 1
-      const exit = flowAfter(bodyEnd, i)
+      // A loop that ends a branch that returns ends the run when it's done.
+      const exit = thenTerminals.has(bodyEnd) && endNode && !enclosesLoopEnd(i, bodyEnd)
+        ? { target: endNode, back: false }
+        : flowAfter(bodyEnd, i)
       if (exit) {
         pushFlowEdge(current, exit, 'done')
       }
     } else if (current.kind === 'condition' && current.thenExits) {
       // Guard clause: "yes" ends the run, "no" carries on. At the end of a then-branch
-      // that returns, carrying on also ends the run.
-      if (endNode) edges.push({ from: current.id, to: endNode.id, label: 'yes' })
+      // that returns, carrying on also ends the run. A guard that continues or breaks a loop
+      // jumps there instead of ending the run.
+      const jump = current.loopJump ? jumpTarget(i, current.loopJump) : undefined
+      if (jump) pushFlowEdge(current, jump, 'yes')
+      else if (endNode) edges.push({ from: current.id, to: endNode.id, label: 'yes' })
       if (current.elseReturns && endNode) {
         edges.push({ from: current.id, to: endNode.id, label: 'no' })
       } else if (thenTerminals.has(i) && endNode) {
@@ -443,7 +493,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
         // inside the then-branch is skipped along with it.
         pushFlowEdge(current, flowAfter(noFrom, i), 'no')
       }
-    } else if (thenTerminals.has(i) || current.exits === true) {
+    } else if ((thenTerminals.has(i) || current.exits === true) && current.loopJump && jumpTarget(i, current.loopJump)) {
+      // The branch this node ends continues or breaks a loop
+      pushFlowEdge(current, jumpTarget(i, current.loopJump), current.loopJump === 'break' ? 'break' : undefined)
+    } else if ((thenTerminals.has(i) || current.exits === true) && !endsLoopInsideBranch(i)) {
       // Last node in a then-branch that returns — connect to End
       if (endNode) {
         edges.push({ from: current.id, to: endNode.id })
@@ -451,6 +504,14 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     } else {
       pushFlowEdge(current, flowAfter(jumpFrom(i)))
     }
+  }
+
+  // The last node has no node after it. At the top level it's End. In a child context, a branch
+  // or a loop body read on its own, it can end a loop body, and then it goes back to the loop.
+  const lastIndex = nodes.length - 1
+  if (lastIndex >= 0 && nodes[lastIndex].kind !== 'end') {
+    const back = flowAfter(lastIndex)
+    if (back?.back) pushFlowEdge(nodes[lastIndex], back)
   }
 
   return edges

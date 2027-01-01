@@ -840,3 +840,137 @@ func main() {
     assert.deepEqual(parser.parseFile(file).nodes.map((n) => n.label), ['Start', 'only', 'End'])
   })
 })
+
+describe('GoParser conditions that are not the workflow\'s (DV-22)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'go_step_checks.go'))
+
+  it('draws no condition for an if inside a step, a retry strategy, a wait strategy or a condition check', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'validate-order', 'charge', 'audit', 'poll-status', 'status == "failed"', 'ship', 'End',
+    ])
+  })
+
+  it('keeps the workflow\'s own condition', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> validate-order',
+      'validate-order -> charge',
+      'charge -> audit',
+      'audit -> poll-status',
+      'poll-status -> status == "failed"',
+      'status == "failed" -> End [yes]',
+      'status == "failed" -> ship [no]',
+      'ship -> End',
+    ])
+  })
+})
+
+describe('GoParser continue and break in a loop (DV-23)', () => {
+  it('draws a guard that continues as skipping the rest of the body', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_loop_skip.go'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'loop: _, record := range batch.Records', 'validate', 'validation.Skip', 'enrich', 'notify',
+      'loop: i := 0; i < batch.Pages; i++', 'fetch-page', 'page.IsLast', 'store-page', 'End',
+    ])
+    assert.ok(edges.includes('validation.Skip -> loop: _, record := range batch.Records [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('validation.Skip -> enrich [no]'))
+    assert.ok(!edges.includes('validation.Skip -> End [yes]'))
+    const guard = graph.nodes.find((node) => node.label === 'validation.Skip')
+    assert.equal(graph.edges.find((edge) => edge.from === guard?.id && edge.label === 'yes')?.style, 'back')
+  })
+
+  it('draws a break as leaving the loop', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_loop_skip.go'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('page.IsLast -> End [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('page.IsLast -> store-page [no]'))
+  })
+
+  it('sends a branch that ends with continue back to its loop, and a nested continue to the inner loop', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_loop_jump_branch.go'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('archive -> loop: _, record := range batch.Records [next]'), edges.join('\n'))
+    assert.ok(!edges.includes('archive -> End'))
+    assert.ok(edges.includes('part.Empty -> loop: _, part := range record.Parts [yes]'))
+    assert.ok(edges.includes('loop: _, part := range record.Parts -> index [done]'))
+  })
+
+  it('does not take a break inside a switch for a break of the loop', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'dv-go-'))
+    const file = resolve(dir, 'switch_break.go')
+    writeFileSync(file, `package main
+
+import "github.com/aws/aws-durable-execution-sdk-go/durable"
+
+func handler(ctx durable.Context, event Event) (string, error) {
+	for _, item := range event.Items {
+		switch item.Kind {
+		case "skip":
+			break
+		case "stop":
+			continue
+		}
+		durable.Step(ctx, "work", func(sc durable.StepContext) (string, error) { return item.ID, nil })
+	}
+	return "ok", nil
+}
+
+func main() {
+	durable.Start(handler)
+}
+`)
+    const graph = parser.parseFile(file)
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('item.Kind == "stop" -> loop: _, item := range event.Items [yes]'), edges.join('\n'))
+    assert.ok(!edges.some((edge) => edge.startsWith('item.Kind == "skip"')), edges.join('\n'))
+  })
+})
+
+describe('GoParser error handling and switch (DV-24)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'go_errors.go'))
+  const edges = edgeLines(graph)
+
+  it('draws no decision for an `if err != nil` that only returns', () => {
+    assert.ok(!graph.nodes.some((node) => node.label === 'err != nil' && node.thenCount === undefined))
+    assert.ok(edges.includes('reserve -> charge'))
+  })
+
+  it('draws a closure that only the error branch calls on that branch', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label).slice(0, 5), [
+      'Start', 'reserve', 'charge', 'err != nil', 'release-inventory',
+    ])
+    assert.ok(edges.includes('err != nil -> release-inventory [yes]'))
+    assert.ok(edges.includes('err != nil -> await-approval [no]'))
+    assert.ok(edges.includes('release-inventory -> End'))
+  })
+
+  it('draws an errors.Is branch with an else-if that only returns', () => {
+    assert.ok(edges.includes('errors.Is(err, durable.ErrCallbackTimeout) -> escalate [yes]'))
+    assert.ok(edges.includes('escalate -> approval == "approved"'))
+  })
+
+  it('draws each switch case as a condition, not as a sequence', () => {
+    assert.ok(edges.includes('approval == "approved" -> ship [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('approval == "approved" -> approval == "rejected" [no]'))
+    assert.ok(edges.includes('ship -> close'))
+    assert.ok(edges.includes('approval == "rejected" -> refund [yes]'))
+    assert.ok(edges.includes('approval == "rejected" -> review [no]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('review -> close'))
+  })
+})
+
+describe('GoParser if with an initializer (DV-24)', () => {
+  it('draws the operation that only the error branch runs on that branch', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_init_error.go'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(edges, [
+      'Start -> load',
+      'load -> err != nil',
+      'err != nil -> notify-invalid [yes]',
+      'err != nil -> save [no]',
+      'notify-invalid -> End',
+      'save -> End',
+    ])
+  })
+})

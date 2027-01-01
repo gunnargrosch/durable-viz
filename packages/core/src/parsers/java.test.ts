@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { JavaParser } from './java.js'
+import { buildEdges } from '../graph.js'
 
 const parser = new JavaParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -700,4 +701,250 @@ describe('JavaParser combinator members from enclosing blocks', () => {
     assert.equal(edge(cond.id, byLabel('mixed-failed').id)?.label, 'yes')
   })
 
+})
+
+describe('JavaParser published samples (aws-samples/serverless-patterns)', () => {
+  const published = resolve(
+    fixturesDir,
+    'published/serverless-patterns/lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable',
+  )
+  const labels = (nodes: { label: string }[]) => nodes.map((node) => node.label)
+  const edgeOf = (graph: ReturnType<typeof parser.parseFile>, from: string, to: string) =>
+    graph.edges.find((e) => e.from === from && e.to === to)
+
+  it('draws the operations of the helper methods a child context calls (DV-4)', () => {
+    const graph = parser.parseFile(resolve(published, 'suborchestration/OrderFulfillmentHandler.java'))
+    const children = graph.nodes.filter((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(children.map((n) => n.label), [
+      'payment-workflow', 'inventory-workflow', 'shipping-workflow', 'notification-workflow',
+    ])
+    assert.deepEqual(labels(children[0].children ?? []), ['authorize-card', 'fraud-check-delay', 'fraud-check', 'capture-payment'])
+    assert.deepEqual(labels(children[1].children ?? []), ['check-availability', 'reserve-stock'])
+    assert.deepEqual(labels(children[2].children ?? []), ['create-shipping-label', 'schedule-pickup', 'generate-tracking'])
+    assert.deepEqual(labels(children[3].children ?? []), ['send-order-confirmation', 'send-shipping-notification', 'notification-summary'])
+    // The helper operations are inside the children, not also on the main path.
+    assert.ok(!graph.nodes.some((n) => n.label === 'authorize-card'))
+  })
+
+  it('draws the operation in the ternary as a condition (DV-27)', () => {
+    const graph = parser.parseFile(resolve(published, 'suborchestration/OrderFulfillmentHandler.java'))
+    const [, cond, generate, validate] = graph.nodes
+    assert.equal(cond.kind, 'condition')
+    assert.equal(cond.label, 'not (event.containsKey("orderId"))')
+    assert.equal(generate.label, 'generate-order-id')
+    assert.equal(edgeOf(graph, cond.id, generate.id)?.label, 'yes')
+    assert.equal(edgeOf(graph, cond.id, validate.id)?.label, 'no')
+    assert.ok(edgeOf(graph, generate.id, validate.id))
+  })
+
+  it('draws the ternary in the other handlers too (DV-27)', () => {
+    for (const file of ['monitoring/JobMonitorHandler.java', 'humaninteraction/ApprovalWorkflowHandler.java']) {
+      const graph = parser.parseFile(resolve(published, file))
+      const cond = graph.nodes[1]
+      assert.equal(cond.kind, 'condition', file)
+      assert.match(cond.label, /^not \(event\.containsKey\("\w+"\)\)$/)
+      assert.match(graph.nodes[2].label, /^generate-/)
+    }
+    const processor = parser.parseFile(resolve(
+      fixturesDir,
+      'published/serverless-patterns/lambda-durable-order-workflow/java/cdk/src/main/java/com/example/OrderProcessor.java',
+    ))
+    assert.deepEqual(processor.nodes.map((n) => [n.kind, n.label]), [
+      ['start', 'Start'],
+      ['condition', 'not (input.containsKey("orderId"))'],
+      ['step', 'generate-order-id'],
+      ['step', 'validate-order'],
+      ['step', 'reserve-inventory'],
+      ['step', 'process-payment'],
+      ['wait', 'warehouse-processing'],
+      ['step', 'confirm-shipment'],
+      ['end', 'End'],
+    ])
+  })
+
+  it('draws no checks from inside a step function (DV-22)', () => {
+    const chaining = parser.parseFile(resolve(published, 'chaining/OrderProcessingHandler.java'))
+    assert.deepEqual(labels(chaining.nodes), [
+      'Start', 'validate-order', 'reserve-inventory', 'process-payment', 'ship-order', 'notify-customer', 'End',
+    ])
+    assert.equal(chaining.edges.length, 6)
+    assert.ok(chaining.edges.every((e) => e.label === undefined))
+
+    const batch = parser.parseFile(resolve(published, 'mapprocessing/BatchDataProcessorHandler.java'))
+    const map = batch.nodes.find((n) => n.kind === 'map')!
+    assert.deepEqual(labels(map.branches?.[0].nodes ?? []), ['validate-?', 'transform-?', 'store-?'])
+    assert.ok(!batch.nodes.some((n) => n.kind === 'condition'))
+  })
+
+  it('draws no checks from a retry strategy, a wait strategy or a condition check (DV-22)', () => {
+    const monitor = parser.parseFile(resolve(published, 'monitoring/JobMonitorHandler.java'))
+    assert.ok(monitor.nodes.some((n) => n.label === 'poll-job-status'))
+    assert.deepEqual(monitor.nodes.filter((n) => n.kind === 'condition').map((n) => n.label), ['not (event.containsKey("jobId"))'])
+
+    const payment = parser.parseFile(resolve(published, 'errorhandling/ResilientPaymentHandler.java'))
+    assert.deepEqual(
+      payment.nodes.filter((n) => n.kind === 'condition').map((n) => n.label),
+      ['on StepInterruptedException', 'on StepFailedException, PaymentGatewayException', 'on StepFailedException, InventoryUnavailableException'],
+    )
+    assert.deepEqual(
+      payment.nodes.filter((n) => n.kind === 'step').map((n) => n.label),
+      ['validate-payment', 'charge-payment', 'check-payment-status', 'reserve-inventory', 'refund-payment'],
+    )
+  })
+})
+
+describe('JavaParser helper methods', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaHelperMethods.java'))
+  const child = (label: string) => graph.nodes.find((n) => n.label === label)!
+
+  it('follows a helper that returns a generic type into a child context', () => {
+    assert.deepEqual(child('pay').children?.map((n) => n.label), ['authorize', 'capture'])
+  })
+
+  it('follows a helper called from a block lambda, and a helper that calls another helper', () => {
+    assert.deepEqual(child('ship').children?.map((n) => n.label), ['pack', 'label'])
+  })
+
+  it('follows a helper called straight from the handler, once', () => {
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label),
+      ['audit', 'finish'],
+    )
+  })
+})
+
+describe('JavaParser checks inside step functions and strategies', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaStepChecks.java'))
+
+  it('keeps only the condition in the handler flow', () => {
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label),
+      ['input.containsKey("notify")'],
+    )
+  })
+
+  it('still reads operations in a lambda that uses the context', () => {
+    assert.ok(graph.nodes.some((n) => n.label === 'each'))
+    assert.deepEqual(
+      graph.nodes.map((n) => n.label),
+      ['Start', 'validate', 'poll', 'input.containsKey("notify")', 'notify', 'each', 'End'],
+    )
+  })
+})
+
+describe('JavaParser ternary operations', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaTernary.java'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)!
+  const edge = (from: string, to: string) => graph.edges.find((e) => e.from === from && e.to === to)
+
+  it('draws an operation in the else branch under the negated condition', () => {
+    const cond = byLabel('not (input.containsKey("id"))')
+    assert.equal(edge(cond.id, byLabel('generate-id').id)?.label, 'yes')
+    assert.equal(edge(cond.id, byLabel('input.isEmpty()').id)?.label, 'no')
+  })
+
+  it('draws an operation in the then branch under the condition', () => {
+    const cond = byLabel('input.isEmpty()')
+    assert.equal(cond.thenCount, 1)
+    assert.equal(edge(cond.id, byLabel('default-mode').id)?.label, 'yes')
+    assert.equal(edge(cond.id, byLabel('input.containsKey("eu")').id)?.label, 'no')
+  })
+
+  it('draws operations in both branches with one condition', () => {
+    const cond = byLabel('input.containsKey("eu")')
+    assert.equal(graph.nodes.filter((n) => n.kind === 'condition' && n.label.includes('eu')).length, 1)
+    assert.equal(edge(cond.id, byLabel('eu-region').id)?.label, 'yes')
+    assert.equal(edge(cond.id, byLabel('us-region').id)?.label, 'no')
+    assert.equal(edge(byLabel('eu-region').id, byLabel('last').id)?.from, byLabel('eu-region').id)
+    assert.equal(edge(byLabel('eu-region').id, byLabel('us-region').id), undefined)
+  })
+
+  it('leaves a wildcard and a ternary in a call argument alone', () => {
+    assert.equal(graph.nodes.filter((n) => n.kind === 'condition').length, 3)
+  })
+})
+
+describe('JavaParser try blocks that return', () => {
+  it('sends the try path to End and the error path into the catch', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryReturns.java'))
+    const find = (label: string) => graph.nodes.find((n) => n.label === label)!
+    const cond = find('on CallbackException')
+    const end = graph.nodes.find((n) => n.kind === 'end')!
+    assert.ok(graph.edges.find((e) => e.from === find('resolve-incident').id && e.to === cond.id))
+    assert.equal(graph.edges.find((e) => e.from === cond.id && e.to === find('resolve-unacknowledged').id)?.label, 'yes')
+    assert.equal(graph.edges.find((e) => e.from === cond.id && e.to === end.id)?.label, 'no')
+    // The operation that only runs from the catch has no edge from the try's operation.
+    assert.equal(graph.edges.find((e) => e.from === find('resolve-incident').id && e.to === find('resolve-unacknowledged').id), undefined)
+  })
+
+  it('connects a catch that only returns to the flow', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryReturnsGuard.java'))
+    const cond = graph.nodes.find((n) => n.kind === 'condition')!
+    const charge = graph.nodes.find((n) => n.label === 'charge')!
+    assert.ok(graph.edges.find((e) => e.from === charge.id && e.to === cond.id))
+    assert.deepEqual(
+      graph.edges.filter((e) => e.from === cond.id).map((e) => e.label).sort(),
+      ['no', 'yes'],
+    )
+  })
+
+  it('draws no decision for a try with no durable work inside', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryNoDurable.java'))
+    assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'work', 'End'])
+  })
+})
+
+describe('JavaParser continue and break in loops', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaLoopJumps.java'))
+  const find = (label: string) => graph.nodes.find((n) => n.label === label)!
+  const edgeBetween = (from: string, to: string) => graph.edges.find((e) => e.from === from && e.to === to)
+  const loops = graph.nodes.filter((n) => n.kind === 'loop')
+
+  it('sends a guard continue back to the loop header', () => {
+    const guard = graph.nodes.find((n) => n.label === 'order.isCancelled()')!
+    assert.equal(guard.thenExits, true)
+    assert.equal(guard.loopJump, 'continue')
+    assert.equal(edgeBetween(guard.id, loops[0].id)?.label, 'yes')
+    assert.equal(graph.edges.some((e) => e.from === guard.id && e.to === graph.nodes.find((n) => n.kind === 'end')!.id), false)
+  })
+
+  it('sends a guard break to whatever follows the loop', () => {
+    const guard = graph.nodes.find((n) => n.label === 'order.isPoisoned()')!
+    assert.equal(guard.loopJump, 'break')
+    assert.equal(edgeBetween(guard.id, loops[1].id)?.label, 'yes')
+    assert.equal(edgeBetween(guard.id, find('charge').id)?.label, 'no')
+  })
+
+  it('sends a branch that works and then continues back to the loop header', () => {
+    const refresh = find('refresh')
+    assert.equal(refresh.loopJump, 'continue')
+    assert.ok(edgeBetween(refresh.id, loops[1].id))
+    assert.equal(edgeBetween(refresh.id, find('ship').id), undefined)
+  })
+
+  it('sends a branch that works and then breaks past the loop', () => {
+    const quarantine = find('quarantine')
+    assert.equal(quarantine.loopJump, 'break')
+    assert.equal(edgeBetween(quarantine.id, find('ship').id), undefined)
+    assert.ok(graph.edges.some((e) => e.from === quarantine.id && e.to !== loops[1].id && e.to !== find('ship').id))
+  })
+
+  it('draws a continue in a loop inside a child context', () => {
+    const child = find('batch')
+    const inner = child.children!
+    const loop = inner.find((n) => n.kind === 'loop')!
+    const guard = inner.find((n) => n.label === 'skipThis()')!
+    assert.equal(guard.loopJump, 'continue')
+    const edges = buildEdges(inner)
+    assert.equal(edges.find((e) => e.from === guard.id && e.to === loop.id)?.label, 'yes')
+  })
+
+  it('does not treat a break in a switch as a loop break', () => {
+    const quick = graph.nodes.find((n) => n.label === 'quick()')
+    assert.equal(quick?.loopJump, undefined)
+  })
+
+  it('keeps the steps after the loops', () => {
+    assert.ok(find('finish'))
+  })
 })

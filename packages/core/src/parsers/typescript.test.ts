@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { parseFile } from '../parser.js'
 import { TypeScriptParser } from './typescript.js'
+import { buildEdges } from '../graph.js'
 import { renderMermaid } from '../renderers/mermaid.js'
 
 const parser = new TypeScriptParser()
@@ -901,5 +903,195 @@ describe('TypeScriptParser combinators over members started in an enclosing bloc
     assert.deepEqual(members('mixed'), ['mixed-outer', 'mixed-inline'])
     assert.ok(!topLevel().includes('mixed-outer') && !topLevel().includes('mixed-inline'))
     assert.deepEqual(edgeLabels('mixed-recover'), ['End'])
+  })
+})
+
+describe('TypeScriptParser control flow from the published samples', () => {
+  const published = resolve(fixturesDir, 'published')
+  const orderProcessor = resolve(published, 'sample-lambda-durable-functions/Industry Solutions/Retail/OrderProcessing/lib/lambda/order-processor.ts')
+  const paymentProcessor = resolve(published, 'sample-lambda-durable-functions/Industry Solutions/Retail/OrderProcessing/lib/lambda/payment-processor.ts')
+  const orchestrator = resolve(published, 'serverless-patterns/lambda-durable-parallel-processing/nodejs/sam/src/orchestrator/index.js')
+  const flow = parser.parseFile(resolve(fixturesDir, 'typescript_control_flow.ts'))
+  const flowEdges = edgeLines(flow)
+  const labels = (graph: ReturnType<TypeScriptParser['parseFile']>) => graph.nodes.map((n) => n.label)
+
+  // DV-26
+  it('draws an unnamed array of branch functions as branches (orchestrator sample)', () => {
+    const graph = parser.parseFile(orchestrator)
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => b.name), ['check-inventory', 'validate-payment', 'calculate-shipping', 'calculate-tax'])
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [
+      ['check-inventory'], ['validate-payment'], ['calculate-shipping'], ['calculate-tax'],
+    ])
+    const lines = edgeLines(graph)
+    for (const name of ['check-inventory', 'validate-payment', 'calculate-shipping', 'calculate-tax']) {
+      assert.ok(lines.includes(`parallel -> ${name}`) || lines.includes(`parallel -> ${name} [${name}]`), name)
+      assert.ok(lines.includes(`${name} -> validate-results`), name)
+    }
+  })
+
+  it('reads a function array without a name in a handwritten case', () => {
+    const parallel = flow.nodes.find((n) => n.kind === 'parallel')
+    assert.equal(parallel?.label, 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['left'], ['right']])
+  })
+
+  // DV-24
+  it('draws a closure only the catch block calls on the catch path (order-processor sample)', () => {
+    const graph = parser.parseFile(orderProcessor)
+    const lines = edgeLines(graph)
+    const names = labels(graph)
+    assert.ok(names.indexOf('compensate-release-inventory') > names.indexOf('process-payment'))
+    assert.ok(!lines.includes('reserve-inventory -> compensate-release-inventory'))
+    assert.ok(lines.includes('reserve-inventory -> process-payment'))
+    // The catch decision is reached from the payment check, and its "no" path (the try returned) ends the run
+    assert.ok(lines.includes('!paymentResult.paymentApproved -> on error [no]'))
+    assert.ok(lines.includes('on error -> loop: const comp of compensations.reverse() [yes]'))
+    assert.ok(lines.includes('on error -> End [no]'))
+    // Each compensation goes round the loop again, and the loop ends the run when it's done (DV-29)
+    assert.ok(lines.includes('compensate-release-inventory -> loop: const comp of compensations.reverse() [next]'))
+    assert.ok(lines.includes('loop: const comp of compensations.reverse() -> End [done]'))
+  })
+
+  it('draws the same in a handwritten case', () => {
+    assert.ok(flowEdges.includes('charge -> on error'))
+    assert.ok(flowEdges.includes('on error -> loop: const entry of undo [yes]'))
+    assert.ok(flowEdges.includes('on error -> End [no]'))
+    assert.ok(flowEdges.includes('loop: const entry of undo -> compensate-release'))
+    assert.ok(!flowEdges.includes('reserve -> compensate-release'))
+    assert.ok(!flowEdges.includes('charge -> compensate-release'))
+  })
+
+  it('skips a try with no durable work (payment-processor sample)', () => {
+    const graph = parser.parseFile(paymentProcessor)
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label), ['on error'])
+    const lines = edgeLines(graph)
+    assert.ok(lines.includes('wait-for-payment-approval -> on error'))
+    assert.ok(lines.includes('on error -> End [yes]'))
+    assert.ok(lines.includes('on error -> End [no]'))
+  })
+
+  it('skips a try with no durable work in a handwritten case', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_try_plain.ts'))
+    assert.deepEqual(labels(graph), ['Start', 'load', 'save', 'End'])
+  })
+
+  // DV-22
+  it('keeps checks inside a step and its retry strategy out of the flow', () => {
+    assert.ok(!flow.nodes.some((n) => n.label === '!event.ok' || n.label === 'attempt > 3'))
+    assert.ok(flowEdges.includes('validate -> loop: const item of event.items'))
+  })
+
+  // DV-23
+  it('draws continue after a guard as a "yes" back to the loop', () => {
+    assert.ok(flowEdges.includes('loop: const item of event.items -> item.skip'))
+    assert.ok(flowEdges.includes('item.skip -> loop: const item of event.items [yes]'))
+    assert.ok(flowEdges.includes('item.skip -> enrich [no]'))
+    assert.ok(flowEdges.includes('notify -> loop: const item of event.items [next]'))
+  })
+
+  it('sends a guard that does work and then continues back to the loop', () => {
+    assert.ok(flowEdges.includes('!item.valid -> log-skip [yes]'))
+    assert.ok(flowEdges.includes('!item.valid -> store [no]'))
+    assert.ok(flowEdges.includes('log-skip -> loop: const item of event.more [next]'))
+    assert.ok(!flowEdges.includes('log-skip -> store'))
+  })
+
+  // DV-27
+  it('draws an operation in a ternary as conditional', () => {
+    assert.ok(flowEdges.includes('Start -> not (event.id)'))
+    assert.ok(flowEdges.includes('not (event.id) -> generate-id [yes]'))
+    assert.ok(flowEdges.includes('not (event.id) -> validate [no]'))
+    assert.ok(flowEdges.includes('generate-id -> validate'))
+  })
+
+  describe('continue and break in loops', () => {
+    const drawnGraph = (body: string) => {
+      const dir = mkdtempSync(resolve(tmpdir(), 'dv-jump-'))
+      const file = resolve(dir, 'wf.ts')
+      writeFileSync(file, `import { withDurableExecution, type DurableContext } from '@aws/durable-execution-sdk-js'
+export const handler = withDurableExecution(async (event: any, context: DurableContext) => {
+${body}
+})
+`)
+      try {
+        return parser.parseFile(file)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const drawn = (body: string) => edgeLines(drawnGraph(body))
+
+    it('sends a guard continue back to the loop', () => {
+      const edges = drawn(`for (const x of event.xs) {
+  if (x.skip) continue
+  await context.step('a', async () => x)
+}`)
+      assert.ok(edges.includes('x.skip -> loop: const x of event.xs [yes]'))
+      assert.ok(edges.includes('x.skip -> a [no]'))
+    })
+
+    it('sends a guard break past the loop', () => {
+      const edges = drawn(`for (const x of event.xs) {
+  if (x.stop) break
+  await context.step('a', async () => x)
+}
+await context.step('after', async () => 1)`)
+      assert.ok(edges.includes('x.stop -> after [yes]'))
+      assert.ok(edges.includes('x.stop -> a [no]'))
+    })
+
+    it('draws a branch that works and then continues', () => {
+      const edges = drawn(`while (event.more) {
+  if (event.bad) {
+    await context.step('log', async () => 1)
+    continue
+  }
+  await context.step('store', async () => 1)
+}`)
+      assert.ok(edges.includes('event.bad -> log [yes]'))
+      assert.ok(edges.includes('log -> loop: event.more [next]'))
+      assert.ok(edges.includes('event.bad -> store [no]'))
+    })
+
+    it('draws a branch that works and then breaks', () => {
+      const edges = drawn(`do {
+  if (event.done) {
+    await context.step('finish', async () => 1)
+    break
+  }
+  await context.step('work', async () => 1)
+} while (event.more)
+await context.step('after', async () => 1)`)
+      assert.ok(edges.includes('event.done -> finish [yes]'))
+      assert.ok(edges.includes('finish -> after [break]'))
+      assert.ok(edges.includes('event.done -> work [no]'))
+    })
+
+    it('draws continue inside a loop in a child context', () => {
+      const graph = drawnGraph(`await context.runInChildContext('batch', async (child: DurableContext) => {
+  for (const x of event.xs) {
+    if (x.skip) continue
+    await child.step('inner', async () => x)
+  }
+})`)
+      const children = graph.nodes.find((n) => n.kind === 'runInChildContext')!.children!
+      const byId = new Map(children.map((n) => [n.id, n.label]))
+      const edges = buildEdges(children).map((e) => `${byId.get(e.from)} -> ${byId.get(e.to)}${e.label ? ` [${e.label}]` : ''}`)
+      assert.ok(edges.includes('x.skip -> loop: const x of event.xs [yes]'))
+      assert.ok(edges.includes('x.skip -> inner [no]'))
+    })
+
+    it('does not treat a break in a switch as a loop break', () => {
+      const edges = drawn(`for (const x of event.xs) {
+  switch (x.kind) {
+    case 'a':
+      if (x.flag) break
+      break
+  }
+  await context.step('a', async () => x)
+}`)
+      assert.ok(!edges.some((edge) => edge.includes('[break]') || edge.startsWith('x.flag')))
+    })
   })
 })

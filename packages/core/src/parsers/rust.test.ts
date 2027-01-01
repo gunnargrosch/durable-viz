@@ -646,7 +646,9 @@ describe('RustParser combinators over members started in an enclosing block', ()
   it('draws a combinator matched on its result with its outer members', () => {
     assert.deepEqual(branchLabels('settle'), ['charge', 'notify'])
     assert.ok(graph.edges.some((e) => e.from === 'node_start' && e.to === node('settle').id))
-    assert.ok(edge('notify', 'compensate'))
+    // The match on the result is a decision: only the Err arm runs `compensate`.
+    assert.ok(edge('notify', 'settle is Err(_)'))
+    assert.ok(edge('settle is Err(_)', 'compensate'))
     assert.ok(!topLevel.includes('charge') && !topLevel.includes('notify'))
   })
 
@@ -680,5 +682,140 @@ describe('RustParser combinators over members started in an enclosing block', ()
     assert.deepEqual(branchLabels('mixed'), ['audit', 'inline'])
     assert.ok(!topLevel.includes('audit'))
     assert.ok(graph.edges.some((e) => e.from === node('audit').id && e.to === 'node_end'))
+  })
+})
+
+describe('RustParser conditions that are not the workflow\'s (DV-22)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_step_checks.rs'))
+
+  it('draws no condition for an if inside a step, a retry or wait strategy, or a condition check', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'validate-order', 'charge', 'audit', 'poll-status', 'status == "failed"', 'ship', 'End',
+    ])
+  })
+
+  it('draws no condition for a strategy closure kept in a variable', () => {
+    assert.ok(!graph.nodes.some((node) => node.label.includes('attempt')))
+  })
+
+  it('keeps the workflow\'s own condition', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> validate-order',
+      'validate-order -> charge',
+      'charge -> audit',
+      'audit -> poll-status',
+      'poll-status -> status == "failed"',
+      'status == "failed" -> End [yes]',
+      'status == "failed" -> ship [no]',
+      'ship -> End',
+    ])
+  })
+})
+
+describe('RustParser continue and break in a loop (DV-23)', () => {
+  it('draws a guard that continues as skipping the rest of the body', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_loop_skip.rs'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'loop: record in &batch.records', 'validate', 'validation.skip', 'enrich', 'notify',
+      'loop: i in 0..batch.pages', 'fetch-page', 'page.is_last', 'store-page', 'End',
+    ])
+    assert.ok(edges.includes('validation.skip -> loop: record in &batch.records [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('validation.skip -> enrich [no]'))
+    assert.ok(!edges.includes('validation.skip -> End [yes]'))
+    const guard = graph.nodes.find((node) => node.label === 'validation.skip')
+    assert.equal(graph.edges.find((edge) => edge.from === guard?.id && edge.label === 'yes')?.style, 'back')
+  })
+
+  it('draws a break as leaving the loop', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_loop_skip.rs'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('page.is_last -> End [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('page.is_last -> store-page [no]'))
+  })
+
+  it('sends a branch that ends with continue back to its loop, in a labeled loop too', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_loop_jump_branch.rs'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('archive -> loop: record in &batch.records [next]'), edges.join('\n'))
+    assert.ok(!edges.includes('archive -> End'))
+    assert.ok(edges.includes('part.empty -> loop: part in &record.parts [yes]'))
+    assert.ok(edges.includes('loop: part in &record.parts -> index [done]'))
+  })
+
+  it('reads break and continue in a bare loop', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_match_guards.rs'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('item.done -> try-charge [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('item.skip -> loop [yes]'))
+    assert.ok(edges.includes('item.skip -> handle [no]'))
+  })
+})
+
+describe('RustParser error handling and match (DV-24)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_errors.rs'))
+  const edges = edgeLines(graph)
+
+  it('draws the operation in the header of an if let before its condition', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label).slice(0, 5), [
+      'Start', 'reserve', 'charge', 'let Err(error) = charge', 'release-inventory',
+    ])
+    assert.ok(edges.includes('charge -> let Err(error) = charge'), edges.join('\n'))
+  })
+
+  it('draws a closure that only the error branch calls on that branch', () => {
+    assert.ok(edges.includes('let Err(error) = charge -> release-inventory [yes]'))
+    assert.ok(edges.includes('let Err(error) = charge -> await-approval [no]'))
+    assert.ok(edges.includes('release-inventory -> End'))
+    assert.ok(!edges.includes('Start -> release-inventory'))
+  })
+
+  it('draws each match arm as a condition, not as a sequence', () => {
+    assert.ok(edges.includes('approval is Ok(decision) if decision == "approved" -> ship [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('approval is Ok(decision) if decision == "approved" -> approval is Ok(_) [no]'))
+    assert.ok(edges.includes('ship -> close'))
+    assert.ok(edges.includes('approval is Ok(_) -> refund [yes]'))
+    assert.ok(edges.includes('refund -> End'))
+    assert.ok(edges.includes('approval is Err(_) -> escalate [yes]'))
+    assert.ok(edges.includes('approval is Err(_) -> close [no]'))
+    assert.ok(edges.includes('escalate -> close'))
+  })
+
+  it('draws no decision for an Err arm that only passes the error on, and one for an Err arm that answers', () => {
+    const guards = parser.parseFile(resolve(fixturesDir, 'rust_match_guards.rs'))
+    const labels = guards.nodes.map((node) => node.label)
+    assert.ok(!labels.some((label) => label.includes('serde_json')))
+    assert.ok(!labels.some((label) => label.includes('validate(')))
+    assert.ok(labels.includes('parse(&event) is Err(_)'))
+    const edges = edgeLines(guards)
+    assert.ok(edges.includes('parse(&event) is Err(_) -> End [yes]'))
+    assert.ok(edges.includes('try-charge -> try-charge is Err(_)'))
+    assert.ok(edges.includes('try-charge is Err(_) -> refund [yes]'))
+  })
+})
+
+describe('RustParser an operation in an if or match expression (DV-27)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_if_expression.rs'))
+  const edges = edgeLines(graph)
+
+  it('draws the operation of a branch as conditional', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start',
+      'not (let Some(id) = event.id.clone())', 'generate-order-id',
+      'event.express', 'label-express',
+      'event.tier.as_str() is "gold"', 'price-gold',
+      'event.tier.as_str() is not "gold" | "silver"', 'price-default',
+      'ship', 'End',
+    ])
+    assert.ok(edges.includes('not (let Some(id) = event.id.clone()) -> generate-order-id [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('not (let Some(id) = event.id.clone()) -> event.express [no]'))
+    assert.ok(edges.includes('event.express -> label-express [yes]'))
+    assert.ok(edges.includes('event.express -> event.tier.as_str() is "gold" [no]'))
+  })
+
+  it('leaves out the operation for a value that another arm handles', () => {
+    assert.ok(edges.includes('event.tier.as_str() is not "gold" | "silver" -> price-default [yes]'))
+    assert.ok(edges.includes('event.tier.as_str() is not "gold" | "silver" -> ship [no]'))
+    assert.ok(edges.includes('price-gold -> ship'))
   })
 })

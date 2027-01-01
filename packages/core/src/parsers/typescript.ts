@@ -14,6 +14,9 @@ import {
   Node,
   type Block,
   type IfStatement,
+  type BreakStatement,
+  type ContinueStatement,
+  type ConditionalExpression,
   type ForStatement,
   type ForOfStatement,
   type ForInStatement,
@@ -743,7 +746,7 @@ function buildStaticBranch(element: Node, scope: BranchScope, dynamic: boolean):
   const resolved = funcNode === element && Node.isObjectLiteralExpression(element)
     ? undefined
     : resolveBranchFunction(funcNode, scope.microvm)
-  const branchName = explicitName ?? resolved?.name ?? 'branch'
+  let branchName = explicitName ?? resolved?.name ?? 'branch'
 
   let nodes: WorkflowNode[]
   if (resolved) {
@@ -760,6 +763,9 @@ function buildStaticBranch(element: Node, scope: BranchScope, dynamic: boolean):
       scope.microvmHandles,
     )
   }
+
+  // An unnamed branch takes the name of the operation it runs.
+  if (!explicitName && !resolved?.name && nodes.length > 0 && nodes[0].label) branchName = nodes[0].label
 
   if (nodes.length === 0) {
     nodes = [{
@@ -795,7 +801,11 @@ function extractParallelBranches(
   const branches: WorkflowBranch[] = []
   const scope: BranchScope = { contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles }
   const args = call.getArguments()
-  const secondArg = args[1]
+  // `parallel(name, branches)` or the unnamed `parallel(branches)`.
+  const secondArg = args[0] && literalValue(args[0]) === undefined && args.length > 0 &&
+    (Node.isArrayLiteralExpression(unwrapExpression(args[0])) || codeText(args[0]).includes('.map('))
+    ? args[0]
+    : args[1]
 
   // Pattern: items.map(...) building the branch list: dynamic branches
   if (kind === 'parallel' && secondArg && codeText(secondArg).includes('.map(')) {
@@ -933,6 +943,80 @@ interface Clause {
   returns: boolean
   /** Source line of the clause header. */
   line: number
+}
+
+/** Closures whose durable calls are drawn where the catch block calls them, not where they are defined. */
+let deferredClosures: Set<Node> | undefined
+/** Closure name (property or variable) to function, for the catch block being read. */
+let calledClosures: Map<string, FunctionLike> | undefined
+
+/** The name a call goes by: `run()` gives "run", `comp.fn()` gives "fn". */
+function calleeName(call: CallExpression): string | undefined {
+  const expr = call.getExpression()
+  if (Node.isIdentifier(expr)) return expr.getText()
+  if (Node.isPropertyAccessExpression(expr)) return expr.getName()
+  return undefined
+}
+
+/**
+ * Functions defined in the try block as an object property or a variable
+ * (`{ fn: async () => ... }`, `const undo = () => ...`) that the catch block calls by name.
+ */
+function findDeferredClosures(tryBlock: Block, catchBlock: Block): Map<string, FunctionLike> {
+  const called = new Set(catchBlock.getDescendantsOfKind(SyntaxKind.CallExpression).map(calleeName).filter((n): n is string => !!n))
+  const found = new Map<string, FunctionLike>()
+  if (called.size === 0) return found
+  const consider = (name: string | undefined, init: Node | undefined) => {
+    if (!name || !init || !called.has(name) || found.has(name)) return
+    const fn = unwrapExpression(init)
+    if (Node.isArrowFunction(fn) || Node.isFunctionExpression(fn)) found.set(name, fn)
+  }
+  for (const prop of tryBlock.getDescendantsOfKind(SyntaxKind.PropertyAssignment)) consider(prop.getName(), prop.getInitializer())
+  for (const decl of tryBlock.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) consider(decl.getName(), decl.getInitializer())
+  return found
+}
+
+/** Whether a call sits inside a closure that runs later, somewhere else. */
+function insideDeferredClosure(call: CallExpression): boolean {
+  if (!deferredClosures) return false
+  return call.getAncestors().some((ancestor) => deferredClosures!.has(ancestor))
+}
+
+/**
+ * Conditional expressions in a statement that sit in the statement's own flow (not inside
+ * a function or another call's arguments) and hold a durable-looking call on either side.
+ */
+function ternariesWithOperations(stmt: Node): ConditionalExpression[] {
+  const found: ConditionalExpression[] = []
+  for (const ternary of stmt.getDescendantsOfKind(SyntaxKind.ConditionalExpression)) {
+    const ancestors = ternary.getAncestors()
+    const limit = ancestors.indexOf(stmt)
+    const between = limit < 0 ? ancestors : ancestors.slice(0, limit)
+    if (between.some((a) => Node.isCallExpression(a) || Node.isArrowFunction(a) || Node.isFunctionExpression(a) || Node.isConditionalExpression(a))) continue
+    const sides = [ternary.getWhenTrue(), ternary.getWhenFalse()]
+    const hasCall = (n: Node) => Node.isCallExpression(n) || n.getDescendantsOfKind(SyntaxKind.CallExpression).length > 0
+    if (sides.some(hasCall)) found.push(ternary)
+  }
+  return found
+}
+
+/**
+ * `continue` or `break` that jumps a loop: unlabeled, and for `break` not inside a `switch`
+ * that sits within the loop (that break leaves the switch).
+ */
+function loopJumpOf(statement: Node | undefined): 'continue' | 'break' | undefined {
+  if (!statement) return undefined
+  const kind = statement.getKind()
+  if (kind === SyntaxKind.ContinueStatement) {
+    return (statement as ContinueStatement).getLabel() ? undefined : 'continue'
+  }
+  if (kind !== SyntaxKind.BreakStatement || (statement as BreakStatement).getLabel()) return undefined
+  for (let parent = statement.getParent(); parent; parent = parent.getParent()) {
+    if (LOOP_KINDS.has(parent.getKind())) return 'break'
+    if (parent.getKind() === SyntaxKind.SwitchStatement) return undefined
+    if (Node.isFunctionLikeDeclaration(parent) || Node.isArrowFunction(parent)) return undefined
+  }
+  return undefined
 }
 
 /** Whether a block or single statement ends with return or throw. */
@@ -1224,7 +1308,36 @@ function extractFromBlock(
     }
   }
 
+  /** Read a loop body. */
+  const extractLoopBody = (body: Node[]): WorkflowNode[] => {
+    const nodes = extractFromBlock(body, contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles, scopes)
+    // A loop whose only nodes are guards that jump has no durable work, so it is not drawn.
+    return nodes.every((node) => node.kind === 'condition' && node.thenExits && node.loopJump) ? [] : nodes
+  }
+
   for (const stmt of statements) {
+    // `if (x) continue` and `if (x) break` in a loop: the branch goes back to the loop or out of it
+    if (Node.isIfStatement(stmt) && !stmt.getElseStatement()) {
+      const thenStatements = getChildStatements(stmt.getThenStatement())
+      const jump = loopJumpOf(thenStatements[thenStatements.length - 1])
+      if (jump) {
+        const thenNodes = extractFromBlock(thenStatements.slice(0, -1), contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles, scopes)
+        const label = conditionLabel(stmt.getExpression())
+        const cond: WorkflowNode = { id: nextId('cond'), kind: 'condition', label, condition: label, sourceLine: lineOf(stmt) }
+        const last = thenNodes[thenNodes.length - 1]
+        if (thenNodes.length === 0) {
+          cond.thenExits = true
+          cond.loopJump = jump
+        } else {
+          cond.thenCount = thenNodes.length
+          cond.thenReturns = true
+          if (last.kind !== 'condition') last.loopJump = jump
+        }
+        nodes.push(cond, ...thenNodes)
+        continue
+      }
+    }
+
     // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
       const clauses = readIfChain(stmt as IfStatement, extractClause)
@@ -1237,18 +1350,38 @@ function extractFromBlock(
     // try / catch / finally: the catch block is a branch that may end the run
     if (stmt.getKind() === SyntaxKind.TryStatement) {
       const tryStmt = stmt as TryStatement
-      nodes.push(...extractClause(tryStmt.getTryBlock()).nodes)
       const catchClause = tryStmt.getCatchClause()
-      if (catchClause) {
-        const catchBlock = catchClause.getBlock()
+      const catchBlock = catchClause?.getBlock()
+
+      // A closure in the try block that only the catch block calls runs on the catch path.
+      const deferred = catchBlock ? findDeferredClosures(tryStmt.getTryBlock(), catchBlock) : new Map<string, FunctionLike>()
+      const outerDeferred = deferredClosures
+      const outerCalled = calledClosures
+      deferredClosures = new Set([...(outerDeferred ?? []), ...deferred.values()])
+      const tryNodes = extractClause(tryStmt.getTryBlock()).nodes
+      deferredClosures = outerDeferred
+      nodes.push(...tryNodes)
+
+      if (catchClause && catchBlock) {
+        calledClosures = deferred.size > 0 ? new Map([...(outerCalled ?? []), ...deferred]) : outerCalled
         const catchNodes = extractClause(catchBlock).nodes
-        nodes.push(...emitClauseChain([{
-          kind: 'catch',
-          condition: 'on error',
-          nodes: catchNodes,
-          returns: endsRun(catchBlock),
-          line: lineOf(catchClause),
-        }]))
+        calledClosures = outerCalled
+        // A try with no durable work and a catch with none has nothing to draw.
+        if (tryNodes.length > 0 || catchNodes.length > 0) {
+          const chain = emitClauseChain([{
+            kind: 'catch',
+            condition: 'on error',
+            nodes: catchNodes,
+            returns: endsRun(catchBlock),
+            line: lineOf(catchClause),
+          }])
+          // A return at the end of the try block ends the run when nothing throws.
+          if (endsRun(tryStmt.getTryBlock())) {
+            const condition = chain.find((node) => node.kind === 'condition')
+            if (condition) condition.elseReturns = true
+          }
+          nodes.push(...chain)
+        }
       }
       const finallyBlock = tryStmt.getFinallyBlock()
       if (finallyBlock) nodes.push(...extractClause(finallyBlock).nodes)
@@ -1260,16 +1393,7 @@ function extractFromBlock(
       const loop = stmt as LoopStatement
       const { header, iterations, iterable } = describeLoop(loop)
 
-      const bodyNodes = extractFromBlock(
-        getChildStatements(loop.getStatement()),
-        contextNames,
-        durableFunctions,
-        visited,
-        sourceFile,
-        microvm,
-        microvmHandles,
-        scopes,
-      )
+      const bodyNodes = extractLoopBody(getChildStatements(loop.getStatement()))
 
       if (bodyNodes.length > 0) {
         // A durable call in the iterable (for await ... of await ctx.step(...)) runs once, before the loop
@@ -1299,8 +1423,36 @@ function extractFromBlock(
 
     const countBefore = nodes.length
 
+    // `cond ? await ctx.step(...) : x` runs the operation on one side only.
+    const pendingTernaries: { position: number; emit: () => WorkflowNode[] }[] = []
+    for (const ternary of ternariesWithOperations(stmt)) {
+      const whenTrue = ternary.getWhenTrue()
+      const whenFalse = ternary.getWhenFalse()
+      const trueNodes = extractClause(whenTrue).nodes
+      const falseNodes = extractClause(whenFalse).nodes
+      if (trueNodes.length === 0 && falseNodes.length === 0) continue
+      for (const side of [whenTrue, whenFalse]) {
+        for (const inner of side.getDescendantsOfKind(SyntaxKind.CallExpression)) consumed.add(inner.getStart())
+        if (Node.isCallExpression(side)) consumed.add(side.getStart())
+      }
+      pendingTernaries.push({
+        position: whenTrue.getStart(),
+        emit: () => emitClauseChain([
+          { kind: 'if', condition: conditionLabel(ternary.getCondition()), nodes: trueNodes, returns: false, line: lineOf(ternary) },
+          { kind: 'else', nodes: falseNodes, returns: false, line: lineOf(ternary) },
+        ]),
+      })
+    }
+    const flushTernaries = (before: number) => {
+      while (pendingTernaries.length > 0 && pendingTernaries[0].position <= before) {
+        nodes.push(...pendingTernaries.shift()!.emit())
+      }
+    }
+
     for (const call of calls) {
+      flushTernaries(call.getStart())
       if (consumed.has(call.getStart())) continue
+      if (insideDeferredClosure(call)) continue
 
       // --- Combinators: promise.all and relatives wait on operations that run together ---
       const combinator = buildCombinator(call)
@@ -1484,7 +1636,20 @@ function extractFromBlock(
         // --- Function-reference following ---
         // Check if this is a call to a helper function that uses DurableContext.
         const calledName = resolveCalledFunctionName(call)
-        if (calledName && durableFunctions.has(calledName) && !visited.has(calledName)) {
+        const closure = calledClosures?.get(calleeName(call) ?? '')
+        if (closure && !visited.has(`closure:${closure.getStart()}`)) {
+          const guard = `closure:${closure.getStart()}`
+          visited.add(guard)
+          const closureBody = closure.getBody()
+          const previous = deferredClosures
+          deferredClosures = undefined
+          nodes.push(...extractFromBlock(
+            Node.isBlock(closureBody) ? closureBody.getStatements() : closureBody ? [closureBody] : [],
+            contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles,
+          ))
+          deferredClosures = previous
+          visited.delete(guard)
+        } else if (calledName && durableFunctions.has(calledName) && !visited.has(calledName)) {
           markDescendants(call, consumed)
           const entry = durableFunctions.get(calledName)!
           visited.add(calledName)
@@ -1508,6 +1673,8 @@ function extractFromBlock(
         }
       }
     }
+
+    flushTernaries(Infinity)
 
     // Remember `const x = context.step(...)` (started, not awaited) so a combinator can claim it
     if (Node.isVariableStatement(stmt)) {

@@ -635,3 +635,306 @@ describe('PythonParser options of nested calls', () => {
     assert.equal(outer?.completionConfig, 'first successful')
   })
 })
+
+const publishedDir = resolve(fixturesDir, 'published')
+const fromPatterns = (path: string) => resolve(publishedDir, 'serverless-patterns', path)
+const fromSamples = (path: string) => resolve(publishedDir, 'sample-lambda-durable-functions', path)
+const fromAiWorkflows = (path: string) => resolve(publishedDir, 'sample-ai-workflows-in-aws-lambda-durable-functions', path)
+
+/** Edges as `from -> to [label]`, with `(back)` on edges that return to a loop. Node labels must be unique. */
+function flowEdges(graph: ReturnType<PythonParser['parseFile']>): string[] {
+  const labels = new Map<string, string>()
+  const visit = (nodes: typeof graph.nodes) => {
+    for (const node of nodes) {
+      labels.set(node.id, node.label)
+      visit(node.children ?? [])
+      for (const branch of node.branches ?? []) visit(branch.nodes)
+    }
+  }
+  visit(graph.nodes)
+  return graph.edges.map((edge) => {
+    const label = edge.label ? ` [${edge.label}]` : ''
+    return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${label}${edge.style === 'back' ? ' (back)' : ''}`
+  })
+}
+
+const operationLabels = (graph: ReturnType<PythonParser['parseFile']>) =>
+  graph.nodes.filter((n) => !['start', 'end', 'condition', 'loop'].includes(n.kind)).map((n) => n.label)
+
+describe('PythonParser decorators around @durable_execution (DV-19)', () => {
+  it('finds a handler with decorators above and below it, with multi-line arguments', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_decorators.py'))
+    assert.deepEqual(operationLabels(graph), ['first', 'second'])
+  })
+
+  it('reads handler defaults through a decorator and an async def', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_decorators_args.py'))
+    assert.deepEqual(operationLabels(graph), ['only'])
+    assert.equal(graph.nodes.find((n) => n.label === 'only')?.stepSemantics, 'AtMostOncePerRetry')
+  })
+
+  it('draws the payment processor with @metrics.log_metrics below the decorator', () => {
+    const graph = parser.parseFile(fromSamples('Industry Solutions/Financial Services (FSI)/PaymentProcessing/payment_processor.py'))
+    assert.deepEqual(operationLabels(graph), ['validate-payment', 'stripe-payment-result', 'create-payment-intent'])
+    assert.deepEqual(graph.nodes.map((n) => n.kind === 'condition' ? n.label : undefined).filter(Boolean), [
+      'not (is_timeout_sim)',
+      'intent.get("declined")',
+      'on CallbackError',
+      'event_type == "payment_intent.succeeded"',
+    ])
+  })
+})
+
+describe('PythonParser multi-line strings and comments (DV-20, DV-25, DV-28)', () => {
+  it('keeps the body past triple-quoted strings that start lines in column 0', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_multiline_strings.py'))
+    assert.deepEqual(operationLabels(graph), ['before', 'wait-for-approval', 'after'])
+  })
+
+  it('ignores durable calls in docstrings, raw strings and comments', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_multiline_strings.py'))
+    assert.ok(!graph.nodes.some((n) => n.kind === 'invoke' || n.kind === 'wait'))
+  })
+
+  it('draws the callback and process-decision after the SNS message of the human approval sample', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-human-approval/python/sam/src/lambda_function.py'))
+    assert.deepEqual(operationLabels(graph), ['validate-request', 'wait-for-approval', 'process-decision'])
+    assert.ok(flowEdges(graph).includes('wait-for-approval -> process-decision'))
+  })
+
+  it('draws no phantom invoke from the docstring of the saga workflow', () => {
+    const graph = parser.parseFile(fromPatterns('saga-pattern-lambda-durable-functions/python/cdk/saga-pattern-cdk/lambda/saga-workflow/index.py'))
+    assert.ok(!graph.nodes.some((n) => n.label === 'invoke'))
+    assert.equal(operationLabels(graph)[0], 'generate-ids')
+  })
+
+  it('draws no phantom step from the docstring of the hitl workflow', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-hitl/python/sam/src/workflow/app.py'))
+    assert.deepEqual(operationLabels(graph), ['approval_callback'])
+  })
+
+  it('draws the judge step after the map in llm_as_judge, past a nested def with a column-0 string', () => {
+    const graph = parser.parseFile(fromAiWorkflows('python/src/llm_as_judge.py'))
+    assert.deepEqual(operationLabels(graph), ['Get candidate answers', 'judge'])
+    assert.deepEqual(flowEdges(graph).filter((edge) => edge.includes('judge')), ['branch -> judge', 'judge -> End'])
+  })
+})
+
+describe('PythonParser positional operation names (DV-21)', () => {
+  it('reads the name from its place in each SDK signature', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_positional_names.py'))
+    const top = graph.nodes.filter((n) => !['start', 'end'].includes(n.kind)).map((n) => `${n.kind}:${n.label}`)
+    assert.deepEqual(top, [
+      'step:generate joke',
+      'step:review ?',
+      'wait:pause',
+      'wait:wait',
+      'map:map items',
+      'parallel:fan out',
+      'runInChildContext:child work',
+      'waitForCallback:await human',
+      'createCallback:callback-name',
+      'waitForCondition:poll job',
+      'step:keyword wins',
+      'step:fn',
+    ])
+  })
+
+  it('reads positional names of operations inside a child context and parallel branches', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_positional_names.py'))
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((n) => n.label), ['inner'])
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => b.nodes[0].label), ['a', 'b'])
+  })
+
+  it('shows the names in the seven ai-workflows samples', () => {
+    const labels = (file: string) => operationLabels(parser.parseFile(fromAiWorkflows(`python/src/${file}`)))
+    assert.deepEqual(labels('prompt_chaining.py'), ['generate joke', 'review joke'])
+    assert.deepEqual(labels('human_review.py'), ['extract fields', 'Await Human review'])
+    assert.deepEqual(labels('structured_output.py'), ['extract'])
+    assert.deepEqual(labels('parallel_invocation.py'), ['Get perspectives'])
+    assert.deepEqual(labels('llm_as_judge.py'), ['Get candidate answers', 'judge'])
+    assert.deepEqual(labels('durable_strands_agent.py'), ['strands agent'])
+    assert.deepEqual(labels('agent.py'), ['converse', 'tool:?'])
+  })
+})
+
+describe('PythonParser checks inside step functions (DV-22)', () => {
+  it('draws no condition from a step function, a retry strategy or a status check', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_step_function_checks.py'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label), ['event.get("premium")'])
+    assert.deepEqual(operationLabels(graph), ['validate', 'premium', 'finish'])
+    assert.deepEqual(flowEdges(graph), [
+      'Start -> validate',
+      'validate -> event.get("premium")',
+      'event.get("premium") -> premium [yes]',
+      'event.get("premium") -> finish [no]',
+      'premium -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('leaves the div_nums check out of the parallel execution sample', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-parallel-execution/python/sam/src/lambda_function.py'))
+    assert.ok(!graph.nodes.some((n) => n.label === 'num2 == 0'))
+    assert.deepEqual(graph.nodes.find((n) => n.kind === 'parallel')?.branches?.map((b) => b.name), ['addition', 'subtraction', 'multiplication', 'division'])
+  })
+
+  it('leaves the validate_webhook check out of the webhook sample', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-webhook/python/sam/src/webhook_processor.py'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'condition'), [])
+    assert.deepEqual(operationLabels(graph), ['validate-webhook', 'process-business-logic', 'finalize-processing'])
+  })
+})
+
+describe('PythonParser continue and break in a loop body (DV-23)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_continue_break.py'))
+  const edges = flowEdges(graph)
+  const records = 'loop: record in event["records"]'
+
+  it('sends "yes" of a guard that only continues back to the loop, and "no" on into the body', () => {
+    assert.ok(edges.includes(`check.get("skip") -> ${records} [yes] (back)`))
+    assert.ok(edges.includes('check.get("skip") -> not check["ok"] [no]'))
+  })
+
+  it('sends a branch that does work and then continues back to the loop, past the rest of the body', () => {
+    assert.ok(edges.includes('not check["ok"] -> reject [yes]'))
+    assert.ok(edges.includes('not check["ok"] -> enrich [no]'))
+    assert.ok(edges.includes(`reject -> ${records} [next] (back)`))
+    assert.ok(edges.includes(`notify -> ${records} [next] (back)`))
+    assert.ok(!edges.includes('reject -> enrich'))
+  })
+
+  it('handles an inline continue and a continue that ends the body', () => {
+    assert.ok(edges.includes('other.hidden -> loop: other in event["others"] [yes] (back)'))
+    assert.ok(edges.includes('other.hidden -> handle [no]'))
+    assert.ok(edges.includes('other.last -> loop: other in event["others"] [yes] (back)'))
+  })
+
+  it('sends "yes" of a break guard to what follows the loop, and a branch that breaks after its work', () => {
+    const breaks = flowEdges(parser.parseFile(resolve(fixturesDir, 'python_break.py')))
+    assert.ok(breaks.includes('status["done"] -> loop: True [yes]'))
+    assert.ok(breaks.includes('status["done"] -> pause [no]'))
+    assert.ok(breaks.includes('status["failed"] -> loop: True [yes]'))
+    assert.ok(breaks.includes('status["failed"] -> loop: job in event["jobs"] [no] (back)'))
+    assert.ok(breaks.includes('result["ok"] -> save [yes]'))
+    assert.ok(breaks.includes('save -> finish [break]'))
+    assert.ok(breaks.includes('backoff -> loop: True [next] (back)'))
+  })
+
+  it('draws the skip in the ddb-streams processor', () => {
+    const streams = parser.parseFile(fromPatterns('lambda-durable-ddb-streams/python/sam/src/processor.py'))
+    const lines = flowEdges(streams)
+    const loop = 'loop: record in event.get("Records", [])'
+    assert.deepEqual(operationLabels(streams), ['validate_record', 'enrich_record', 'send_notification'])
+    assert.ok(lines.includes('validate_record -> validation.get("skip_processing")'))
+    assert.ok(lines.includes(`validation.get("skip_processing") -> ${loop} [yes] (back)`))
+    assert.ok(lines.includes('validation.get("skip_processing") -> enrich_record [no]'))
+  })
+
+  it('draws the skip in the esm-and-chaining handler', () => {
+    const chaining = parser.parseFile(fromPatterns('lambda-durable-esm-and-chaining/python/sam/src/durable_pipeline/handler.py'))
+    const lines = flowEdges(chaining)
+    assert.deepEqual(operationLabels(chaining), ['validate-data-?', 'transform-data-?', 'store-data-?'])
+    assert.ok(lines.includes("validate-data-? -> not validation_result.get('is_valid', False)"))
+    assert.ok(lines.includes("not validation_result.get('is_valid', False) -> loop: record in event.get('Records', []) [yes] (back)"))
+    assert.ok(lines.includes("not validation_result.get('is_valid', False) -> transform-data-? [no]"))
+  })
+})
+
+describe('PythonParser try and except paths (DV-24)', () => {
+  it('ends the path at a return in the try, and draws operations after the except on the error path', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_try_returns.py'))
+    const edges = flowEdges(graph)
+    assert.deepEqual(operationLabels(graph), ['wait-for-ack', 'notify', 'resolve-acknowledged', 'resolve-timeout'])
+    assert.ok(edges.includes('notify -> no CallbackError'))
+    assert.ok(edges.includes('no CallbackError -> resolve-acknowledged [yes]'))
+    assert.ok(edges.includes('no CallbackError -> resolve-timeout [no]'))
+    assert.ok(edges.includes('resolve-acknowledged -> End'))
+    assert.ok(!edges.includes('resolve-acknowledged -> resolve-timeout'))
+  })
+
+  it('leaves out the try around json.loads, which has no durable work', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_try_returns.py'))
+    assert.ok(!graph.nodes.some((n) => n.label === 'on ValueError'))
+    const plain = parser.parseFile(resolve(fixturesDir, 'python_try_no_durable_work.py'))
+    assert.deepEqual(plain.nodes.map((n) => n.label), ['Start', 'work', 'End'])
+  })
+
+  it('connects the except decision when every path in the try ends the run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_try_all_paths_end.py'))
+    const edges = flowEdges(graph)
+    assert.ok(edges.includes('Start -> no Exception'))
+    assert.ok(edges.includes('no Exception -> start [yes]'))
+    assert.ok(edges.includes('no Exception -> End [no]'))
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+  })
+
+  it('draws the error decision for a try that only waits on a callback', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_try_callback_wait.py'))
+    const edges = flowEdges(graph)
+    assert.ok(edges.includes('start -> on CallbackError'))
+    assert.ok(edges.includes('on CallbackError -> terminate [yes]'))
+    assert.ok(edges.includes('on CallbackError -> terminate [no]'))
+  })
+
+  it('draws resolve-incident on the acknowledged path in the investigation sample', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-investigation-escalation/python/sam/src/lambda_function.py'))
+    const edges = flowEdges(graph)
+    assert.ok(edges.includes('notify-oncall -> no CallbackError'))
+    assert.ok(edges.includes('no CallbackError -> resolve-incident [yes]'))
+    assert.ok(edges.includes('no CallbackError -> resolve-unacknowledged [no]'))
+    assert.ok(edges.includes('resolve-incident -> End'))
+  })
+
+  it('connects the on Exception decision of the ecs sync handler', () => {
+    const graph = parser.parseFile(fromPatterns('lambda-durable-functions-ecs/python/sam/src/sync_handler.py'))
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+    assert.ok(flowEdges(graph).includes('no Exception -> End [no]'))
+  })
+
+  it('draws the callback error decision of the GitHub runners orchestrator', () => {
+    const graph = parser.parseFile(fromSamples('Industry Solutions/Software/GitHubRunnersOnMicroVMs/functions/orchestrator/handler.py'))
+    const edges = flowEdges(graph)
+    assert.ok(edges.includes('configure-runner -> on CallbackError'))
+    assert.ok(edges.includes('on CallbackError -> terminate-microvm [yes]'))
+    assert.ok(edges.includes('on CallbackError -> terminate-microvm [no]'))
+  })
+})
+
+describe('PythonParser saga orchestrator loop (DV-29)', () => {
+  const graph = parser.parseFile(fromPatterns('lambda-durable-saga-python-sam/src/orchestrator.py'))
+
+  it('puts the compensation steps in the loop body, in order', () => {
+    const loopIndex = graph.nodes.findIndex((n) => n.kind === 'loop')
+    assert.equal(graph.nodes[loopIndex].bodyCount, 4)
+    assert.deepEqual(graph.nodes.slice(loopIndex + 1, loopIndex + 5).map((n) => n.label), [
+      'step_name == "payment"',
+      'compensate_payment',
+      'step_name == "inventory"',
+      'compensate_inventory',
+    ])
+  })
+
+  it('sends the last compensation step back to the loop, like the first one', () => {
+    const edges = flowEdges(graph)
+    const loop = 'loop: step_name, step_data in reversed(completed_steps)'
+    assert.ok(edges.includes(`compensate_payment -> ${loop} [next] (back)`))
+    assert.ok(edges.includes(`compensate_inventory -> ${loop} [next] (back)`))
+    assert.ok(!edges.includes('compensate_inventory -> End'))
+    assert.ok(edges.includes(`${loop} -> End [done]`))
+  })
+
+  it('still ends the run at a return inside a loop body', () => {
+    const edges = flowEdges(parser.parseFile(resolve(fixturesDir, 'python_loop_return.py')))
+    assert.ok(edges.includes('stop -> End'))
+    assert.ok(!edges.some((edge) => edge.startsWith('stop -> loop')))
+  })
+})

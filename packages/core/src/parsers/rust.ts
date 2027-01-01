@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
+import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -780,6 +781,23 @@ interface Clause {
   returns: boolean
   /** Absolute source line of the clause header. */
   line: number
+  /** The clause ends with a `continue` or `break` of the loop in `scope`. */
+  loopJump?: { kind: 'continue' | 'break'; scope: LoopScope }
+  /** The clause holds no durable calls and only passes an `Err` on, which `?` does too. */
+  propagates?: boolean
+}
+
+/** The loop a `continue` or `break` in the block being read refers to. */
+interface JumpContext {
+  scope: LoopScope
+}
+
+/** A closure declared with `let`, whose operations are drawn where it is called. */
+interface LocalClosure {
+  /** Text of the body, without the braces. */
+  text: string
+  /** Source line of the first character of `text`. */
+  line: number
 }
 
 /**
@@ -792,9 +810,11 @@ interface Clause {
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
   // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
-  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+  // An `Err` arm that only returns the error is what `?` does, so it is not drawn as a condition.
+  const isGuard = (clause: Clause) =>
+    clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns && !clause.propagates
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump'] }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
@@ -804,6 +824,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
         cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
         nodes: [],
         returns: true,
+        loopJump: clause.loopJump,
       })
       continue
     }
@@ -813,7 +834,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
-      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
       continue
     }
     const label = clause.kind === 'else'
@@ -831,6 +852,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       },
       nodes: clause.nodes,
       returns: clause.returns,
+      loopJump: clause.loopJump,
     })
   }
 
@@ -848,6 +870,10 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       const last = segment.nodes[segment.nodes.length - 1]
       if (last.kind !== 'condition') last.exits = true
     }
+    if (segment.loopJump) {
+      const jumping = segment.nodes.length === 0 ? segment.cond : segment.nodes[segment.nodes.length - 1]
+      if (jumping && jumping.kind !== 'loop') markLoopJump(jumping, segment.loopJump.kind)
+    }
   })
   if (elseReturns) {
     const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
@@ -864,6 +890,8 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
 interface OuterScope {
   find(name: string): { node?: WorkflowNode } | undefined
   remove(node: WorkflowNode): void
+  /** Closures declared in the enclosing blocks, by name. */
+  locals(): ReadonlyMap<string, LocalClosure>
 }
 
 function extractNodes(
@@ -872,6 +900,7 @@ function extractNodes(
   source: string,
   baseLineOffset: number,
   outer?: OuterScope,
+  jump?: JumpContext,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -914,10 +943,30 @@ function extractNodes(
     consumed.some(([from, to]) => charOffset >= from && charOffset <= to)
 
   /** Read an if / else if / else chain whose `if` keyword is at `ifOffset`. */
-  const readClauseChain = (ifOffset: number): { chain: Clause[]; endOffset: number } | undefined => {
+  /** How a block or expression ends: by a return, by a continue or break of the loop, or by passing an `Err` on. */
+  const endingOf = (text: string): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean } => {
+    const last = text.slice(lastStatementStart(text)).trim()
+    const kind = jump ? /^(continue|break)\s*;?$/.exec(last)?.[1] as 'continue' | 'break' | undefined : undefined
+    return {
+      returns: /^return\b/.test(last) || kind !== undefined,
+      ...(kind && jump ? { loopJump: { kind, scope: jump.scope } } : {}),
+      propagates: /^return\s+Err\b/.test(last) || /^Err\s*\(.*\)\s*\?\s*;?$/s.test(last),
+    }
+  }
+
+  /** The label of a header that holds a durable call: the pattern of `let Err(e) = ctx.step(...)` with the operation's label. */
+  const headerLabel = (header: string, headerNodes: WorkflowNode[]): string => {
+    const text = header.replace(/\s+/g, ' ').trim()
+    if (headerNodes.length === 0) return text
+    const pattern = /^let\s+(.*?)\s*=\s/.exec(text)?.[1]
+    return pattern ? `let ${pattern} = ${headerNodes[0].label}` : text
+  }
+
+  const readClauseChain = (ifOffset: number): { chain: Clause[]; endOffset: number; headerNodes: WorkflowNode[] } | undefined => {
     const chain: Clause[] = []
     let cursor = ifOffset
     let endOffset = ifOffset
+    let headerNodes: WorkflowNode[] = []
 
     for (;;) {
       const open = findBlockOpen(body, cursor + 2)
@@ -925,12 +974,19 @@ function extractNodes(
       const close = matchingClose(body, open)
       if (close === -1) break
       const clauseBody = body.slice(open + 1, close)
+      // A durable call in the header (`if let Err(e) = ctx.step(...).await`) runs before the condition is decided.
+      if (chain.length === 0) headerNodes = extractNodes(body.slice(cursor + 2, open), contextNames, source, lineAt(cursor), scopeAt(cursor))
+      const ending = endingOf(clauseBody)
       chain.push({
         kind: chain.length === 0 ? 'if' : 'elif',
-        condition: body.slice(cursor + 2, open).replace(/\s+/g, ' ').trim(),
-        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open), scopeAt(open)),
-        returns: /^return\b/.test(clauseBody.slice(lastStatementStart(clauseBody))),
+        condition: chain.length === 0
+          ? headerLabel(body.slice(cursor + 2, open), headerNodes)
+          : body.slice(cursor + 2, open).replace(/\s+/g, ' ').trim(),
+        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open), scopeAt(open), jump),
+        returns: ending.returns,
         line: lineAt(cursor),
+        ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
+        ...(ending.propagates ? { propagates: true } : {}),
       })
       endOffset = close
 
@@ -945,18 +1001,106 @@ function extractNodes(
         const elseClose = matchingClose(body, afterElse)
         if (elseClose !== -1) {
           const elseBody = body.slice(afterElse + 1, elseClose)
+          const elseEnding = endingOf(elseBody)
           chain.push({
             kind: 'else',
-            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse), scopeAt(afterElse)),
-            returns: /^return\b/.test(elseBody.slice(lastStatementStart(elseBody))),
+            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse), scopeAt(afterElse), jump),
+            returns: elseEnding.returns,
             line: lineAt(close + 1 + elseMatch[0].search(/\S/)),
+            ...(elseEnding.loopJump ? { loopJump: elseEnding.loopJump } : {}),
           })
           endOffset = elseClose
         }
       }
       break
     }
-    return chain.length > 0 ? { chain, endOffset } : undefined
+    return chain.length > 0 ? { chain, endOffset, headerNodes } : undefined
+  }
+
+  /**
+   * Read a `match` whose keyword is at `matchOffset`: one clause per arm. A durable call in the
+   * scrutinee (`match ctx.step(...).await { Ok(..) => .., Err(..) => .. }`) is drawn before the arms.
+   */
+  const readMatch = (matchOffset: number): { chain: Clause[]; endOffset: number; headerNodes: WorkflowNode[] } | undefined => {
+    const open = findBlockOpen(body, matchOffset + 5)
+    if (open === -1) return undefined
+    const close = matchingClose(body, open)
+    if (close === -1) return undefined
+    const scrutineeText = body.slice(matchOffset + 5, open)
+    const headerNodes = extractNodes(scrutineeText, contextNames, source, lineAt(matchOffset), scopeAt(matchOffset))
+    const scrutinee = headerNodes.length > 0 ? headerNodes[0].label : scrutineeText.replace(/\s+/g, ' ').trim()
+
+    // Offset of the first top-level `=>` or `,` at or after `from`, skipping brackets and literals.
+    const findTop = (from: number, stop: string): number => {
+      let depth = 0
+      for (let k = from; k < close; k++) {
+        const literal = literalEnd(body, k)
+        if (literal > k) {
+          k = literal - 1
+          continue
+        }
+        const ch = body[k]
+        if (ch === '(' || ch === '[' || ch === '{') depth++
+        else if (ch === ')' || ch === ']' || ch === '}') depth--
+        else if (depth === 0 && stop === '=>' && ch === '=' && body[k + 1] === '>') return k
+        else if (depth === 0 && stop === ',' && ch === ',') return k
+      }
+      return close
+    }
+
+    const arms: { pattern: string; armStart: number; armEnd: number; line: number }[] = []
+    let cursor = open + 1
+    while (cursor < close) {
+      while (cursor < close && /[\s,]/.test(body[cursor])) cursor++
+      if (cursor >= close) break
+      const arrow = findTop(cursor, '=>')
+      if (arrow >= close) break
+      const pattern = body.slice(cursor, arrow).replace(/\s+/g, ' ').trim()
+      let bodyStart = arrow + 2
+      while (bodyStart < close && /\s/.test(body[bodyStart])) bodyStart++
+      let armStart = bodyStart
+      let armEnd: number
+      let next: number
+      if (body[bodyStart] === '{') {
+        const blockClose = matchingClose(body, bodyStart)
+        if (blockClose === -1) break
+        armStart = bodyStart + 1
+        armEnd = blockClose
+        next = blockClose + 1
+      } else {
+        armEnd = findTop(bodyStart, ',')
+        next = armEnd + 1
+      }
+      arms.push({ pattern, armStart, armEnd, line: lineAt(cursor) })
+      cursor = next
+    }
+    if (arms.length === 0) return undefined
+
+    const armNodes = arms.map((arm) => extractNodes(body.slice(arm.armStart, arm.armEnd), contextNames, source, lineAt(arm.armStart), scopeAt(arm.armStart), jump))
+    const chainNodes = armNodes.map((list) => list.length)
+    const chainReturns = arms.map((arm) => endingOf(body.slice(arm.armStart, arm.armEnd)).returns)
+    const chain: Clause[] = arms.map((arm, index) => {
+      const armText = body.slice(arm.armStart, arm.armEnd)
+      const ending = endingOf(armText)
+      const wildcard = index === arms.length - 1 && /^(?:_|[a-z_]\w*)$/.test(arm.pattern)
+      // A default arm that follows an arm with nothing to draw must say which values it takes.
+      const skipped = arms.slice(0, index).filter((_, before) => chainNodes[before] === 0 && !chainReturns[before]).length > 0
+      const others = arms.slice(0, index).map((previous) => previous.pattern).join(' | ')
+      const asCondition = wildcard && skipped
+      return {
+        kind: wildcard && !skipped ? 'else' : index === 0 ? 'if' : 'elif',
+        condition: wildcard && !skipped ? undefined : asCondition ? `${scrutinee} is not ${others}` : `${scrutinee} is ${arm.pattern}`,
+        nodes: armNodes[index],
+        returns: ending.returns,
+        line: arm.line,
+        ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
+        ...(ending.propagates ? { propagates: true } : {}),
+      }
+    })
+    // The first clause of an emitted chain is an `if`, whatever arm it came from.
+    const firstGuarded = chain.findIndex((clause) => clause.kind !== 'else')
+    if (firstGuarded !== -1) chain[firstGuarded].kind = 'if'
+    return { chain, endOffset: close, headerNodes }
   }
 
   /**
@@ -994,6 +1138,39 @@ function extractNodes(
   // Members of a combinator that were found in an enclosing block.
   const outerUsed: WorkflowNode[] = []
 
+  // Closures declared with `let` in this block (`let compensate = || async { ... };`). One that holds
+  // durable calls and is called by name is drawn where it is called, so a closure that only an error
+  // branch calls sits on that branch. A closure without durable calls (a retry or wait strategy kept
+  // in a variable) is not the workflow's flow, so the `if` statements in it are skipped.
+  const allLocals = new Map<string, LocalClosure>(outer?.locals() ?? [])
+  const closureSkips = new Map<number, number>()
+  {
+    const durableCall = new RegExp(`(?<![\\w.])(?:${contextNames.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s*\\.\\s*(?:${Object.keys(PRIMITIVES).join('|')})\\s*(?:::\\s*<|\\()`)
+    for (const statement of letStatements) {
+      const head = /^let\s+(?:mut\s+)?(\w+)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:move\s+)?\|[^|]*\|\s*(?:->\s*[^{]+?)?\s*(?:async\s+)?(?:move\s+)?(\{)?/.exec(body.slice(statement.from, statement.to + 1))
+      if (!head) continue
+      let text: string
+      let textStart: number
+      if (head[2] === '{') {
+        const open = statement.from + head[0].length - 1
+        const close = matchingClose(body, open)
+        if (close === -1 || close > statement.to) continue
+        text = body.slice(open + 1, close)
+        textStart = open + 1
+      } else {
+        textStart = statement.from + head[0].length
+        text = body.slice(textStart, statement.to)
+      }
+      const callPattern = new RegExp(`(?<![\\w.])${head[1]}\\s*\\(`, 'g')
+      const outside = body.slice(0, statement.from) + ' '.repeat(statement.to + 1 - statement.from) + body.slice(statement.to + 1)
+      const hasDurable = contextNames.length > 0 && durableCall.test(text)
+      if (hasDurable && !callPattern.test(outside)) continue
+      if (hasDurable) allLocals.set(head[1], { text, line: lineAt(textStart) })
+      closureSkips.set(lineIndexAt(statement.from), lineIndexAt(statement.to))
+      consumed.push([statement.from, statement.to])
+    }
+  }
+
   const nodesIn = (from: number, to: number): WorkflowNode[] =>
     nodes.filter((node) => {
       const at = offsetOf.get(node)
@@ -1010,6 +1187,7 @@ function extractNodes(
       if (index !== -1) nodes.splice(index, 1)
       else outer?.remove(node)
     },
+    locals: () => allLocals,
   })
   const lastLet = (name: string, before: number): LetStatement | undefined =>
     [...letStatements].reverse().find((statement) => statement.name === name && statement.from < before)
@@ -1117,11 +1295,22 @@ function extractNodes(
 
     if (line === '') continue
 
-    // if / else if / else chain → one condition node per clause with durable calls
-    if (/^if[\s(]/.test(line)) {
-      const chainRead = readClauseChain(lineStarts[i] + lines[i].indexOf('if'))
+    // A `let` closure that is drawn at its call sites, or holds no durable calls.
+    if (closureSkips.has(i)) {
+      i = Math.max(i, closureSkips.get(i) as number)
+      continue
+    }
+
+    // if / else if / else chain → one condition node per clause with durable calls. The chain can
+    // also be the value of a `let` (`let id = if cond { ctx.step(..).await? } else { .. };`).
+    const valueOf = /^(?:let\s+(?:mut\s+)?[^=;]+?=(?!=)\s*|[\w.]+\s*=(?!=)\s*)(if|match)\b/.exec(line)
+    const keyword = valueOf ? valueOf[1] : /^(if|match)\b/.exec(line)?.[1]
+    if (keyword) {
+      const lineIndent = lines[i].length - lines[i].trimStart().length
+      const keywordOffset = lineStarts[i] + lineIndent + (valueOf ? valueOf[0].length - keyword.length : 0)
+      const chainRead = keyword === 'if' ? readClauseChain(keywordOffset) : readMatch(keywordOffset)
       if (chainRead) {
-        nodes.push(...emitClauseChain(chainRead.chain))
+        nodes.push(...chainRead.headerNodes, ...emitClauseChain(chainRead.chain))
         // Land on the closing brace line; the for loop's i++ moves past it.
         i = lineIndexAt(chainRead.endOffset)
         continue
@@ -1135,11 +1324,12 @@ function extractNodes(
       const header = loopMatch[1] === 'loop' ? '' : loopMatch[2].trim()
       const braceIdx = lineStarts[i] + lines[i].trimEnd().length - 1
       const loopBody = extractBraceBlock(body, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, source, absLine, scopeAt(braceIdx))
+      const loopScope: LoopScope = {}
+      const bodyNodes = extractNodes(loopBody, contextNames, source, absLine, scopeAt(braceIdx), { scope: loopScope })
 
       if (bodyNodes.length > 0) {
         const iterations = loopMatch[1] === 'for' ? rustLoopIterations(header) : undefined
-        nodes.push({
+        const loopNode: WorkflowNode = {
           id: nextId('loop'),
           kind: 'loop',
           label: loopLabel(header, iterations),
@@ -1147,7 +1337,9 @@ function extractNodes(
           bodyCount: bodyNodes.length,
           iterations,
           sourceLine: absLine,
-        })
+        }
+        loopScope.loop = loopNode
+        nodes.push(loopNode)
         nodes.push(...bodyNodes)
         // Land on the closing brace line; the for loop's i++ moves past it.
         i += loopBody.split('\n').length - 1
@@ -1191,7 +1383,21 @@ function extractNodes(
       }
     }
 
-    if (!call) continue
+    if (!call) {
+      // A call to a closure declared in this or an enclosing block: its operations run here.
+      for (const [localName, local] of allLocals) {
+        const localCall = new RegExp(`(?<![\\w.])${localName}\\s*\\(`).exec(lines[i])
+        if (!localCall || isConsumed(lineStarts[i] + localCall.index) || resolving.has(`closure:${localName}`)) continue
+        resolving.add(`closure:${localName}`)
+        try {
+          nodes.push(...extractNodes(local.text, contextNames, source, local.line, undefined, jump))
+        } finally {
+          resolving.delete(`closure:${localName}`)
+        }
+        break
+      }
+      continue
+    }
 
     const info = PRIMITIVES[call.method]
     const segments = readChain(body, call.dotIndex)
@@ -1385,6 +1591,7 @@ export class RustParser implements Parser {
     const allNodes = [startNode, ...workflowNodes, endNode]
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
+    applyFlowPatches(allNodes, edges)
 
     return { name, nodes: allNodes, edges }
   }

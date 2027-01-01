@@ -20,6 +20,7 @@ import type { HandlerDefaults, WorkflowNode, WorkflowBranch, WorkflowGraph } fro
 import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
+import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -52,6 +53,23 @@ const PRIMITIVES: Record<string, PrimitiveInfo> = {
   'with_retry': { kind: 'withRetry', idPrefix: 'retry' },
 }
 
+/**
+ * Position of the `name` parameter among a call's positional arguments, from the SDK's signatures
+ * (`step(func, name=None, config=None)`, `map(inputs, func, name=None, config=None)`,
+ * `wait(duration, name=None)`, `wait_for_condition(check, config, name=None)`, ...).
+ * `invoke` reads its own arguments.
+ */
+const NAME_POSITION: Record<string, number> = {
+  step: 1,
+  map: 2,
+  parallel: 1,
+  wait: 1,
+  wait_for_callback: 1,
+  create_callback: 0,
+  wait_for_condition: 2,
+  run_in_child_context: 1,
+}
+
 // ---------------------------------------------------------------------------
 // Python-specific parsing
 // ---------------------------------------------------------------------------
@@ -64,13 +82,53 @@ const PRIMITIVES: Record<string, PrimitiveInfo> = {
 function findContextParam(source: string, handlerBody: string): string[] {
   const bodyIndex = source.indexOf(handlerBody)
   const prefix = bodyIndex >= 0 ? source.slice(0, bodyIndex) : source
-  const defs = [...prefix.matchAll(/def\s+\w+\s*\(([^)]*)\)[^:]*:/g)]
-  const signature = defs[defs.length - 1]?.[1] ?? ''
+  const defs = [...prefix.matchAll(/def\s+\w+\s*\(/g)]
+  const lastDef = defs[defs.length - 1]
+  const open = lastDef ? lastDef.index! + lastDef[0].length - 1 : -1
+  const close = open === -1 ? -1 : matchingParen(prefix, open)
+  const signature = close === -1 ? '' : prefix.slice(open + 1, close)
   const names = [...signature.matchAll(/(\w+)\s*:\s*DurableContext/g)].map((match) => match[1])
   if (names.length === 0) {
     return ['context', 'ctx']
   }
   return names
+}
+
+/** The offset after the parenthesized arguments that follow `pos` (after blank space), or `pos` if none follow. */
+function skipArguments(code: string, pos: number): number {
+  let k = pos
+  while (k < code.length && (code[k] === ' ' || code[k] === '\t')) k++
+  if (code[k] !== '(') return pos
+  return matchingParen(code, k) + 1 || pos
+}
+
+/** The offset of the `)` that closes the `(` at `open`, skipping strings, or -1. */
+function matchingParen(code: string, open: number): number {
+  let depth = 0
+  let quote: string | null = null
+  for (let i = open; i < code.length; i++) {
+    const ch = code[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote || ch === '\n') quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(') {
+      depth++
+    } else if (ch === ')' && --depth === 0) {
+      return i
+    }
+  }
+  return -1
+}
+
+/** The offset just after the colon that ends a def signature whose `(` is at `open`, or -1. */
+function skipSignature(code: string, open: number): number {
+  const close = matchingParen(code, open)
+  if (close === -1) return -1
+  // A return annotation sits between the parentheses and the colon: `-> dict[str, Any]:`.
+  const colon = code.indexOf(':', close)
+  return colon === -1 ? -1 : colon + 1
 }
 
 /**
@@ -82,12 +140,22 @@ function extractHandlerBody(source: string): string | null {
   // for the decorator. Offsets match the source, since comments become spaces.
   const code = blankComments(source)
 
-  // Find @durable_execution decorator followed by def
-  const decoratorPattern = /@durable_execution(?:\s*\([\s\S]*?\))?\s*\n\s*def\s+(\w+)\s*\([^)]*\)[^:]*:/
-  const decorator = decoratorPattern.exec(code)
-  if (decorator) {
-    const startIdx = decorator.index + decorator[0].length
-    return extractPythonBlock(source, startIdx)
+  // Find the @durable_execution decorator, then the def it decorates. Other decorators can sit
+  // above or below it (`@metrics.log_metrics(...)`), and their arguments can span lines.
+  for (const decorator of code.matchAll(/(?<![\w.])@durable_execution\b/g)) {
+    let pos = decorator.index! + decorator[0].length
+    pos = skipArguments(code, pos)
+    // Step over the decorators below it.
+    for (;;) {
+      const next = /^\s*@[\w.]+/.exec(code.slice(pos))
+      if (!next) break
+      pos = skipArguments(code, pos + next[0].length)
+    }
+    const def = /^\s*(?:async\s+)?def\s+\w+\s*\(/.exec(code.slice(pos))
+    if (!def) continue
+    const signatureEnd = skipSignature(code, pos + def[0].length - 1)
+    if (signatureEnd === -1) continue
+    return extractPythonBlock(source, signatureEnd)
   }
 
   // Functional entry point: handler = durable_execution(handler_fn, ...)
@@ -95,11 +163,11 @@ function extractHandlerBody(source: string): string | null {
   if (!functional) return null
 
   const fnName = functional[1]
-  const fnPattern = new RegExp(`def\\s+${fnName}\\s*\\([^)]*\\)[^:]*:`)
-  const fnMatch = fnPattern.exec(code)
+  const fnMatch = new RegExp(`def\\s+${fnName}\\s*\\(`).exec(code)
   if (!fnMatch) return null
 
-  const startIdx = fnMatch.index + fnMatch[0].length
+  const startIdx = skipSignature(code, fnMatch.index + fnMatch[0].length - 1)
+  if (startIdx === -1) return null
   return extractPythonBlock(source, startIdx)
 }
 
@@ -127,6 +195,10 @@ function extractPythonBlock(source: string, startIdx: number): string {
       continue
     }
 
+    if (line[0] === CONTINUATION) {
+      bodyLines.push(line)
+      continue
+    }
     const indent = line.length - line.trimStart().length
     if (indent < baseIndent) break // dedented = end of block
     bodyLines.push(line)
@@ -348,6 +420,102 @@ function stripComment(line: string): string {
   return line
 }
 
+/**
+ * The source with comments and the insides of triple-quoted strings replaced by spaces.
+ * Newlines stay, so offsets and line numbers match the original. A triple-quoted string becomes
+ * an empty string (`""` then spaces), so it still reads as a string and no line of it starts in column 0. Single-line strings are left
+ * as they are, since operation names are read from them.
+ */
+/** Starts a line that continues a multi-line string, in masked source. */
+const CONTINUATION = '\u00a0'
+
+function maskPython(source: string): string {
+  const out = source.split('')
+  const blank = (from: number, to: number) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '
+  }
+  let i = 0
+  while (i < source.length) {
+    const ch = source[i]
+    if (ch === '#') {
+      let end = source.indexOf('\n', i)
+      if (end === -1) end = source.length
+      blank(i, end)
+      i = end
+    } else if (ch === '"' || ch === "'") {
+      if (source.startsWith(ch.repeat(3), i)) {
+        // Triple-quoted: runs to the next unescaped triple quote.
+        let k = i + 3
+        while (k < source.length && !source.startsWith(ch.repeat(3), k)) k += source[k] === '\\' ? 2 : 1
+        const end = Math.min(k + 3, source.length)
+        blank(i, end)
+        out[i] = '"'
+        out[i + 1] = '"'
+        // Code after the closing quotes on a line that starts inside the string (`""",` in column 0)
+        // must not read as a dedent. The line starts with a no-break space, which block detection skips.
+        const eol = source.indexOf('\n', end)
+        if (source.slice(i, end).includes('\n') && /\S/.test(source.slice(end, eol === -1 ? source.length : eol))) {
+          out[source.lastIndexOf('\n', end - 1) + 1] = CONTINUATION
+        }
+        i = end
+      } else {
+        // Single-line string: skip to the closing quote, or the end of the line.
+        let k = i + 1
+        while (k < source.length && source[k] !== ch && source[k] !== '\n') k += source[k] === '\\' ? 2 : 1
+        i = k + 1
+      }
+    } else {
+      i++
+    }
+  }
+  return out.join('')
+}
+
+/**
+ * Whether a block of code always ends the run (`return` or `raise`) when it reaches its end:
+ * its last statement is one of those, or an if/elif/else chain whose every clause ends the run.
+ * `block` has its comments blanked.
+ */
+function blockTerminates(block: string): boolean {
+  const lines = block.split('\n')
+  const indentOf = (line: string) => line.length - line.trimStart().length
+  const isCode = (line: string) => line.trim() !== '' && !/^\s*[)\]}]/.test(line)
+  const first = lines.find((line) => line.trim() !== '')
+  if (first === undefined) return false
+  const base = indentOf(first)
+  // Lines where a statement starts at the block's own indent, with the clause keywords that continue one.
+  const starts: number[] = []
+  lines.forEach((line, index) => {
+    if (isCode(line) && indentOf(line) === base) starts.push(index)
+  })
+  const isClause = (index: number) => /^(?:elif\b|else\b|except\b|finally\b)/.test(lines[index].trim())
+  // The last statement begins at the last start that is not a clause continuing an earlier one.
+  let lastStatement = starts.length - 1
+  while (lastStatement > 0 && isClause(starts[lastStatement])) lastStatement--
+  if (lastStatement < 0) return false
+  const text = lines[starts[lastStatement]].trim()
+  if (/^(?:return|raise)\b/.test(text)) return true
+  if (!/^if\b/.test(text)) return false
+
+  // An if chain ends the run when it has an else and every clause does.
+  const chainStarts = starts.slice(lastStatement)
+  let hasElse = false
+  for (let c = 0; c < chainStarts.length; c++) {
+    const header = lines[chainStarts[c]].trim()
+    if (/^else\b/.test(header)) hasElse = true
+    const inline = header.match(/^(?:if|elif)\b.*?:\s*(\S.*)$/) ?? header.match(/^else\s*:\s*(\S.*)$/)
+    if (inline) {
+      if (!/^(?:return|raise)\b/.test(inline[1])) return false
+      continue
+    }
+    const end = c + 1 < chainStarts.length ? chainStarts[c + 1] : lines.length
+    if (!blockTerminates(lines.slice(chainStarts[c] + 1, end).join('\n'))) return false
+  }
+  return hasElse
+}
+
+
+
 /** The source with every # comment replaced by spaces, so offsets stay the same. */
 function blankComments(source: string): string {
   return source
@@ -526,6 +694,9 @@ function pythonLoopIterations(header: string): number | undefined {
  * @param baseLineOffset - 1-based line offset of body within source
  * @param microvm - imported MicroVM operations and named handlers
  * @param microvmHandles - session handle names in scope (MicroVM or AgentCore), with their family
+ * @param loopScope - set when the code is the body of a loop, so `continue` and `break` can point at it
+ * @param flat - the code runs inside a step function or another function that the workflow only
+ *   calls: its durable calls are drawn, but its if/except checks decide its result, not the path
  */
 function extractNodes(
   body: string,
@@ -536,6 +707,8 @@ function extractNodes(
   baseLineOffset: number,
   microvm: PythonMicrovmInfo,
   microvmHandles: Map<string, ComputeFamily>,
+  flat = false,
+  loopScope?: LoopScope,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -564,6 +737,8 @@ function extractNodes(
     condition?: string
     nodes: WorkflowNode[]
     returns: boolean
+    /** The body ends with `continue` or `break`. */
+    jump?: 'continue' | 'break'
     /** Absolute source line of the clause header. */
     line: number
     /** Index in `lines` of the last line of the clause body. */
@@ -575,12 +750,14 @@ function extractNodes(
     return types ? `on ${types}` : 'on error'
   }
 
-  const clauseHeader = (index: number): { kind: ClauseKind; condition?: string; inline?: boolean } | undefined => {
+  const clauseHeader = (index: number): { kind: ClauseKind; condition?: string; inline?: boolean; jump?: 'continue' | 'break' } | undefined => {
     const text = stripComment(lines[index]).trim()
     // One-line guard: `if not event: return {...}` or `if bad: raise ValueError(...)`
-    let match = text.match(/^(if|elif)\s+(.+?)\s*:\s*(?:return|raise)\b.*$/)
-    if (match) return { kind: match[1] as 'if' | 'elif', condition: match[2], inline: true }
-    if (/^else\s*:\s*(?:return|raise)\b.*$/.test(text)) return { kind: 'else', inline: true }
+    const jumpOf = (word: string) => (word === 'continue' || word === 'break' ? word : undefined)
+    let match = text.match(/^(if|elif)\s+(.+?)\s*:\s*(return|raise|continue|break)\b.*$/)
+    if (match) return { kind: match[1] as 'if' | 'elif', condition: match[2], inline: true, jump: jumpOf(match[3]) }
+    match = text.match(/^else\s*:\s*(return|raise|continue|break)\b.*$/)
+    if (match) return { kind: 'else', inline: true, jump: jumpOf(match[1]) }
     match = text.match(/^if\s+(.+?)\s*:$/)
     if (match) return { kind: 'if', condition: match[1] }
     match = text.match(/^elif\s+(.+?)\s*:$/)
@@ -603,9 +780,17 @@ function extractNodes(
     while (header) {
       if (header.inline) {
         // The body is on the header line and ends the run.
-        const inlineStatement = stripComment(lines[index]).replace(/^[^:]*?:\s*(?=(?:return|raise)\b)/, '')
+        const inlineStatement = stripComment(lines[index]).replace(/^[^:]*?:\s*(?=(?:return|raise|continue|break)\b)/, '')
         const inlineNodes = extractNodes(inlineStatement, contextNames, helpers, visited, source, baseLineOffset + index, microvm, microvmHandles)
-        chain.push({ kind: header.kind, condition: header.condition, nodes: inlineNodes, returns: true, line: baseLineOffset + index, endIdx: index })
+        chain.push({
+          kind: header.kind,
+          condition: header.condition,
+          nodes: inlineNodes,
+          returns: !header.jump,
+          jump: header.jump,
+          line: baseLineOffset + index,
+          endIdx: index,
+        })
         if (header.kind === 'else') break
         let following = index + 1
         while (following < lines.length && (lines[following].trim() === '' || lines[following].trim().startsWith('#'))) following++
@@ -634,6 +819,7 @@ function extractNodes(
         condition: header.condition,
         nodes: clauseNodes,
         returns: /^(return|raise)\b/.test(lastCode),
+        jump: /^(continue|break)\b/.exec(lastCode)?.[1] as 'continue' | 'break' | undefined,
         line: baseLineOffset + index,
         endIdx,
       })
@@ -722,6 +908,75 @@ function extractNodes(
       if (lastCond) lastCond.elseReturns = true
     }
     return out
+  }
+
+  /** Names that hold a callback, so `name.result()` in a try is a durable wait. */
+  const callbackNames = new Set([...source.matchAll(/(\w+)\s*=\s*\w+\.create_callback\s*\(/g)].map((match) => match[1]))
+
+  /**
+   * Read a try block and the except clauses after it that start at line `start`. Returns the nodes
+   * to draw for it, or undefined to leave it to the line-by-line scan.
+   *
+   * - A try with no durable work and except clauses with none: drawn as nothing.
+   * - A try that only waits on a callback, with except clauses that neither do durable work nor
+   *   return: a decision on the error, with both paths going on.
+   * - A try that always ends the run, with except clauses that do no durable work: a decision
+   *   before it. "yes" (no error) runs the try's operations and ends the run, "no" (an error)
+   *   goes to what follows, or to End when the except clauses return. Without this the error
+   *   decision would sit after a path that has already ended.
+   */
+  const readTry = (start: number): { nodes: WorkflowNode[]; endIdx: number } | undefined => {
+    const indent = indentOf(start)
+    const tryBody = extractPythonBlock(body, lineStarts[start] + lines[start].length)
+    const firstBodyLine = blockFirstLine(start)
+    const tryEnd = firstBodyLine + tryBody.split('\n').length - 1
+    let next = tryEnd + 1
+    while (next < lines.length && lines[next].trim() === '') next++
+    if (next >= lines.length || indentOf(next) !== indent || clauseHeader(next)?.kind !== 'except') return undefined
+
+    const savedCounter = nodeCounter
+    const giveUp = (): undefined => {
+      nodeCounter = savedCounter
+      return undefined
+    }
+    const tryNodes = extractNodes(tryBody, contextNames, helpers, new Set(visited), source, baseLineOffset + firstBodyLine, microvm, microvmHandles, flat)
+    const chain = readClauseChain(next)
+    if (!chain) return giveUp()
+    const endIdx = chain[chain.length - 1].endIdx
+    const handlers = chain.filter((clause) => clause.kind === 'except')
+    const handlerHasNodes = chain.some((clause) => clause.nodes.length > 0)
+    const waitsOnCallback = [...callbackNames].some((name) => new RegExp(`(^|[^\\w.])${escapeRegExp(name)}\\.result\\s*\\(`).test(tryBody))
+    const errorTypes = [...new Set(handlers.map((clause) => (clause.condition ?? 'on error').replace(/^on /, '')))].join(', ')
+
+    if (tryNodes.length === 0 && !handlerHasNodes) {
+      if (!waitsOnCallback) {
+        nodeCounter = savedCounter
+        return { nodes: [], endIdx }
+      }
+      if (chain.some((clause) => clause.returns)) return giveUp()
+      const label = `on ${errorTypes}`
+      return {
+        nodes: [{ id: nextId('cond'), kind: 'condition', label, condition: label, thenCount: 0, sourceLine: baseLineOffset + start }],
+        endIdx,
+      }
+    }
+
+    if (tryNodes.length > 0 && !handlerHasNodes && blockTerminates(tryBody)) {
+      const label = `no ${errorTypes}`
+      const cond: WorkflowNode = {
+        id: nextId('cond'),
+        kind: 'condition',
+        label,
+        condition: label,
+        thenCount: tryNodes.length,
+        thenReturns: true,
+        sourceLine: baseLineOffset + start,
+      }
+      if (handlers.every((clause) => clause.returns)) cond.elseReturns = true
+      return { nodes: [cond, ...tryNodes], endIdx }
+    }
+
+    return giveUp()
   }
 
   /** Build one branch from a parallel/map branch expression: a call, a function name, a lambda or ParallelBranch(...). */
@@ -825,9 +1080,57 @@ function extractNodes(
     // Skip comments and empty lines
     if (line.startsWith('#') || line === '') continue
 
+    // A nested function: its durable calls are drawn where it is defined, its checks are not
+    // conditions of the workflow (they run inside a step, a strategy or a callback).
+    const nestedDef = /^(?:async\s+)?def\s+\w+\s*\(/.exec(line)
+    if (nestedDef) {
+      const signatureEnd = skipSignature(body, lineStarts[i] + lines[i].length - lines[i].trimStart().length + nestedDef[0].length - 1)
+      if (signatureEnd !== -1) {
+        const colonLine = body.slice(0, signatureEnd).split('\n').length - 1
+        const sameLine = body.slice(signatureEnd, lineStarts[colonLine] + lines[colonLine].length).trim() !== ''
+        if (sameLine) {
+          i = colonLine
+        } else {
+          const defBody = extractPythonBlock(body, signatureEnd)
+          const first = blockFirstLine(colonLine)
+          nodes.push(...extractNodes(defBody, contextNames, helpers, visited, source, baseLineOffset + first, microvm, microvmHandles, true))
+          i = first + defBody.split('\n').length - 1
+        }
+        continue
+      }
+    }
+
+    // try / except: a try that ends the run is drawn as a decision before it, and a try with no durable work is left out
+    if (!flat && /^try\s*:$/.test(line)) {
+      const tried = readTry(i)
+      if (tried) {
+        nodes.push(...tried.nodes)
+        i = tried.endIdx
+        continue
+      }
+    }
+
     // if / elif / else and try / except chains
-    const chain = readClauseChain(i)
+    const chain = flat ? undefined : readClauseChain(i)
     if (chain) {
+      // `if x: continue` and `if x: break` in a loop body: the branch goes back to the loop or out of it
+      const only = chain[0]
+      if (loopScope && chain.length === 1 && only.kind === 'if' && only.jump && only.condition !== undefined) {
+        const cond: WorkflowNode = { id: nextId('cond'), kind: 'condition', label: only.condition, condition: only.condition, sourceLine: only.line }
+        const last = only.nodes[only.nodes.length - 1]
+        if (only.nodes.length === 0) {
+          // A guard: "yes" goes to the loop or out of it.
+          cond.thenExits = true
+          markLoopJump(cond, only.jump)
+        } else {
+          cond.thenCount = only.nodes.length
+          cond.thenReturns = true
+          if (last.kind !== 'condition') markLoopJump(last, only.jump)
+        }
+        nodes.push(cond, ...only.nodes)
+        i = only.endIdx
+        continue
+      }
       nodes.push(...emitClauseChain(chain))
       // Land on the last body line; the for loop's i++ moves past it.
       i = chain[chain.length - 1].endIdx
@@ -840,11 +1143,12 @@ function extractNodes(
       const header = loopMatch[2].trim()
       const loopBody = extractPythonBlock(body, lineStarts[i] + lines[i].length)
       const bodyFirstLine = blockFirstLine(i)
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, baseLineOffset + bodyFirstLine, microvm, microvmHandles)
+      const scope: LoopScope = {}
+      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, baseLineOffset + bodyFirstLine, microvm, microvmHandles, flat, scope)
 
       if (bodyNodes.length > 0) {
         const iterations = loopMatch[1] === 'for' ? pythonLoopIterations(header) : undefined
-        nodes.push({
+        const loopNode: WorkflowNode = {
           id: nextId('loop'),
           kind: 'loop',
           label: loopLabel(header, iterations),
@@ -852,8 +1156,9 @@ function extractNodes(
           bodyCount: bodyNodes.length,
           iterations,
           sourceLine: absLine,
-        })
-        nodes.push(...bodyNodes)
+        }
+        scope.loop = loopNode
+        nodes.push(loopNode, ...bodyNodes)
         // Land on the last body line; the for loop's i++ moves past it.
         i = bodyFirstLine + loopBody.split('\n').length - 1
         continue
@@ -988,8 +1293,8 @@ function extractNodes(
           const span = callSpan(lines, i)
           const openIdx = span.text.search(new RegExp(`\\.${method}\\s*\\(`))
           const callArgs = openIdx === -1 ? [] : parseArgsAt(span.text, span.text.indexOf('(', openIdx))
-          const ownName = callArgs.find((arg) => arg.keyword === 'name')
-          node.label = (ownName && stringLiteral(ownName.value)) || method
+          const ownName = operationNameArg(callArgs, method)
+          node.label = (ownName && (stringLiteral(ownName.value) || leadingStringLiteral(ownName.value))) || method
           node.branches = buildBranches(info.kind, span.text, callArgs, i)
           // The arguments were read as branches, so do not scan them again line by line.
           skipToIdx = span.endIdx
@@ -1106,6 +1411,7 @@ function extractNodes(
             helper.offset,
             microvm,
             microvmHandles,
+            flat,
           )
           nodes.push(...inlined)
           visited.delete(funcName)
@@ -1117,8 +1423,17 @@ function extractNodes(
   return nodes
 }
 
+/** The argument that names an operation: `name=`, or the positional argument at the name's place in the SDK signature. */
+function operationNameArg(args: CallArg[], method: string): CallArg | undefined {
+  const keyword = args.find((arg) => arg.keyword === 'name')
+  if (keyword) return keyword
+  const position = NAME_POSITION[method]
+  if (position === undefined) return undefined
+  return args.filter((arg) => arg.keyword === undefined)[position]
+}
+
 /**
- * Extract the name= keyword argument of the `contextName.method(...)` call, ignoring
+ * Extract the name (the `name=` keyword or the positional argument) of the `contextName.method(...)` call, ignoring
  * name= arguments of calls nested inside it, such as one in a lambda body.
  * Priority: string name= > function reference > variable name=.
  */
@@ -1127,7 +1442,7 @@ function extractNameArg(lines: string[], lineIdx: number, contextName: string, m
   const call = new RegExp(`${escapeRegExp(contextName)}\\.${method}\\s*\\(`).exec(text)
   if (!call) return undefined
   const args = parseArgsAt(text, call.index + call[0].length - 1)
-  const nameArg = args.find((arg) => arg.keyword === 'name')
+  const nameArg = operationNameArg(args, method)
   // Explicit name= string literal is most reliable
   const literal = nameArg && (stringLiteral(nameArg.value) || leadingStringLiteral(nameArg.value))
   if (literal) return literal
@@ -1312,7 +1627,7 @@ export class PythonParser implements Parser {
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
 
-    const source = readFileSync(filePath, 'utf-8')
+    const source = maskPython(readFileSync(filePath, 'utf-8'))
     const fileName = basename(filePath, '.py')
     const name = options?.name ?? fileName
 
@@ -1344,6 +1659,7 @@ export class PythonParser implements Parser {
     applyHandlerDefaults(allNodes, findHandlerDefaults(source))
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
+    applyFlowPatches(allNodes, edges)
     const otel = detectPythonOtel(source, filePath)
 
     return { name, nodes: allNodes, edges, ...(otel ? { otel } : {}) }

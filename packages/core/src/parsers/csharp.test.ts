@@ -965,3 +965,139 @@ describe('CSharpParser combinator members started in an enclosing block', () => 
     assert.ok(edges.includes('on Exception -> End [no]') || edges.some((line) => line.startsWith('on Exception -> ') && line.endsWith('[no]')))
   })
 })
+
+describe('CSharpParser conditions that are not the workflow\'s (DV-22)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpStepChecks.cs'))
+  const edges = edgeLines(graph)
+
+  it('draws no condition for an if or throw inside a step, a retry strategy or a wait strategy', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'validate-order', 'charge', 'poll-status', 'status == "failed"', 'ship', 'End',
+    ])
+  })
+
+  it('keeps the workflow\'s own condition after the operations', () => {
+    assert.deepEqual(edges, [
+      'Start -> validate-order',
+      'validate-order -> charge',
+      'charge -> poll-status',
+      'poll-status -> status == "failed"',
+      'status == "failed" -> End [yes]',
+      'status == "failed" -> ship [no]',
+      'ship -> End',
+    ])
+  })
+})
+
+describe('CSharpParser continue and break in a loop (DV-23)', () => {
+  it('draws a guard that continues as skipping the rest of the body', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLoopSkip.cs'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'loop: var record in batch.Records', 'validate', 'validation.Skip', 'enrich', 'notify',
+      'loop: var i = 0; i < batch.Pages; i++', 'fetch-page', 'page.IsLast', 'store-page', 'End',
+    ])
+    assert.ok(edges.includes('validation.Skip -> loop: var record in batch.Records [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('validation.Skip -> enrich [no]'))
+    assert.ok(!edges.includes('validation.Skip -> End [yes]'))
+    const skip = graph.edges.find((edge) => edge.label === 'yes' && edge.from === graph.nodes.find((n) => n.label === 'validation.Skip')?.id)
+    assert.equal(skip?.style, 'back')
+  })
+
+  it('draws a break at the end of the loop as leaving it', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLoopSkip.cs'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('page.IsLast -> End [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('page.IsLast -> store-page [no]'))
+  })
+
+  it('sends a branch that ends with continue back to its loop, and a break to what follows the loop', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLoopJumpBranch.cs'))
+    const edges = edgeLines(graph)
+    assert.ok(edges.includes('record.Deleted -> archive [yes]'))
+    assert.ok(edges.includes('archive -> loop: var record in batch.Records [next]'), edges.join('\n'))
+    assert.ok(!edges.includes('archive -> End'))
+    assert.ok(edges.includes('part.Empty -> loop: var part in record.Parts [yes]'))
+    assert.ok(edges.includes('part.Empty -> upload-part [no]'))
+    assert.ok(edges.includes('loop: var part in record.Parts -> index [done]'))
+    assert.ok(edges.includes('index -> loop: var record in batch.Records [next]'))
+  })
+
+  it('leaves a continue outside a loop alone', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpStepChecks.cs'))
+    assert.ok(graph.edges.every((edge) => edge.style !== 'back'))
+  })
+})
+
+describe('CSharpParser try and catch (DV-24)', () => {
+  it('ends the path at a return in the try and reaches the catch by an error edge', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTryCatch.cs'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'page-oncall', 'await-ack', 'resolve-incident', 'on StepException', 'escalate', 'close', 'End',
+    ])
+    assert.ok(edges.includes('resolve-incident -> End'), edges.join('\n'))
+    assert.ok(!edges.includes('resolve-incident -> on StepException'))
+    assert.ok(edges.includes('resolve-incident -> on StepException [error]'))
+    assert.ok(edges.includes('on StepException -> escalate [yes]'))
+    assert.ok(edges.includes('on StepException -> End [no]'))
+    assert.ok(edges.includes('escalate -> close'))
+  })
+
+  it('draws no decision for a try with no durable work', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTryCatch.cs'))
+    assert.ok(!graph.nodes.some((node) => node.label.includes('JsonException')))
+    assert.ok(graph.nodes.some((node) => node.label === 'close'))
+  })
+
+  it('draws an operation that only a catch calls on the catch path, even in a local function', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpCatchOnly.cs'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'reserve', 'charge', 'on Exception', 'release-inventory', 'ship', 'End',
+    ])
+    assert.deepEqual(edges, [
+      'Start -> reserve',
+      'reserve -> charge',
+      'charge -> on Exception',
+      'on Exception -> release-inventory [yes]',
+      'on Exception -> ship [no]',
+      'release-inventory -> End',
+      'ship -> End',
+    ])
+  })
+})
+
+describe('CSharpParser an operation in a ternary (DV-27)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTernary.cs'))
+  const edges = edgeLines(graph)
+
+  it('draws the operation of the branch taken as conditional', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'not (order.Id != null)', 'generate-order-id', 'order.Express', 'label-express', 'ship', 'End',
+    ])
+  })
+
+  it('skips the operation on the other branch', () => {
+    assert.ok(edges.includes('not (order.Id != null) -> generate-order-id [yes]'), edges.join('\n'))
+    assert.ok(edges.includes('not (order.Id != null) -> order.Express [no]'))
+    assert.ok(edges.includes('order.Express -> label-express [yes]'))
+    assert.ok(edges.includes('order.Express -> ship [no]'))
+  })
+})
+
+describe('CSharpParser published handlers', () => {
+  it('draws the expense approval workflow as written', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'published/serverless-patterns/lambda-durable-functions-expense-approval/dotnet/sam/src/ExpenseWorkflowHandler.cs'))
+    const edges = edgeLines(graph)
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'expense is null || expense.Amount <= 0', 'await-manager-approval', 'save-expense', 'timedOut',
+      'handle-timeout', 'get-timeout-timestamp', 'decision?.Decision == "approved"', 'process-reimbursement',
+      'get-approved-timestamp', 'handle-rejection', 'get-rejected-timestamp', 'End',
+    ])
+    assert.ok(edges.includes('expense is null || expense.Amount <= 0 -> End [yes]'))
+    assert.ok(edges.includes('timedOut -> handle-timeout [yes]'))
+    assert.ok(edges.includes('decision?.Decision == "approved" -> handle-rejection [no]'))
+    assert.ok(edges.includes('get-rejected-timestamp -> End'))
+  })
+})

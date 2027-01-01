@@ -29,6 +29,7 @@ import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
+import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -1018,6 +1019,17 @@ interface GoClause {
   returns: boolean
   /** Absolute source line of the clause header. */
   line: number
+  /** The clause ends with a `continue` or `break` of the loop in `scope`. */
+  loopJump?: { kind: 'continue' | 'break'; scope: LoopScope }
+}
+
+/**
+ * The loop a `continue` or `break` refers to. Inside a `switch` or `select` a bare `break`
+ * leaves that statement instead of the loop, so `breaks` is false there.
+ */
+interface JumpContext {
+  scope: LoopScope
+  breaks: boolean
 }
 
 /**
@@ -1032,18 +1044,21 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
   // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
   // Go's `if err != nil { return ... }` follows nearly every call, so it is not drawn as a condition.
   const isGuard = (clause: GoClause) =>
-    clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns && !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? '')
+    clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+    && (clause.loopJump !== undefined || !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? ''))
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoClause['loopJump'] }[] = []
   let elseReturns = false
 
   for (const clause of chain) {
+    // A `continue` or `break` with no durable calls before it is a guard of the loop.
     if (isGuard(clause)) {
       const label = clause.condition ?? ''
       segments.push({
         cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
         nodes: [],
         returns: true,
+        loopJump: clause.loopJump,
       })
       continue
     }
@@ -1053,7 +1068,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
-      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
       continue
     }
     const label = clause.kind === 'else'
@@ -1071,6 +1086,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
       },
       nodes: clause.nodes,
       returns: clause.returns,
+      loopJump: clause.loopJump,
     })
   }
 
@@ -1087,6 +1103,10 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     if (!segment.cond && segment.returns) {
       const last = segment.nodes[segment.nodes.length - 1]
       if (last.kind !== 'condition') last.exits = true
+    }
+    if (segment.loopJump) {
+      const jumping = segment.nodes.length === 0 ? segment.cond : segment.nodes[segment.nodes.length - 1]
+      if (jumping && jumping.kind !== 'loop') markLoopJump(jumping, segment.loopJump.kind)
     }
   })
   if (elseReturns) {
@@ -1235,12 +1255,13 @@ function resolveCombinatorBranches(
 function extractNodes(
   body: string,
   contextNames: string[],
-  helpers: HelperMap,
+  inheritedHelpers: HelperMap,
   visited: Set<string>,
   source: string,
   baseLineOffset: number,
   alias = 'durable',
   outer: OuterScope[] = [],
+  jump?: JumpContext,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   // Futures assigned to a variable (`a := durable.StepAsync(...)`), for combinators that take them by name.
@@ -1264,6 +1285,40 @@ function extractNodes(
 
   /** 0-based line index within `body` of the character at `index`. */
   const lineIndexAt = (index: number): number => newlinesBefore(bodyMask, index)
+
+  // Closures declared in this block that hold durable calls and are called by name (`compensate()`).
+  // Their operations are drawn where they are called, not where they are declared, so a closure
+  // that only an error branch calls is drawn on that branch.
+  const localClosures = new Map<string, { body: string; offset: number }>()
+  const closureSpans = new Map<number, number>()
+  {
+    const durableCall = new RegExp(`\\b${alias}\\.(?:${METHOD_NAMES.join('|')})\\b`)
+    let braceDepth = 0
+    for (let i = 0; i < lines.length; i++) {
+      const maskTrimmed = maskLines[i].trim()
+      const closure = braceDepth === 0 ? maskTrimmed.match(/^((?:var\s+)?(\w+)\s*:?=\s*)func\s*\(/) : null
+      if (closure && !isUsedAsFunctionValue(source, closure[2])) {
+        const indent = lines[i].length - lines[i].trimStart().length
+        const funcKeyword = lineStarts[i] + indent + closure[1].length
+        const braceIdx = findSignatureBrace(bodyMask, funcKeyword + 4)
+        const close = braceIdx === -1 ? -1 : matchingClose(bodyMask, braceIdx)
+        if (close !== -1) {
+          const closureBody = extractBlock(body, bodyMask, braceIdx)
+          const called = new RegExp(`(?<![\\w.])${closure[2]}\\s*\\(`)
+          const outside = bodyMask.slice(0, funcKeyword) + ' '.repeat(close + 1 - funcKeyword) + bodyMask.slice(close + 1)
+          if (durableCall.test(closureBody) && called.test(outside)) {
+            localClosures.set(closure[2], { body: closureBody, offset: baseLineOffset + lineIndexAt(braceIdx) })
+            closureSpans.set(i, lineIndexAt(close))
+          }
+        }
+      }
+      for (const ch of maskLines[i]) {
+        if (ch === '{') braceDepth++
+        else if (ch === '}') braceDepth--
+      }
+    }
+  }
+  const helpers: HelperMap = localClosures.size > 0 ? new Map([...inheritedHelpers, ...localClosures]) : inheritedHelpers
 
   /**
    * Read the if chain whose first block opens at `firstBrace`: the `if`, any
@@ -1294,6 +1349,7 @@ function extractNodes(
         baseLineOffset + lineIndexAt(openIdx),
         alias,
         scopes,
+        jump,
       )
       const lastStatement = bodyCode
         .slice(openIdx + 1, closeIdx)
@@ -1301,12 +1357,16 @@ function extractNodes(
         .map((statementLine) => statementLine.trim())
         .filter((statementLine) => statementLine !== '')
         .pop() ?? ''
+      const clauseJump = jump && /^continue\s*;?$/.test(lastStatement)
+        ? 'continue'
+        : jump?.breaks && /^break\s*;?$/.test(lastStatement) ? 'break' : undefined
       clauses.push({
         kind,
         condition,
         nodes: clauseNodes,
-        returns: /^return\b/.test(lastStatement),
+        returns: /^return\b/.test(lastStatement) || clauseJump !== undefined,
         line: baseLineOffset + lineIndexAt(clauseHeader),
+        ...(clauseJump && jump ? { loopJump: { kind: clauseJump, scope: jump.scope } } : {}),
       })
       if (kind === 'else') break
 
@@ -1363,11 +1423,15 @@ function extractNodes(
     const braceInLine = maskTrimmed.indexOf('{')
     if (ifHead && braceInLine > 0) {
       const maskCondition = maskTrimmed.slice(ifHead[0].length, braceInLine)
-      // Skip Go's initializer form (`if x, err := f(); err != nil {`). It is
-      // error handling around a call, not a workflow branch, and its header
-      // may itself contain a durable call with a function-literal body.
-      if (!maskCondition.includes(':=') && !maskCondition.includes(';')) {
-        const condition = trimmed.slice(ifHead[0].length, braceInLine).trim()
+      // Go's initializer form (`if x, err := f(); err != nil {`) is error handling around a call
+      // when the initializer makes a durable call (the call is read below, with its own function
+      // literal). Without one, the condition is the part after the semicolon.
+      const hasInitializer = maskCondition.includes(':=') || maskCondition.includes(';')
+      const callsHelper = hasInitializer && [...helpers.keys()].some((name) => new RegExp(`\\b${name}\\s*\\(`).test(maskTrimmed))
+      if (!hasInitializer || (!findCallOnLine(maskTrimmed, alias) && !callsHelper)) {
+        const header = trimmed.slice(ifHead[0].length, braceInLine)
+        const afterInitializer = maskCondition.lastIndexOf(';')
+        const condition = (afterInitializer === -1 ? header : header.slice(afterInitializer + 1)).trim()
         const braceIdx = lineStarts[i] + indent + braceInLine
         const chain = readIfChain(lineStarts[i] + indent, braceIdx, condition)
         nodes.push(...emitGoClauseChain(chain.clauses))
@@ -1377,17 +1441,91 @@ function extractNodes(
       }
     }
 
+    // switch [init;] [tag] { case ...: ... default: ... } → one condition per case, like an if chain
+    if (/^switch(?=[\s{])/.test(maskTrimmed) && maskTrimmed.endsWith('{')) {
+      const header = trimmed.slice(6, trimmed.length - 1).trim()
+      const maskHeader = maskTrimmed.slice(6, maskTrimmed.length - 1)
+      const afterInit = maskHeader.lastIndexOf(';')
+      const tag = (afterInit === -1 ? header : header.slice(afterInit + 1)).trim()
+      const typeSwitch = /^(?:\w+\s*:=\s*)?.*\.\(type\)$/.test(tag)
+      const braceIdx = lineStarts[i] + indent + maskTrimmed.length - 1
+      const close = matchingClose(bodyMask, braceIdx)
+      const endLineIdx = close === -1 ? lines.length - 1 : lineIndexAt(close)
+      const headers: { index: number; text: string; rest: string; isDefault: boolean }[] = []
+      let depth = 0
+      for (let k = i + 1; k < endLineIdx; k++) {
+        const maskK = maskLines[k].trim()
+        const caseHead = depth === 0 ? maskK.match(/^case\b(.*?):(?!=)\s*(.*)$/) : null
+        const defaultHead = depth === 0 ? maskK.match(/^default\s*:\s*(.*)$/) : null
+        if (caseHead) {
+          const start = lines[k].indexOf('case') + 4
+          const colon = start + caseHead[1].length
+          headers.push({ index: k, text: lines[k].slice(start, colon).trim(), rest: caseHead[2], isDefault: false })
+        } else if (defaultHead) {
+          headers.push({ index: k, text: '', rest: defaultHead[1], isDefault: true })
+        }
+        for (const ch of maskLines[k]) {
+          if (ch === '{') depth++
+          else if (ch === '}') depth--
+        }
+      }
+      const caseClauses: GoClause[] = headers.map((head, h) => {
+        const bodyFrom = lineStarts[head.index] + (head.rest === '' ? lines[head.index].length + 1 : lines[head.index].indexOf(head.rest, lines[head.index].indexOf(':')))
+        const bodyTo = h + 1 < headers.length ? lineStarts[headers[h + 1].index] : (close === -1 ? body.length : lineStarts[endLineIdx])
+        const caseBody = body.slice(bodyFrom, Math.max(bodyFrom, bodyTo))
+        const nodesInCase = extractNodes(
+          caseBody,
+          contextNames,
+          helpers,
+          visited,
+          source,
+          baseLineOffset + lineIndexAt(bodyFrom),
+          alias,
+          scopes,
+          // A bare `break` in a case leaves the switch. A `continue` still belongs to the loop.
+          jump ? { scope: jump.scope, breaks: false } : undefined,
+        )
+        const lastStatement = blankComments(caseBody).split('\n').map((statementLine) => statementLine.trim()).filter((statementLine) => statementLine !== '').pop() ?? ''
+        const caseJump = jump && /^continue\s*;?$/.test(lastStatement) ? 'continue' : undefined
+        const values = head.text.split(',').map((value) => value.trim()).filter((value) => value !== '')
+        const condition = head.isDefault
+          ? undefined
+          : typeSwitch
+            ? `${tag.replace(/^\w+\s*:=\s*/, '').replace(/\.\(type\)$/, '')} is ${values.join(' or ')}`
+            : tag === ''
+              ? values.join(' || ')
+              : values.map((value) => `${tag} == ${value}`).join(' || ')
+        return {
+          kind: (head.isDefault ? 'else' : 'if') as GoClause['kind'],
+          condition,
+          nodes: nodesInCase,
+          returns: /^return\b/.test(lastStatement) || caseJump !== undefined,
+          line: baseLineOffset + head.index,
+          ...(caseJump && jump ? { loopJump: { kind: caseJump as 'continue', scope: jump.scope } } : {}),
+        }
+      })
+      // A default can stand anywhere in a switch, but an else ends a chain.
+      caseClauses.sort((a, b) => Number(a.kind === 'else') - Number(b.kind === 'else'))
+      caseClauses.forEach((clause, index) => {
+        if (clause.kind === 'if' && index > 0) clause.kind = 'elif'
+      })
+      nodes.push(...emitGoClauseChain(caseClauses))
+      i = Math.max(i, endLineIdx)
+      continue
+    }
+
     // for ... { ... } → loop node followed by the loop body. The block opens at
     // the trailing brace, since range headers can contain composite literals.
     if (/^for(?=[\s{])/.test(maskTrimmed) && maskTrimmed.endsWith('{')) {
       const header = trimmed.slice(3, trimmed.length - 1).trim()
       const braceIdx = lineStarts[i] + indent + maskTrimmed.length - 1
       const loopBody = extractBlock(body, bodyMask, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, alias, scopes)
+      const loopScope: LoopScope = {}
+      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, alias, scopes, { scope: loopScope, breaks: true })
 
       if (bodyNodes.length > 0) {
         const iterations = goLoopIterations(header)
-        nodes.push({
+        const loopNode: WorkflowNode = {
           id: nextId('loop'),
           kind: 'loop',
           label: loopLabel(header, iterations),
@@ -1395,7 +1533,9 @@ function extractNodes(
           bodyCount: bodyNodes.length,
           iterations,
           sourceLine: absLine,
-        })
+        }
+        loopScope.loop = loopNode
+        nodes.push(loopNode)
         nodes.push(...bodyNodes)
         // Land on the closing brace line; the for loop's i++ moves past it.
         i += loopBody.split('\n').length - 1
@@ -1423,6 +1563,11 @@ function extractNodes(
       }
     }
 
+    if (closureSpans.has(i)) {
+      i = Math.max(i, closureSpans.get(i) as number)
+      continue
+    }
+
     const closureVar = maskTrimmed.match(/^((?:var\s+)?(\w+)\s*:?=\s*)func\s*\(/)
     if (closureVar && isUsedAsFunctionValue(source, closureVar[2])) {
       const funcKeyword = lineStarts[i] + indent + closureVar[1].length
@@ -1431,6 +1576,22 @@ function extractNodes(
       if (close !== -1) {
         i = Math.max(i, lineIndexAt(close))
         continue
+      }
+    }
+
+    // A function literal that is not a durable context function (a retry strategy's ShouldRetry, a
+    // wait strategy, a `defer func() {}()`) and makes no durable calls. Its `if` statements decide
+    // what the function returns, not the workflow's path.
+    if (!call) {
+      const literal = maskTrimmed.match(/\bfunc\s*\(([^)]*)\)[^{]*\{$/)
+      if (literal && !literal[1].includes(`${alias}.Context`)) {
+        const literalOpen = lineStarts[i] + indent + maskTrimmed.length - 1
+        const literalClose = matchingClose(bodyMask, literalOpen)
+        const literalBody = literalClose === -1 ? '' : body.slice(literalOpen, literalClose)
+        if (literalClose !== -1 && !new RegExp(`\\b${alias}\\.(?:${METHOD_NAMES.join('|')})\\b`).test(literalBody)) {
+          i = Math.max(i, lineIndexAt(literalClose))
+          continue
+        }
       }
     }
 
@@ -1612,6 +1773,7 @@ export class GoParser implements Parser {
     const allNodes = [startNode, ...workflowNodes, endNode]
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
+    applyFlowPatches(allNodes, edges)
 
     return { name, nodes: allNodes, edges }
   }
