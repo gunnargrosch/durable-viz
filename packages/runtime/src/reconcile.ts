@@ -250,9 +250,32 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
   const byId = new Map(allNodes(graph.nodes).map((node) => [node.id, node]))
   const isControl = (node: WorkflowNode) => ['start', 'end', 'condition', 'loop'].includes(node.kind)
   const reached = new Set<string>()
+  const ranItself = (node: WorkflowNode) => !isControl(node) && (runCount(node) > 0 || hasRunInside(node))
 
   for (const node of byId.values()) {
-    if (node.kind === 'start' || (!isControl(node) && (runCount(node) > 0 || hasRunInside(node)))) reached.add(node.id)
+    if (node.kind === 'start' || ranItself(node)) reached.add(node.id)
+  }
+  // What ran after this node: 'ran' if an operation past it ran, 'none' if nothing past it
+  // is an operation, else 'notRun'. A condition leaves no history of its own, so a branch
+  // into one is taken only if something past it ran, or nothing past it could have.
+  const next = new Map<string, string[]>()
+  for (const edge of edges) next.set(edge.from, [...(next.get(edge.from) ?? []), edge.to])
+  const after = (id: string): 'ran' | 'notRun' | 'none' => {
+    const seen = new Set<string>([id])
+    const queue = [...(next.get(id) ?? [])]
+    let operations = false
+    while (queue.length > 0) {
+      const current = queue.shift() as string
+      if (seen.has(current)) continue
+      seen.add(current)
+      const node = byId.get(current)
+      if (node && !isControl(node)) {
+        if (ranItself(node)) return 'ran'
+        operations = true
+      }
+      queue.push(...(next.get(current) ?? []))
+    }
+    return operations ? 'notRun' : 'none'
   }
   // Control nodes are reached through their predecessors. Repeat until nothing changes.
   let changed = true
@@ -262,6 +285,8 @@ function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => numb
       const target = byId.get(edge.to)
       if (!target || !isControl(target) || reached.has(target.id) || !reached.has(edge.from)) continue
       if (target.kind === 'end' && !finished) continue
+      const source = byId.get(edge.from)
+      if (source?.kind === 'condition' && target.kind !== 'end' && after(target.id) === 'notRun') continue
       reached.add(target.id)
       changed = true
     }

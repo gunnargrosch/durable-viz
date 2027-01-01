@@ -413,3 +413,26 @@ describe('renderMermaid AgentCore operations', () => {
     assert.ok(card.split('\n').some((l) => /^\s+class \S+ dv-agentcore$/.test(l)))
   })
 })
+
+describe('renderMermaid options for printed Mermaid and finished runs', () => {
+  it('should leave out click callbacks with clicks: false', () => {
+    const graph = parseFile(resolve(examplesDir, 'order-workflow.ts'))
+    assert.match(renderMermaid(graph), /call onNodeClick/)
+    assert.doesNotMatch(renderMermaid(graph, { clicks: false }), /click /)
+    assert.doesNotMatch(renderMermaid(graph, { style: 'card', clicks: false }), /click /)
+  })
+
+  it('should dim a condition a finished run never reached, and only then', () => {
+    const graph = parseFile(resolve(examplesDir, 'order-workflow.ts'))
+    const condition = graph.nodes.find((node) => node.kind === 'condition')
+    assert.ok(condition)
+    const into = graph.edges.filter((edge) => edge.to === condition.id).map((edge) => `${edge.from}->${edge.to}`)
+    assert.ok(into.length > 0)
+    const overlay = (executionStatus: RunOverlay['executionStatus'], takenEdges: string[]): RunOverlay =>
+      ({ executionArn: 'arn', executionStatus, takenEdges, unmatched: [], nodes: {} })
+    const dimmed = new RegExp(`class ${condition.id} dv-run-notrun`)
+    assert.match(renderMermaid(graph, { style: 'card', overlay: overlay('FAILED', []) }), dimmed)
+    assert.doesNotMatch(renderMermaid(graph, { style: 'card', overlay: overlay('FAILED', into) }), dimmed)
+    assert.doesNotMatch(renderMermaid(graph, { style: 'card', overlay: overlay('RUNNING', []) }), dimmed)
+  })
+})

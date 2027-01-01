@@ -18,6 +18,12 @@ export interface MermaidOptions {
    * class and run details, and nodes and edges the run did not reach are dimmed.
    */
   overlay?: RunOverlay
+  /**
+   * Write Mermaid click callbacks (onNodeClick, onRunNodeClick) for a page that
+   * defines them, such as the extension's panel. Leave them out (false) for
+   * Markdown, where they do nothing. Defaults to true.
+   */
+  clicks?: boolean
 }
 
 const RUN_STATUS_LABEL: Record<OverlayNode['status'], string> = {
@@ -393,12 +399,20 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
 
   lines.push('')
 
+  // A finished run dims the conditions and loops it never reached, like the operations.
+  // They have no run data, so a taken edge into one is the only sign the run got there.
+  const finishedRun = overlay !== undefined && !['RUNNING', 'PAUSING', 'PAUSED'].includes(overlay.executionStatus)
+  const enteredIds = new Set([...takenEdges].map((key) => key.split('->')[1]))
+
   // Styles
   for (const node of allNodes) {
     if (card) {
       lines.push(`  class ${node.id} dv-${cardGroupForKind(node.kind)}`)
       const run = overlay?.nodes[node.id] ?? unmatchedRuns.get(node.id)
       if (run) lines.push(`  class ${node.id} ${runClass(run.status)}`)
+      else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
+        lines.push(`  class ${node.id} ${runClass('notRun')}`)
+      }
       continue
     }
     const style = styleForKind(node)
@@ -407,7 +421,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
 
   // Click callbacks. With a run drawn, a node with run data opens its details
   // (onRunNodeClick with the node id). Other nodes jump to their source line.
-  for (const node of allNodes) {
+  for (const node of options?.clicks === false ? [] : allNodes) {
     // Start and End open the details of the execution as a whole.
     if (overlay && (overlay.nodes[node.id] || unmatchedRuns.has(node.id) || node.kind === 'start' || node.kind === 'end')) {
       lines.push(`  click ${node.id} call onRunNodeClick("${node.id}")`)

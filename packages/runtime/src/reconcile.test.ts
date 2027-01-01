@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseFile, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '@durable-viz/core'
 import { foldHistory } from './fold.js'
@@ -18,9 +18,8 @@ interface Fixture {
 }
 
 function sourceFor(example: string): string {
-  return example === 'step-retries.ts'
-    ? resolve(repoDir, 'recording', 'extra', example)
-    : resolve(repoDir, 'examples', example)
+  const extra = resolve(repoDir, 'recording', 'extra', example)
+  return existsSync(extra) ? extra : resolve(repoDir, 'examples', example)
 }
 
 function overlayFor(file: string): { graph: WorkflowGraph; overlay: RunOverlay } {
@@ -118,6 +117,57 @@ describe('reconcile guard clauses', () => {
       assert.equal(overlay.takenEdges.includes(key(no)), returned === false, 'no edge')
     })
   }
+})
+
+describe('reconcile a guard after a parallel block', () => {
+  // order-1006 in the blog post's sample: reserve-payment failed, so the handler threw at
+  // `results.failureCount > 0` and never reached the next condition.
+  const file = 'ts-order-parallel-guard.payment-declined.json'
+  const key = (edge: { from: string; to: string }) => `${edge.from}->${edge.to}`
+
+  it('should take the yes edge to End and not the no edge', () => {
+    const { graph, overlay } = overlayFor(file)
+    const guard = byLabel(graph, 'results.failureCount > 0')
+    const yes = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'yes')
+    const no = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'no')
+    assert.ok(yes && no)
+    assert.ok(overlay.takenEdges.includes(key(yes)), 'yes edge')
+    assert.ok(!overlay.takenEdges.includes(key(no)), 'no edge')
+  })
+
+  it('should take no edge into or out of the condition the run never reached', () => {
+    const { graph, overlay } = overlayFor(file)
+    const skipped = byLabel(graph, 'event.total > 5000')
+    const touching = graph.edges.filter((edge) => edge.from === skipped.id || edge.to === skipped.id)
+    assert.ok(touching.length >= 3)
+    for (const edge of touching) assert.ok(!overlay.takenEdges.includes(key(edge)), key(edge))
+  })
+
+  it('should keep both edges when nothing after the condition could have run', () => {
+    // Without operations past it, a condition leaves no evidence either way.
+    const graph: WorkflowGraph = {
+      name: 'guards',
+      nodes: [
+        { id: 'node_start', kind: 'start', label: 'Start' },
+        { id: 'step_1', kind: 'step', label: 'validate-order' },
+        { id: 'cond_2', kind: 'condition', label: 'a' },
+        { id: 'cond_3', kind: 'condition', label: 'b' },
+        { id: 'node_end', kind: 'end', label: 'End' },
+      ],
+      edges: [
+        { from: 'node_start', to: 'step_1' },
+        { from: 'step_1', to: 'cond_2' },
+        { from: 'cond_2', to: 'node_end', label: 'yes' },
+        { from: 'cond_2', to: 'cond_3', label: 'no' },
+        { from: 'cond_3', to: 'node_end', label: 'yes' },
+        { from: 'cond_3', to: 'node_end', label: 'no' },
+      ],
+    }
+    const fixture = JSON.parse(readFileSync(resolve(historiesDir, file), 'utf-8')) as Fixture
+    const events = fixture.events.filter((event) => event.Name === 'validate-order' || !event.Name)
+    const overlay = reconcile(graph, foldHistory(events, fixture.execution))
+    assert.ok(overlay.takenEdges.includes('cond_2->cond_3'))
+  })
 })
 
 describe('reconcile AgentCore operations', () => {

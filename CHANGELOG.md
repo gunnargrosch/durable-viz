@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A run that stopped at a condition drew the path it didn't take.** A condition has no history of its own, so a condition right after another one counted as reached whenever the first one was. A run that threw on the "yes" side of a guard, such as `if (results.failureCount > 0) throw ...`, showed its "no" edge as taken. A branch into a condition now counts as taken only if something past it ran, and a finished run dims the conditions and loops it never reached, like the operations. This applies to the CLI and the VS Code panel.
+- **Printed Mermaid has no `click` lines.** `durable-viz HANDLER` printed `click ... call onNodeClick(...)` lines, which do nothing in Markdown. The `--open` page and the VS Code panel keep them.
+- **An empty option value is an error.** `--durable-execution-arn ""`, as from an unset shell variable, was read as no option at all, so the CLI drew the handler without the run and exited with 0. An empty value, or an empty handler path, now exits with 1.
+- **An option in place of a value is an error.** `--function --status FAILED` looked up a function named `--status`, and `--image --theme dark` failed with "too many arguments". An option that needs a value and is followed by another option now exits with 1 and says which one.
+- **The agent skill covers questions about a run.** Agents only loaded the skill when asked for a picture, and answered "why did my last order fail?" from the raw execution history. The skill's description now names those questions, it starts with the text summary for them, and it says what to do when the handler changed after the run's version was deployed.
+
 ## [0.18.0] - 2027-01-01
 
 ### Added
