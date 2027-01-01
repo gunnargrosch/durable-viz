@@ -1,6 +1,6 @@
 {
   "name": "durable-viz",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Visualize AWS Lambda Durable Functions and MicroVM workflows. CLI and core library.",
   "license": "MIT",
   "repository": {
