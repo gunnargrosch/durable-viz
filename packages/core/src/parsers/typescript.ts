@@ -76,6 +76,72 @@ function getStringArg(call: CallExpression, index: number): string | undefined {
   return undefined
 }
 
+/** An inline function: the argument that follows an operation's optional name. */
+function isInlineFunction(node: Node | undefined): boolean {
+  if (!node) return false
+  const target = unwrapExpression(node)
+  return Node.isArrowFunction(target) || Node.isFunctionExpression(target)
+}
+
+/** Whether the type checker can tell the expression is a string. */
+function isStringTyped(node: Node): boolean {
+  const type = node.getType()
+  return type.isString() || type.isStringLiteral()
+}
+
+/**
+ * Whether the call is `invoke(name, functionId, input, config)` rather than the
+ * unnamed `invoke(functionId, input, config)`. The second argument is the function
+ * id when it is a string. It is the input when it is missing, an object or array
+ * literal, or has a known object type. When the type is unknown (an import, `any`),
+ * the named form is assumed.
+ */
+function invokeIsNamed(call: CallExpression): boolean {
+  const [, second] = call.getArguments()
+  if (!second) return false
+  const target = unwrapExpression(second)
+  if (Node.isStringLiteral(target) || Node.isNoSubstitutionTemplateLiteral(target) || Node.isTemplateExpression(target)) return true
+  if (Node.isObjectLiteralExpression(target) || Node.isArrayLiteralExpression(target)) return false
+  if (isStringTyped(second)) return true
+  return !second.getType().isObject()
+}
+
+/**
+ * The name an operation was given, or undefined when it has none.
+ *
+ * Every operation takes an optional leading name, so the first argument is a
+ * name only when a later argument that is not a config object follows it:
+ * `step(name, fn)` against `step(fn, config)`. A string literal is always a
+ * name. `map` takes its items next: `map(name, items, fn)` against
+ * `map(items, fn, config)`. `offset` skips leading arguments such as the
+ * context in `withRetry(context, name, fn)`.
+ */
+function operationName(call: CallExpression, offset = 0, kind?: 'map' | 'wait' | 'callback'): string | undefined {
+  const args = call.getArguments()
+  const arg = args[offset]
+  if (!arg) return undefined
+  const unwrapped = unwrapExpression(arg)
+  if (Node.isStringLiteral(unwrapped) || Node.isNoSubstitutionTemplateLiteral(unwrapped) || Node.isTemplateExpression(unwrapped)) {
+    return getStringArg(call, offset)
+  }
+  if (isInlineFunction(arg) || Node.isObjectLiteralExpression(unwrapped) || Node.isArrayLiteralExpression(unwrapped)) return undefined
+  if (isStringTyped(arg)) return getStringArg(call, offset)
+  // A function held in a variable is the work, not a name.
+  if (arg.getType().getCallSignatures().length > 0) return undefined
+  const next = args[offset + 1]
+  const configShaped = (node: Node | undefined) => !node || Node.isObjectLiteralExpression(unwrapExpression(node))
+  if (kind === 'map') {
+    // map(name, items, fn, config?): the items and the function follow the name.
+    const third = args[offset + 2]
+    return next && !isInlineFunction(next) && !configShaped(third) ? getStringArg(call, offset) : undefined
+  }
+  // createCallback(name?, config?): a lone argument is a name unless it is an object.
+  if (kind === 'callback') return next || !arg.getType().isObject() ? getStringArg(call, offset) : undefined
+  // wait(name, duration): the duration is an object, so any second argument follows a name.
+  if (kind === 'wait') return next ? getStringArg(call, offset) : undefined
+  return configShaped(next) ? undefined : getStringArg(call, offset)
+}
+
 /**
  * Check if a call expression targets <obj>.<method>() where obj
  * is any of the known context parameter names.
@@ -788,6 +854,22 @@ function resolveArrayLiteral(node: Node, sourceFile: SourceFile): Node | undefin
   return node.getFirstDescendantByKind(SyntaxKind.ArrayLiteralExpression)
 }
 
+/**
+ * Whether an expression builds its branch list by calling `.map(...)`, such as
+ * `items.map((item) => ...)`. An array literal of functions does not count when
+ * a `.map(` call appears somewhere inside one of the branches.
+ */
+function buildsBranchesWithMap(node: Node): boolean {
+  let current = unwrapExpression(node)
+  while (Node.isCallExpression(current)) {
+    const callee = current.getExpression()
+    if (!Node.isPropertyAccessExpression(callee)) return false
+    if (callee.getName() === 'map') return true
+    current = unwrapExpression(callee.getExpression())
+  }
+  return false
+}
+
 function extractParallelBranches(
   call: CallExpression,
   kind: 'parallel' | 'map',
@@ -803,12 +885,12 @@ function extractParallelBranches(
   const args = call.getArguments()
   // `parallel(name, branches)` or the unnamed `parallel(branches)`.
   const secondArg = args[0] && literalValue(args[0]) === undefined && args.length > 0 &&
-    (Node.isArrayLiteralExpression(unwrapExpression(args[0])) || codeText(args[0]).includes('.map('))
+    (Node.isArrayLiteralExpression(unwrapExpression(args[0])) || buildsBranchesWithMap(args[0]))
     ? args[0]
     : args[1]
 
   // Pattern: items.map(...) building the branch list: dynamic branches
-  if (kind === 'parallel' && secondArg && codeText(secondArg).includes('.map(')) {
+  if (kind === 'parallel' && secondArg && buildsBranchesWithMap(secondArg)) {
     const invokeCalls = secondArg.getDescendantsOfKind(SyntaxKind.CallExpression)
       .filter((c) => {
         const expr = c.getExpression().getText()
@@ -839,8 +921,10 @@ function extractParallelBranches(
         // Fallback: single representative branch
         const seen = new Set<string>()
         for (const invokeCall of invokeCalls) {
-          const stepName = getStringArg(invokeCall, 0)
-          const functionRef = getStringArg(invokeCall, 1) ?? invokeCall.getArguments()[1]?.getText()
+          const named = invokeIsNamed(invokeCall)
+          const stepName = named ? getStringArg(invokeCall, 0) : undefined
+          const refIndex = named ? 1 : 0
+          const functionRef = getStringArg(invokeCall, refIndex) ?? invokeCall.getArguments()[refIndex]?.getText()
           const key = `${stepName}:${functionRef}`
           if (seen.has(key)) continue
           seen.add(key)
@@ -867,7 +951,7 @@ function extractParallelBranches(
 
     if (stepCalls.length > 0 && invokeCalls.length === 0) {
       for (const stepCall of stepCalls) {
-        const stepName = getStringArg(stepCall, 0)
+        const stepName = operationName(stepCall)
         branches.push({
           name: stepName ?? 'step',
           dynamic: true,
@@ -1243,7 +1327,7 @@ function extractFromBlock(
     const { kind, prefix } = COMBINATORS[info.method]
     const args = call.getArguments()
     const listArg = args.length >= 2 ? args[1] : args[0]
-    const name = info.plain ? undefined : getStringArg(call, 0)
+    const name = info.plain ? undefined : operationName(call)
 
     const branches: WorkflowBranch[] = []
     const leftover: WorkflowNode[] = []
@@ -1466,7 +1550,7 @@ function extractFromBlock(
 
       if (isDurableCall(call, 'step', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call)
         const semantics = getConfigProp(call, 'semantics')
         const stepSemantics = normalizeStepSemantics(semantics)
         const opaque = hasOpaqueConfig(call)
@@ -1484,7 +1568,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'parallel', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call)
         const branches = extractParallelBranches(call, 'parallel', contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
         nodes.push({
           id: nextId('parallel'),
@@ -1498,7 +1582,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'waitForCallback', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call)
         nodes.push({
           id: nextId('callback'),
           kind: 'waitForCallback',
@@ -1509,7 +1593,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'wait', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call, 0, 'wait')
         const hasDuration = call.getArguments()[0]?.getKind() === SyntaxKind.ObjectLiteralExpression
         const durationArg = hasDuration ? call.getArguments()[0] : call.getArguments()[1]
         nodes.push({
@@ -1521,7 +1605,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'waitForCondition', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call)
         nodes.push({
           id: nextId('waitcond'),
           kind: 'waitForCondition',
@@ -1531,7 +1615,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'createCallback', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call, 0, 'callback')
         nodes.push({
           id: nextId('createcb'),
           kind: 'createCallback',
@@ -1542,7 +1626,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'runInChildContext', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call)
         nodes.push({
           id: nextId('child'),
           kind: 'runInChildContext',
@@ -1554,7 +1638,7 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'map', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
+        const name = operationName(call, 0, 'map')
         const branches = extractParallelBranches(call, 'map', contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles)
         nodes.push({
           id: nextId('map'),
@@ -1568,8 +1652,11 @@ function extractFromBlock(
         })
       } else if (isDurableCall(call, 'invoke', contextNames)) {
         markDescendants(call, consumed)
-        const name = getStringArg(call, 0)
-        const functionRef = getStringArg(call, 1) ?? call.getArguments()[1]?.getText()
+        // invoke(name, functionId, input, config) or the unnamed invoke(functionId, input, config)
+        const named = invokeIsNamed(call)
+        const name = named ? getStringArg(call, 0) : undefined
+        const refIndex = named ? 1 : 0
+        const functionRef = getStringArg(call, refIndex) ?? call.getArguments()[refIndex]?.getText()
         const tenantId = getConfigProp(call, 'tenantId')
         nodes.push({
           id: nextId('invoke'),
@@ -1582,7 +1669,7 @@ function extractFromBlock(
       } else if (isWithRetryCall(call, contextNames)) {
         markDescendants(call, consumed)
         // withRetry(context, "name", fn, config) or withRetry(context, fn, config)
-        const name = getStringArg(call, 1)
+        const name = operationName(call, 1)
         nodes.push({
           id: nextId('retry'),
           kind: 'withRetry',

@@ -70,6 +70,9 @@ const NAME_POSITION: Record<string, number> = {
   run_in_child_context: 1,
 }
 
+/** Operations that take their name from the function they run (the SDK's `_resolve_step_name`), passed first. */
+const FUNCTION_FIRST = new Set(['step', 'wait_for_callback', 'run_in_child_context'])
+
 // ---------------------------------------------------------------------------
 // Python-specific parsing
 // ---------------------------------------------------------------------------
@@ -246,6 +249,21 @@ function findHelperFunctions(source: string): Map<string, PythonHelper> {
   }
 
   return helpers
+}
+
+/**
+ * A function defined in the file, read as a helper from its first parameter: a nested `def body(child):`
+ * that is passed to an operation and has no DurableContext annotation.
+ */
+function defAsHelper(source: string, name: string): PythonHelper | undefined {
+  const def = findDefinitions(source).get(name)
+  if (!def) return undefined
+  const contextParam = new RegExp(`def\\s+${escapeRegExp(name)}\\s*\\(\\s*(\\w+)`).exec(source)?.[1]
+  if (!contextParam) return undefined
+  const body = extractPythonBlock(source, def.bodyStart)
+  const leadingBlank = source.slice(def.bodyStart).split('\n').slice(1).findIndex((l) => l.trim() !== '')
+  const offset = source.slice(0, def.bodyStart).split('\n').length + 1 + Math.max(leadingBlank, 0)
+  return { body, contextParam, offset }
 }
 
 /**
@@ -614,6 +632,39 @@ function leadingStringLiteral(expr: string): string | undefined {
   return match[1] ? match[3].replace(/\{[^}]*\}/g, '?') : match[3]
 }
 
+let stringConstants = new Map<string, string>()
+
+/**
+ * Names assigned one string literal in the file, at module level or inside a function:
+ * `REVIEW_OPERATION_NAME = 'review'`, `NAME: str = "x"`. A name assigned different values is left out.
+ */
+function findStringConstants(source: string): Map<string, string> {
+  const found = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  for (const match of source.matchAll(/^[ \t]*([A-Za-z_]\w*)[ \t]*(?::[^=\n]+)?=(?!=)[ \t]*((?:f?(["'])(?:\\[\s\S]|(?!\3)[^\\\n])*\3[ \t]*)+)$/gm)) {
+    const value = match[2].trim()
+    // One literal only: adjacent literals and f-strings are not plain constants.
+    if (value.startsWith('f')) continue
+    const text = stringLiteral(value)
+    if (text === undefined) continue
+    if (found.has(match[1]) && found.get(match[1]) !== text) ambiguous.add(match[1])
+    found.set(match[1], text)
+  }
+  for (const name of ambiguous) found.delete(name)
+  return found
+}
+
+/**
+ * The name an expression gives an operation: a string literal, the leading literal of an expression, or a
+ * variable holding a string constant from the file. Undefined when the value is not known from the source.
+ */
+function operationNameValue(expr: string): string | undefined {
+  const literal = stringLiteral(expr) || leadingStringLiteral(expr)
+  if (literal) return literal
+  const name = expr.trim()
+  return /^[A-Za-z_]\w*$/.test(name) ? stringConstants.get(name) : undefined
+}
+
 interface PythonDef {
   /** 1-based line of the `def`. */
   line: number
@@ -697,6 +748,8 @@ function pythonLoopIterations(header: string): number | undefined {
  * @param loopScope - set when the code is the body of a loop, so `continue` and `break` can point at it
  * @param flat - the code runs inside a step function or another function that the workflow only
  *   calls: its durable calls are drawn, but its if/except checks decide its result, not the path
+ * @param noInline - the code is a function that takes a DurableContext of its own and is drawn where
+ *   it runs (a branch, a child context, a call): the helpers it calls are drawn there, not here
  */
 function extractNodes(
   body: string,
@@ -709,6 +762,7 @@ function extractNodes(
   microvmHandles: Map<string, ComputeFamily>,
   flat = false,
   loopScope?: LoopScope,
+  noInline = false,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -731,6 +785,39 @@ function extractNodes(
 
   const indentOf = (index: number): number => lines[index].length - lines[index].trimStart().length
 
+  // Header lines of an if or a loop that call a durable operation, rewritten to name the operation
+  // where the call was: `if not context.step(check, name='leader'):` reads `if not leader:`.
+  const headerRewrites = new Map<number, string>()
+  const lineText = (index: number): string => headerRewrites.get(index) ?? lines[index]
+
+  /**
+   * The operation called in the header of an `if` or a loop on line `index`, as nodes to draw before
+   * the condition (inside the loop, for a loop, since it runs on every pass). Records the header with the
+   * call replaced by the operation's name.
+   */
+  const headerOperations = (index: number): WorkflowNode[] => {
+    const text = stripComment(lines[index]).trim()
+    const header = /^((?:async\s+)?(?:for|while)\b|if\b)\s*(.+?)\s*:(?:\s*(?:return|raise|continue|break)\b.*)?$/.exec(text)
+    if (!header) return []
+    const expr = header[2]
+    let first: { start: number; end: number } | undefined
+    for (const contextName of contextNames) {
+      for (const method of Object.keys(PRIMITIVES)) {
+        const call = new RegExp(`(^|[^\\w.])(${escapeRegExp(contextName)}\\.${method}\\s*\\()`).exec(expr)
+        if (!call) continue
+        const start = call.index + call[1].length
+        const close = matchingParen(expr, start + call[2].length - 1)
+        if (close !== -1 && (!first || start < first.start)) first = { start, end: close + 1 }
+      }
+    }
+    if (!first) return []
+    const headerNodes = extractNodes(expr.slice(first.start, first.end), contextNames, helpers, visited, source, baseLineOffset + index, microvm, microvmHandles)
+    if (headerNodes.length === 0) return []
+    const rewritten = expr.slice(0, first.start) + headerNodes[0].label + expr.slice(first.end)
+    headerRewrites.set(index, text.replace(expr, () => rewritten))
+    return headerNodes
+  }
+
   type ClauseKind = 'if' | 'elif' | 'else' | 'except'
   interface Clause {
     kind: ClauseKind
@@ -751,7 +838,7 @@ function extractNodes(
   }
 
   const clauseHeader = (index: number): { kind: ClauseKind; condition?: string; inline?: boolean; jump?: 'continue' | 'break' } | undefined => {
-    const text = stripComment(lines[index]).trim()
+    const text = stripComment(lineText(index)).trim()
     // One-line guard: `if not event: return {...}` or `if bad: raise ValueError(...)`
     const jumpOf = (word: string) => (word === 'continue' || word === 'break' ? word : undefined)
     let match = text.match(/^(if|elif)\s+(.+?)\s*:\s*(return|raise|continue|break)\b.*$/)
@@ -780,7 +867,7 @@ function extractNodes(
     while (header) {
       if (header.inline) {
         // The body is on the header line and ends the run.
-        const inlineStatement = stripComment(lines[index]).replace(/^[^:]*?:\s*(?=(?:return|raise|continue|break)\b)/, '')
+        const inlineStatement = stripComment(lineText(index)).replace(/^[^:]*?:\s*(?=(?:return|raise|continue|break)\b)/, '')
         const inlineNodes = extractNodes(inlineStatement, contextNames, helpers, visited, source, baseLineOffset + index, microvm, microvmHandles)
         chain.push({
           kind: header.kind,
@@ -1093,7 +1180,9 @@ function extractNodes(
         } else {
           const defBody = extractPythonBlock(body, signatureEnd)
           const first = blockFirstLine(colonLine)
-          nodes.push(...extractNodes(defBody, contextNames, helpers, visited, source, baseLineOffset + first, microvm, microvmHandles, true))
+          // A function with a DurableContext of its own is drawn where it runs, with the helpers it calls.
+          const ownContext = helpers.has(/def\s+(\w+)/.exec(line)![1])
+          nodes.push(...extractNodes(defBody, contextNames, helpers, visited, source, baseLineOffset + first, microvm, microvmHandles, true, undefined, noInline || ownContext))
           i = first + defBody.split('\n').length - 1
         }
         continue
@@ -1110,9 +1199,13 @@ function extractNodes(
       }
     }
 
+    // An operation called in the header of an if or a loop is drawn before the condition
+    const headerNodes = flat ? [] : headerOperations(i)
+
     // if / elif / else and try / except chains
     const chain = flat ? undefined : readClauseChain(i)
     if (chain) {
+      nodes.push(...headerNodes)
       // `if x: continue` and `if x: break` in a loop body: the branch goes back to the loop or out of it
       const only = chain[0]
       if (loopScope && chain.length === 1 && only.kind === 'if' && only.jump && only.condition !== undefined) {
@@ -1138,13 +1231,18 @@ function extractNodes(
     }
 
     // for / while / async for → loop node followed by the loop body
-    const loopMatch = line.replace(/\s+#.*$/, '').match(/^(?:async\s+)?(for|while)\s+(.+?)\s*:$/)
+    const loopMatch = lineText(i).trim().replace(/\s+#.*$/, '').match(/^(?:async\s+)?(for|while)\s+(.+?)\s*:$/)
     if (loopMatch) {
       const header = loopMatch[2].trim()
       const loopBody = extractPythonBlock(body, lineStarts[i] + lines[i].length)
       const bodyFirstLine = blockFirstLine(i)
       const scope: LoopScope = {}
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, baseLineOffset + bodyFirstLine, microvm, microvmHandles, flat, scope)
+      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, baseLineOffset + bodyFirstLine, microvm, microvmHandles, flat, scope, noInline)
+
+      // A while header runs on every pass, so its operation is the first of the body. A for
+      // header's iterable is read once, before the loop.
+      if (loopMatch[1] === 'while') bodyNodes.unshift(...headerNodes)
+      else nodes.push(...headerNodes)
 
       if (bodyNodes.length > 0) {
         const iterations = loopMatch[1] === 'for' ? pythonLoopIterations(header) : undefined
@@ -1279,8 +1377,8 @@ function extractNodes(
           const positional = callArgs.filter((arg) => arg.keyword === undefined)
           const functionArg = callArgs.find((arg) => arg.keyword === 'function_name') ?? positional[0]
           const nameValue = callArgs.find((arg) => arg.keyword === 'name') ?? positional[2]
-          const target = functionArg && stringLiteral(functionArg.value)
-          const operationName = nameValue && stringLiteral(nameValue.value)
+          const target = functionArg && operationNameValue(functionArg.value)
+          const operationName = nameValue && operationNameValue(nameValue.value)
           if (target) node.target = target
           if (operationName) node.label = operationName
           else if (target) node.label = target
@@ -1294,7 +1392,7 @@ function extractNodes(
           const openIdx = span.text.search(new RegExp(`\\.${method}\\s*\\(`))
           const callArgs = openIdx === -1 ? [] : parseArgsAt(span.text, span.text.indexOf('(', openIdx))
           const ownName = operationNameArg(callArgs, method)
-          node.label = (ownName && (stringLiteral(ownName.value) || leadingStringLiteral(ownName.value))) || method
+          node.label = (ownName && operationNameValue(ownName.value)) || method
           node.branches = buildBranches(info.kind, span.text, callArgs, i)
           // The arguments were read as branches, so do not scan them again line by line.
           skipToIdx = span.endIdx
@@ -1312,7 +1410,7 @@ function extractNodes(
           const childName = callText.match(/run_in_child_context\s*\(\s*(\w+)/)?.[1]
             ?? callText.match(/run_in_child_context\s*\(\s*func\s*=\s*(\w+)/)?.[1]
           if (childName) suppressedHelpers.add(childName)
-          const childHelper = childName ? helpers.get(childName) : undefined
+          const childHelper = childName ? helpers.get(childName) ?? defAsHelper(source, childName) : undefined
           if (childHelper) {
             node.children = extractNodes(
               childHelper.body,
@@ -1364,42 +1462,41 @@ function extractNodes(
 
     // Check for helper function calls (only if no primitive matched)
     if (!matched) {
-      // Check for standalone with_retry(context, ...) call
-      const multiLineText = lines.slice(i, i + 10).join(' ')
-      const withRetryPattern = new RegExp(`with_retry\\s*\\(\\s*(${contextNames.join('|')})`)
-      if (withRetryPattern.test(multiLineText) && line.startsWith('with_retry')) {
+      // with_retry(context, func, name=..., config=...), on its own or as `x = with_retry(...)`
+      const startsRetry = /(^|[^\w.])with_retry\s*\(/.test(stripComment(lines[i])) && !/^\s*(?:async\s+)?def\s/.test(lines[i])
+      const retryCall = startsRetry && contextNames.some((contextName) =>
+        new RegExp(`(^|[^\\w.])with_retry\\s*\\(\\s*(?:\\w+\\s*=\\s*)?${escapeRegExp(contextName)}\\b`).test(callSpan(lines, i).text))
+      if (retryCall) {
         matched = true
-        const nameMatch = multiLineText.match(/with_retry\s*\([\s\S]*?name\s*=\s*["']([^"']+)["']/)
+        const span = callSpan(lines, i)
+        const openIdx = span.text.search(/with_retry\s*\(/)
+        const callArgs = parseArgsAt(span.text, span.text.indexOf('(', openIdx))
+        const positional = callArgs.filter((arg) => arg.keyword === undefined)
+        const funcArg = callArgs.find((arg) => arg.keyword === 'func') ?? positional[1]
+        const nameArg = callArgs.find((arg) => arg.keyword === 'name')
         const config = extractPythonConfig(lines, i)
-        const retryName = multiLineText.match(/with_retry\s*\(\s*\w+\s*,\s*(\w+)/)?.[1]
-          ?? multiLineText.match(/with_retry\s*\([\s\S]*?func\s*=\s*(\w+)/)?.[1]
+        const retryName = funcArg?.value.match(/^(\w+)$/)?.[1]
         if (retryName) suppressedHelpers.add(retryName)
-        const retryHelper = retryName ? helpers.get(retryName) : undefined
+        const retryHelper = retryName ? helpers.get(retryName) ?? defAsHelper(source, retryName) : undefined
+        const retryId = nextId('retry')
+        const children = retryHelper
+          ? extractNodes(retryHelper.body, [retryHelper.contextParam], helpers, new Set(), source, retryHelper.offset, microvm, microvmHandles)
+          : []
         nodes.push({
-          id: nextId('retry'),
+          id: retryId,
           kind: 'withRetry',
-          label: nameMatch?.[1] ?? 'with_retry',
+          label: (nameArg && operationNameValue(nameArg.value)) || 'retry',
           nestingType: config.nestingType,
           sourceLine: absLine,
-          ...(retryHelper ? {
-            children: extractNodes(
-              retryHelper.body,
-              [retryHelper.contextParam],
-              helpers,
-              new Set(),
-              source,
-              retryHelper.offset,
-              microvm,
-              microvmHandles,
-            ),
-          } : {}),
+          ...(children.length > 0 ? { children } : {}),
         })
+        i = Math.max(i, span.endIdx)
       }
     }
 
     if (!matched) {
       for (const [funcName, helper] of helpers) {
-        if (suppressedHelpers.has(funcName)) continue
+        if (noInline || suppressedHelpers.has(funcName)) continue
         if (line.includes(`${funcName}(`) && !/^(?:async\s+)?def\s+/.test(line) && !visited.has(funcName)) {
           visited.add(funcName)
           const inlined = extractNodes(
@@ -1444,10 +1541,12 @@ function extractNameArg(lines: string[], lineIdx: number, contextName: string, m
   const args = parseArgsAt(text, call.index + call[0].length - 1)
   const nameArg = operationNameArg(args, method)
   // Explicit name= string literal is most reliable
-  const literal = nameArg && (stringLiteral(nameArg.value) || leadingStringLiteral(nameArg.value))
+  const literal = nameArg && operationNameValue(nameArg.value)
   if (literal) return literal
-  // Function reference from first positional arg (more descriptive than unresolved variable)
-  const fnRef = args.find((arg) => arg.keyword === undefined)?.value.match(/^(\w+)\s*\(/)
+  // Function reference from first positional arg (more descriptive than unresolved variable).
+  // Only where the first argument is the function the operation runs: not the duration of a wait
+  // or the config of a callback.
+  const fnRef = FUNCTION_FIRST.has(method) ? args.find((arg) => arg.keyword === undefined)?.value.match(/^(\w+)\s*\(/) : null
   if (fnRef) return fnRef[1]
   // Variable-based name= as last resort (name=comp_name)
   if (nameArg && /^\w+$/.test(nameArg.value)) return nameArg.value
@@ -1628,6 +1727,7 @@ export class PythonParser implements Parser {
     resetIds()
 
     const source = maskPython(readFileSync(filePath, 'utf-8'))
+    stringConstants = findStringConstants(source)
     const fileName = basename(filePath, '.py')
     const name = options?.name ?? fileName
 

@@ -479,27 +479,60 @@ function configText(args: CallArgument[]): string {
 const LABEL_KEYWORDS = new Set(['null', 'true', 'false', 'this', 'async', 'static', 'new', 'await', 'delegate'])
 
 /**
- * Label for a durable call without a `name:` argument. `callText` starts at the
- * call itself (`ctx.StepAsync(...)`), so only the call's own first argument is read.
+ * Where each call takes its name when it's passed by position. The .NET SDK puts `string? name`
+ * after the function, duration or items, so the first argument is never the name, except for
+ * `CreateCallbackAsync` and `CreateParallel`. An operation without a name has none in the
+ * history either (DV-33).
  */
-function fallbackLabel(callText: string, method: string): string | undefined {
-  const head = /^\w+\.\w+\s*(?:<[^()]*>)?\s*\(\s*/.exec(callText)
-  if (!head) return undefined
-  const rest = callText.slice(head[0].length)
+const NAME_POSITION: Record<string, number> = {
+  StepAsync: 1,
+  WaitAsync: 1,
+  CreateCallbackAsync: 0,
+  WaitForCallbackAsync: 1,
+  WaitForConditionAsync: 2,
+  RunInChildContextAsync: 1,
+  InvokeAsync: 2,
+  ParallelAsync: 1,
+  CreateParallel: 0,
+  MapAsync: 2,
+}
 
-  if (method === 'CreateParallel') {
-    const create = rest.match(/^(?:name:\s*)?(?:"([^"]+)"|(\w+))/)
-    return create?.[1] ?? create?.[2]
+/**
+ * A name argument as a label: the string itself, with a `?` for each part only known at run time
+ * (`$"enrich-{id}"` and `"enrich-" + id` give `enrich-?`, DV-8), or a variable's own name.
+ */
+function csharpNameLabel(text: string): string | undefined {
+  const trimmed = text.trim()
+  const interpolated = trimmed.match(/^(?:\$@?|@\$)"((?:[^"\\]|\\.)*)"$/s)
+  if (interpolated) {
+    return interpolated[1]
+      .replace(/\{\{/g, '\u0000')
+      .replace(/\}\}/g, '\u0001')
+      .replace(/\{[^{}]*\}/g, '?')
+      .replace(/\u0000/g, '{')
+      .replace(/\u0001/g, '}')
   }
-  const stringArg = rest.match(/^"([^"]+)"/)
-  if (stringArg) return stringArg[1]
-  const callArg = rest.match(/^(\w+)\s*\(/)
-  if (callArg && !LABEL_KEYWORDS.has(callArg[1])) return callArg[1]
-  const dotted = rest.match(/^(\w+\.\w+)/)
-  if (dotted) return dotted[1]
-  const variable = rest.match(/^(\w+)\s*[,)]/)
-  if (variable && !LABEL_KEYWORDS.has(variable[1])) return variable[1]
+  const literal = stringLiteral(trimmed)
+  if (literal !== undefined) return literal || undefined
+  const concatenated = trimmed.match(/^"((?:[^"\\]|\\.)+)"\s*\+/)
+  if (concatenated) return `${concatenated[1]}?`
+  const nameOf = trimmed.match(/^nameof\(\s*(?:\w+\.)*(\w+)\s*\)$/)
+  if (nameOf) return nameOf[1]
+  if (/^(?:\w+\.)*\w+$/.test(trimmed) && !LABEL_KEYWORDS.has(trimmed) && trimmed !== 'default') return trimmed
   return undefined
+}
+
+/** The call's name: its `name:` argument, or the argument at the name's position. */
+function callName(args: CallArgument[], method: string): string | undefined {
+  const named = args.find((arg) => arg.name === 'name')
+  if (named) return csharpNameLabel(named.value)
+  const positional = args.filter((arg) => !arg.name)
+  // A string first, where the SDK takes a function, duration or items, is the name from code written
+  // for an earlier signature (`ParallelAsync("p", branches)`). InvokeAsync takes the function name first.
+  const first = positional[0]?.value.trim()
+  if (first && method !== 'InvokeAsync' && /^(?:\$@?|@\$|@)?"/.test(first)) return csharpNameLabel(first)
+  const value = positional[NAME_POSITION[method] ?? 1]?.value
+  return value === undefined ? undefined : csharpNameLabel(value)
 }
 
 // ---------------------------------------------------------------------------
@@ -850,7 +883,7 @@ function extractNodes(
     const nameArg = args.find((arg) => arg.name === 'name') ?? args.find((arg) => !arg.name)
     const functionArg = args.find((arg) => arg.name === 'func') ?? args.filter((arg) => arg !== nameArg)[0]
     if (!nameArg) return undefined
-    const branchName = stringLiteral(nameArg.value) ?? nameArg.value
+    const branchName = csharpNameLabel(nameArg.value) ?? nameArg.value
     const resolved = functionArg ? resolveFunction(functionArg) : undefined
     const branchNodes = resolved?.nodes ?? []
     return {
@@ -984,8 +1017,7 @@ function extractNodes(
     const absLine = lineOfOffset(callStart)
 
     // The call's own name: argument. Names of steps inside a lambda argument are not it.
-    const ownName = args.find((arg) => arg.name === 'name')
-    const nameArg = (ownName && stringLiteral(ownName.value)) || fallbackLabel(callText, method)
+    const nameArg = callName(args, method)
 
     const node: WorkflowNode = {
       id: nextId(info.idPrefix),

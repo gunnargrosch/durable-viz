@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { parseFile } from '../parser.js'
 import { PythonParser } from './python.js'
+import { isUnnamed } from '../otel.js'
 
 const parser = new PythonParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -233,11 +235,11 @@ describe('PythonParser', () => {
     assert.ok(labels.includes('explicit-name'), 'Should use explicit-name when name= is a string')
   })
 
-  it('prefers function reference over unresolved variable name=', () => {
+  it('reads a variable name= from a string constant in the function (DV-34)', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'dynamic-names.py'))
     const labels = graph.nodes.map((n) => n.label)
-    // context.step(do_work(...), name=comp_name) → function ref do_work beats unresolved variable comp_name
-    assert.ok(labels.includes('do_work'), 'Function ref should take priority over variable name=')
+    // comp_name = "runtime-name"; context.step(do_work(...), name=comp_name)
+    assert.deepEqual(labels, ['Start', 'do_work', 'explicit-name', 'runtime-name', 'End'])
   })
 
   it('extracts step names from multi-line calls', () => {
@@ -936,5 +938,227 @@ describe('PythonParser saga orchestrator loop (DV-29)', () => {
     const edges = flowEdges(parser.parseFile(resolve(fixturesDir, 'python_loop_return.py')))
     assert.ok(edges.includes('stop -> End'))
     assert.ok(!edges.some((edge) => edge.startsWith('stop -> loop')))
+  })
+})
+
+/** Top-level node labels, with the nodes of branches and children after their parent. */
+function labelTree(nodes: ReturnType<PythonParser['parseFile']>['nodes']): string[] {
+  return nodes.flatMap((node) => [
+    `${node.kind} ${node.label}`,
+    ...(node.children ?? []).flatMap((child) => labelTree([child]).map((line) => `  ${line}`)),
+    ...(node.branches ?? []).flatMap((branch) => [`  branch ${branch.name}`, ...labelTree(branch.nodes).map((line) => `    ${line}`)]),
+  ])
+}
+
+describe('PythonParser operation names from string constants (DV-34)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_constant_names.py'))
+
+  it('reads a name from a module-level or local string constant', () => {
+    assert.deepEqual(labelTree(graph.nodes), [
+      'start Start',
+      'step prepare',
+      'waitForCallback review',
+      'wait cool-off',
+      'step audit',
+      'step UNKNOWN_NAME',
+      'end End',
+    ])
+  })
+
+  it('keeps the edges in order', () => {
+    assert.deepEqual(flowEdges(graph), [
+      'Start -> prepare',
+      'prepare -> review',
+      'review -> cool-off',
+      'cool-off -> audit',
+      'audit -> UNKNOWN_NAME',
+      'UNKNOWN_NAME -> End',
+    ])
+  })
+
+  it('leaves a name assigned two different values unresolved', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dv-py-'))
+    const file = join(dir, 'h.py')
+    writeFileSync(file, [
+      'from aws_durable_execution_sdk_python import DurableContext, durable_execution',
+      "STAGE = 'a'",
+      'if DEBUG:',
+      "    STAGE = 'b'",
+      "LABEL = 'x' 'y'",
+      '',
+      '@durable_execution',
+      'def handler(event, context: DurableContext):',
+      '    context.step(lambda _: 1, name=STAGE)',
+      '    context.step(lambda _: 1, name=LABEL)',
+      '',
+    ].join('\n'))
+    const labels = parser.parseFile(file).nodes.map((n) => n.label)
+    assert.deepEqual(labels, ['Start', 'STAGE', 'LABEL', 'End'])
+  })
+})
+
+describe('PythonParser with_retry given a function reference (DV-35)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_with_retry_ref.py'))
+
+  it('draws the retried function and a child context function as children', () => {
+    assert.deepEqual(labelTree(graph.nodes), [
+      'start Start',
+      "step export_ready",
+      "condition observed['status'] != 'READY'",
+      'withRetry drain',
+      '  step mint_download_url',
+      '  step store_records',
+      'runInChildContext announce',
+      '  step publish_result',
+      'end End',
+    ])
+  })
+
+  it('sends the guard\'s "no" to the retry, not to End', () => {
+    assert.deepEqual(flowEdges(graph), [
+      'Start -> export_ready',
+      "export_ready -> observed['status'] != 'READY'",
+      "observed['status'] != 'READY' -> End [yes]",
+      "observed['status'] != 'READY' -> drain [no]",
+      'drain -> announce',
+      'announce -> End',
+    ])
+  })
+
+  it('labels an unnamed with_retry with the fallback label', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dv-py-'))
+    const file = join(dir, 'h.py')
+    writeFileSync(file, [
+      'from aws_durable_execution_sdk_python import DurableContext, durable_execution',
+      '',
+      '@durable_execution',
+      'def handler(event, context: DurableContext):',
+      '    def body(child, attempt):',
+      "        return child.step(lambda _: 1, name='inner')",
+      '    return with_retry(context, body)',
+      '',
+    ].join('\n'))
+    const retry = parser.parseFile(file).nodes.find((n) => n.kind === 'withRetry')
+    assert.equal(retry?.label, 'retry')
+    assert.ok(retry && isUnnamed(retry))
+    assert.deepEqual(retry?.children?.map((n) => n.label), ['inner'])
+  })
+})
+
+describe('PythonParser operations in if and while headers (DV-36)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_step_in_condition.py'))
+
+  it('draws the step before the condition and names it in the condition', () => {
+    assert.deepEqual(labelTree(graph.nodes), [
+      'start Start',
+      'step leader',
+      'condition not leader',
+      'step freshness',
+      "condition freshness and event.get('force')",
+      'step refresh',
+      "condition event.get('stale')",
+      'step expire',
+      'loop loop: more_work',
+      'step more_work',
+      'step work',
+      'step finish',
+      'end End',
+    ])
+  })
+
+  it('runs a while header\'s step on every pass', () => {
+    const loop = graph.nodes.find((n) => n.kind === 'loop')
+    assert.equal(loop?.bodyCount, 2)
+    const edges = flowEdges(graph)
+    assert.ok(edges.includes('Start -> leader'))
+    assert.ok(edges.includes('leader -> not leader'))
+    assert.ok(edges.includes('not leader -> End [yes]'))
+    assert.ok(edges.includes('not leader -> freshness [no]'))
+    assert.ok(edges.includes('freshness -> freshness and event.get(\'force\')'))
+    assert.ok(edges.includes('loop: more_work -> more_work'))
+    assert.ok(edges.includes('work -> loop: more_work [next] (back)'))
+    assert.ok(edges.includes('loop: more_work -> finish [done]'))
+  })
+})
+
+describe('PythonParser operations in for headers (DV-36)', () => {
+  it('draws the step of a for header once, before the loop', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dv-py-'))
+    const file = join(dir, 'h.py')
+    writeFileSync(file, [
+      'from aws_durable_execution_sdk_python import DurableContext, durable_execution',
+      '',
+      '@durable_execution',
+      'def handler(event, context: DurableContext):',
+      "    for item in context.step(lambda _: [1, 2], name='list_items'):",
+      "        context.step(lambda _: item, name='handle')",
+      '',
+    ].join('\n'))
+    const graph = parser.parseFile(file)
+    assert.deepEqual(labelTree(graph.nodes), ['start Start', 'step list_items', 'loop loop: item in list_items', 'step handle', 'end End'])
+    assert.ok(flowEdges(graph).includes('list_items -> loop: item in list_items'))
+  })
+})
+
+describe('PythonParser helper steps drawn where the helper runs (DV-37)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_helper_step.py'))
+
+  it('draws the helper\'s step in the branch and at its own call, not before the parallel', () => {
+    assert.deepEqual(labelTree(graph.nodes), [
+      'start Start',
+      'parallel extract_sources',
+      '  branch extract_inventory',
+      '    step snapshot_?',
+      'step load',
+      'step snapshot_?',
+      'end End',
+    ])
+  })
+
+  it('starts at the parallel', () => {
+    const edges = flowEdges(graph)
+    assert.equal(edges[0], 'Start -> extract_sources')
+    assert.ok(edges.includes('extract_sources -> snapshot_? [extract_inventory]'))
+    assert.ok(edges.includes('load -> snapshot_?'))
+  })
+})
+
+describe('PythonParser unnamed operations (DV-33)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_unnamed_map.py'))
+
+  it('labels an unnamed operation with the fallback label, not an argument', () => {
+    assert.deepEqual(labelTree(graph.nodes), [
+      'start Start',
+      'map map',
+      '  branch process_item',
+      '    step process_item',
+      'step step',
+      'step step',
+      'parallel parallel',
+      '  branch process',
+      '    step process_item',
+      'map map',
+      '  branch process_item',
+      '    step process_item',
+      'wait wait',
+      'end End',
+    ])
+    const operations = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+    assert.ok(operations.every((n) => isUnnamed(n)))
+  })
+
+  it('chains the unnamed operations in order', () => {
+    assert.deepEqual(flowEdges(graph), [
+      'Start -> map',
+      'map -> process_item',
+      'process_item -> step',
+      'step -> step',
+      'step -> parallel',
+      'parallel -> process_item [process]',
+      'process_item -> map',
+      'map -> process_item',
+      'process_item -> wait',
+      'wait -> End',
+    ])
   })
 })

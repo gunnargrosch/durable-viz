@@ -1095,3 +1095,175 @@ await context.step('after', async () => 1)`)
     })
   })
 })
+
+describe('TypeScriptParser branch functions and operation names', () => {
+  const nodeLabels = (nodes: { label: string }[]) => nodes.map((n) => n.label)
+
+  const parseSource = (body: string) => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'dv-names-'))
+    const file = resolve(dir, 'wf.ts')
+    writeFileSync(file, `import { withDurableExecution, type DurableContext } from '@aws/durable-execution-sdk-js'
+export const handler = withDurableExecution(async (event: any, context: DurableContext) => {
+${body}
+})
+`)
+    try {
+      return parser.parseFile(file)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  // DV-31
+  describe('parallel over an array of functions that call .map', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'parallel-functions.ts'))
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')!
+
+    it('draws one branch per function', () => {
+      assert.equal(parallel.branches!.length, 3)
+      assert.deepEqual(parallel.branches!.map((b) => b.dynamic), [false, false, false])
+    })
+
+    it('chains the operations of each function in its branch', () => {
+      const [audio, moderation, summary] = parallel.branches!
+      assert.deepEqual(nodeLabels(audio.nodes), ['transcription-result', 'parse-transcript', 'store-transcript'])
+      assert.deepEqual(nodeLabels(moderation.nodes).slice(0, 3), ['publish-toxicity-started', 'detect-toxicity', 'publish-toxicity-finished'])
+      assert.deepEqual(nodeLabels(summary.nodes), ['summarize'])
+    })
+
+    it('joins the edges of each branch in order and ends them at the next step', () => {
+      const lines = edgeLines(graph)
+      assert.ok(lines.includes('parallel -> transcription-result'))
+      assert.ok(lines.includes('transcription-result -> parse-transcript'))
+      assert.ok(lines.includes('parse-transcript -> store-transcript'))
+      assert.ok(lines.includes('store-transcript -> combine'))
+      assert.ok(lines.includes('parallel -> publish-toxicity-started'))
+      assert.ok(lines.includes('publish-toxicity-started -> detect-toxicity'))
+      assert.ok(lines.includes('detect-toxicity -> publish-toxicity-finished'))
+      assert.ok(lines.includes('parallel -> summarize'))
+      assert.ok(lines.includes('summarize -> combine'))
+      assert.ok(!lines.includes('parallel -> parse-transcript'))
+    })
+
+    it('still draws a list built with items.map as dynamic branches', () => {
+      const built = parseSource(`  await context.parallel('fan-out', event.targets.map((target: string) => context.invoke('call-' + target, target, {})))`)
+      const fanOut = built.nodes.find((n) => n.kind === 'parallel')!
+      assert.ok(fanOut.branches!.length > 0)
+      assert.ok(fanOut.branches!.every((b) => b.dynamic))
+    })
+
+    it('reads a list that names a map call only inside a branch as static', () => {
+      const built = parseSource(`  await context.parallel('two', [
+    async (ctx) => {
+      await ctx.step('a1', async () => event.items.map((i: number) => i))
+      await ctx.step('a2', async () => 1)
+    },
+    async (ctx) => { await ctx.step('b1', async () => 1) },
+  ])`)
+      const two = built.nodes.find((n) => n.kind === 'parallel')!
+      assert.deepEqual(two.branches!.map((b) => nodeLabels(b.nodes)), [['a1', 'a2'], ['b1']])
+    })
+  })
+
+  // DV-32
+  describe('operations with type arguments', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'type-arguments.ts'))
+
+    it('finds them at the top level', () => {
+      const top = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+      assert.deepEqual(
+        top.map((n) => `${n.kind} ${n.label}`),
+        [
+          'waitForCallback top-callback',
+          'createCallback approval-callback',
+          'waitForCondition poll-ready',
+          'invoke call-billing',
+          'runInChildContext nested',
+          'parallel fan-out',
+          'map each-item',
+        ],
+      )
+      assert.equal(top.find((n) => n.kind === 'invoke')!.target, 'billing-function')
+    })
+
+    it('finds them in a child context, a parallel branch and a map item', () => {
+      const nested = graph.nodes.find((n) => n.kind === 'runInChildContext')!
+      assert.deepEqual(nodeLabels(nested.children!), ['inner-step'])
+      const fanOut = graph.nodes.find((n) => n.kind === 'parallel')!
+      assert.deepEqual(fanOut.branches!.map((b) => nodeLabels(b.nodes)), [['branch-callback', 'wait']])
+      assert.equal(fanOut.branches![0].nodes[0].kind, 'waitForCallback')
+      const each = graph.nodes.find((n) => n.kind === 'map')!
+      assert.deepEqual(each.branches!.map((b) => nodeLabels(b.nodes)), [['per-item']])
+    })
+
+    it('chains the top-level operations in order', () => {
+      const lines = edgeLines(graph)
+      assert.ok(lines.includes('top-callback -> approval-callback'))
+      assert.ok(lines.includes('approval-callback -> poll-ready'))
+      assert.ok(lines.includes('poll-ready -> call-billing'))
+      assert.ok(lines.includes('fan-out -> branch-callback'))
+    })
+  })
+
+  // DV-33
+  describe('unnamed operations', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'unnamed-operations.ts'))
+    const top = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+    const unnamed = top.slice(0, 13)
+    const named = top.slice(13)
+
+    it('labels a map over a variable as map, not with the variable', () => {
+      assert.equal(unnamed[0].kind, 'map')
+      assert.equal(unnamed[0].label, 'map')
+      assert.equal(unnamed[1].label, 'map')
+      assert.equal(unnamed[0].branches![0].nodes[0].label, 'per-item')
+    })
+
+    it('labels every operation without a name with its fallback label', () => {
+      assert.deepEqual(
+        unnamed.map((n) => n.label),
+        ['map', 'map', 'step', 'step', 'parallel', 'parallel', 'waitForCallback', 'waitForCallback',
+          'waitForCondition', 'childContext', 'wait', 'createCallback', 'invoke'],
+      )
+    })
+
+    it('keeps a variable or a called function when it is the name', () => {
+      assert.deepEqual(
+        named.map((n) => n.label),
+        ['itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'wait: itemsName', 'itemsName', 'named-invoke'],
+      )
+    })
+
+    it('takes the function id of an unnamed invoke as its target', () => {
+      const invokes = top.filter((n) => n.kind === 'invoke')
+      assert.equal(invokes[0].label, 'invoke')
+      assert.equal(invokes[0].target, 'billing-function')
+      assert.equal(invokes[1].label, 'named-invoke')
+      assert.equal(invokes[1].target, 'billing-function')
+    })
+
+    it('takes a string literal as the name whatever follows', () => {
+      const built = parseSource(`  await context.step('a', async () => 1)
+  await context.map('items-map', event.items, async (ctx: any, item: any) => item)
+  await context.map(\`tpl-map\`, event.items, async (ctx: any, item: any) => item)
+  await context.createCallback('cb')
+  await context.wait('pause', { seconds: 1 })
+  await context.wait({ seconds: 1 })`)
+      assert.deepEqual(
+        built.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => n.label),
+        ['a', 'items-map', 'tpl-map', 'cb', 'wait: pause', 'wait'],
+      )
+    })
+
+    it('reads a name that is an untyped expression when a function follows', () => {
+      const built = parseSource(`  await context.step(event.stepName, async () => 1)
+  await context.runInChildContext(event.childName, async () => 1)
+  await context.map(event.mapName, event.items, async (ctx: any, item: any) => item)
+  await context.map(event.items, async (ctx: any, item: any) => item)`)
+      assert.deepEqual(
+        built.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => n.label),
+        ['event.stepName', 'event.childName', 'event.mapName', 'map'],
+      )
+    })
+  })
+})

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CSharpParser } from './csharp.js'
+import { isUnnamed } from '../otel.js'
 
 const parser = new CSharpParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -777,8 +778,8 @@ public class Function
       assert.equal(dynamic.branches!.length, 1)
       assert.equal(dynamic.branches![0].dynamic, true)
       assert.equal(dynamic.branches![0].nodes[0].kind, 'step')
-      assert.equal(dynamic.branches![0].nodes[0].label, 'reserve-{item.Sku}')
-      assert.equal(sequenceLabels.includes('reserve-{item.Sku}'), false)
+      assert.equal(dynamic.branches![0].nodes[0].label, 'reserve-?')
+      assert.equal(sequenceLabels.includes('reserve-?'), false)
     })
 
     it('leaves a list filled in a loop unresolved and keeps the loop operation', () => {
@@ -1099,5 +1100,39 @@ describe('CSharpParser published handlers', () => {
     assert.ok(edges.includes('timedOut -> handle-timeout [yes]'))
     assert.ok(edges.includes('decision?.Decision == "approved" -> handle-rejection [no]'))
     assert.ok(edges.includes('get-rejected-timestamp -> End'))
+  })
+})
+
+describe('CSharpParser unnamed operations (DV-33) and interpolated names (DV-8)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpUnnamedOperations.cs'))
+  const operations = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end')
+
+  it('reads the name from its place in the call, not from the first argument', () => {
+    assert.deepEqual(operations.map((n) => [n.kind, n.label]), [
+      ['step', 'prepare'],
+      ['step', 'step'],
+      ['wait', 'wait'],
+      ['wait', 'pause'],
+      ['map', 'map'],
+      ['parallel', 'parallel'],
+      ['invoke', 'call-it'],
+      ['invoke', 'invoke'],
+      ['createCallback', 'approval'],
+      ['createCallback', 'create callback'],
+      ['waitForCallback', 'wait for callback'],
+      ['runInChildContext', 'run in child context'],
+      ['step', 'enrich-?'],
+      ['step', 'tag-?'],
+      ['step', '{literal}-?'],
+    ])
+  })
+
+  it('labels every unnamed operation so the run overlay can match it', () => {
+    const unnamed = operations.filter((n) => isUnnamed(n)).map((n) => n.label)
+    assert.deepEqual(unnamed, ['step', 'wait', 'map', 'parallel', 'invoke', 'create callback', 'wait for callback', 'run in child context'])
+  })
+
+  it('keeps the function name as the target of an unnamed invoke', () => {
+    assert.deepEqual(operations.filter((n) => n.kind === 'invoke').map((n) => n.target), ['fn-arn', 'fn-arn'])
   })
 })
