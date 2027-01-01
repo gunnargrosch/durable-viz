@@ -2,7 +2,7 @@
  * Render a WorkflowGraph as a Mermaid flowchart.
  */
 
-import { buildEdges, edgeKey, hasBranchLayout, type NodeKind, type OverlayNode, type RunOverlay, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
+import { buildEdges, edgeKey, formatBatchFailures, hasBranchLayout, type NodeKind, type OverlayNode, type RunOverlay, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
 import { cardGroupForKind, cardIconForKind, cardKindLabel } from './card-theme.js'
 
 export interface MermaidOptions {
@@ -69,6 +69,7 @@ function runMeta(run: OverlayNode): string {
   if (run.runIds.length > 1) parts.push(`x${run.runIds.length}`)
   if (run.attempts > Math.max(run.runIds.length, 1)) parts.push(`${run.attempts} attempts`)
   if (run.durationMs !== undefined) parts.push(formatDuration(run.durationMs))
+  if (run.batchFailures) parts.push(formatBatchFailures(run.batchFailures))
   return `<span class='dv-run'><span class='dv-run-dot'></span>${escQuoted(parts.join(' · '))}</span>`
 }
 
@@ -78,6 +79,7 @@ function runTooltip(run: OverlayNode): string {
   if (run.runIds.length > 1) lines.push(`Ran ${run.runIds.length} times`)
   if (run.attempts > 0) lines.push(`Attempts: ${run.attempts}`)
   if (run.durationMs !== undefined) lines.push(`Time: ${formatDuration(run.durationMs)}`)
+  if (run.batchFailures) lines.push(formatBatchFailures(run.batchFailures))
   if (run.error) lines.push(`Error: ${run.error}`)
   // Mermaid entity codes keep quotes and line breaks out of the label syntax.
   return escQuoted(lines.join('\n')).replace(/'/g, '#39;').replace(/\n/g, '#10;')

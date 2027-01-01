@@ -244,7 +244,29 @@ export interface OverlayNode {
   durationMs?: number
   /** Last error message, when the history was read with execution data. */
   error?: string
+  /**
+   * For a parallel or map, how many of its branches or items failed, when any did. A parallel
+   * whose branch failed still succeeds (it hands the failure back to the handler), so the status
+   * alone reads as "nothing failed here". FLAT runs have no branch contexts, so they count
+   * failed operations and have no total.
+   */
+  batchFailures?: BatchFailures
 }
+
+export interface BatchFailures {
+  failed: number
+  total?: number
+  unit: 'branches' | 'items' | 'operations'
+}
+
+/** "1 of 2 branches failed", "3 of 5 items failed", "1 operation failed". */
+export function formatBatchFailures(outcome: BatchFailures): string {
+  if (outcome.total !== undefined) return `${outcome.failed} of ${outcome.total} ${outcome.unit} failed`
+  const unit = outcome.failed === 1 ? SINGULAR[outcome.unit] : outcome.unit
+  return `${outcome.failed} ${unit} failed`
+}
+
+const SINGULAR: Record<BatchFailures['unit'], string> = { branches: 'branch', items: 'item', operations: 'operation' }
 
 /**
  * A deployed run laid over a parsed workflow graph. Built by @durable-viz/runtime

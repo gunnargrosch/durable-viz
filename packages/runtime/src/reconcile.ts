@@ -12,6 +12,7 @@
 
 import { buildEdges, COMBINATOR_KINDS, edgeKey, isUnnamed } from '@durable-viz/core'
 import type { NodeKind, OverlayNode, RunOverlay, WorkflowBranch, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
+import { sumBatchFailures } from './batch.js'
 import { isExecutionActive } from './fold.js'
 import type { RunKind, RunNode, RunStatus, RunTree } from './types.js'
 
@@ -233,7 +234,9 @@ function worstStatus(runs: RunNode[]): RunStatus {
 function overlayNode(runs: RunNode[]): OverlayNode {
   const durations = runs.map(durationMs).filter((value): value is number => value !== undefined)
   const failed = [...runs].reverse().find((run) => run.error?.message)
+  const failures = sumBatchFailures(runs)
   return {
+    ...(failures && { batchFailures: failures }),
     runIds: runs.map((run) => run.id),
     status: worstStatus(runs),
     attempts: runs.reduce((total, run) => total + run.attempts.length, 0),

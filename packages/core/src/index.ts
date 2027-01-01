@@ -20,6 +20,7 @@ export type {
   ExecutionStatus,
   OverlayNode,
   RunOverlay,
+  BatchFailures,
 } from './graph.js'
-export { buildEdges, edgeKey, applyHandlerDefaults, hasBranchLayout, COMBINATOR_KINDS, type HandlerDefaults } from './graph.js'
+export { buildEdges, edgeKey, applyHandlerDefaults, hasBranchLayout, COMBINATOR_KINDS, formatBatchFailures, type HandlerDefaults } from './graph.js'
 export { renderOtelTree, isOtelOperation, isUnnamed, otelModeLabel } from './otel.js'
