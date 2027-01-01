@@ -309,9 +309,11 @@ ${tenantStubResources}`
 
 const args = process.argv.slice(2)
 const group = args.includes('extensions') ? 'extensions' : 'default'
-const requested = args.filter((arg) => arg !== 'extensions') as Runtime[]
+// Runtimes or example file names, as record.ts takes them.
+const requested = args.filter((arg) => arg !== 'extensions')
 const inGroup = (example: Example) => (group === 'extensions') === (example.extensions !== undefined)
-const selected = EXAMPLES.filter((example) => inGroup(example) && (requested.length === 0 || requested.includes(example.runtime)))
+const selected = EXAMPLES.filter((example) => inGroup(example)
+  && (requested.length === 0 || requested.includes(example.runtime) || requested.includes(example.file)))
 
 for (const example of selected) {
   const outDir = freshDir(join(buildDir, functionName(example)))
