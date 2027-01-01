@@ -175,3 +175,41 @@ describe('durable-viz --image with a real browser', { skip: !process.env.DURABLE
     }
   })
 })
+
+describe('durable-viz Mermaid and option values', () => {
+  it('prints Mermaid without click callbacks, which do nothing in Markdown', () => {
+    const { code, stdout } = run([handler])
+    assert.equal(code, 0)
+    assert.match(stdout, /^graph TD/)
+    assert.doesNotMatch(stdout, /click |onNodeClick/)
+  })
+
+  it('rejects an empty option value instead of ignoring the option', () => {
+    // An unset shell variable, as in --durable-execution-arn "$ARN", reads as an empty string.
+    for (const args of [
+      [handler, '--durable-execution-arn', ''],
+      [handler, '--function', ''],
+      [handler, '--history', ''],
+      ['', '--image', 'out.png'],
+    ]) {
+      const { code, stdout, stderr } = run(args)
+      assert.equal(code, 1, args.join(' '))
+      assert.equal(stdout, '')
+      assert.match(stderr, /empty string/)
+    }
+  })
+
+  it('rejects an option given in place of a value', () => {
+    for (const [args, message] of [
+      [[handler, '--image', '--theme', 'dark'], /--image needs a value, not the option --theme/],
+      [['--function', '--status', 'FAILED'], /--function needs a value, not the option --status/],
+      [[handler, '--history', '--profile', 'dev'], /--history needs a value, not the option --profile/],
+      [[handler, '-d', '-i', 'out.png'], /-d needs a value, not the option -i/],
+    ] as [string[], RegExp][]) {
+      const { code, stdout, stderr } = run(args)
+      assert.equal(code, 1, args.join(' '))
+      assert.equal(stdout, '')
+      assert.match(stderr, message)
+    }
+  })
+})

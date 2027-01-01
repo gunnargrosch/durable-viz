@@ -1,15 +1,15 @@
 ---
 name: durable-viz
-description: Draws AWS Lambda durable function workflows as PNG or SVG images, Mermaid text or JSON with the durable-viz CLI, from handler source code (TypeScript, JavaScript, Python, Java, C#, Rust, Go) or from a deployed execution. Use when the user wants a diagram, flowchart or image of a Lambda durable function or workflow for documentation, a README, a pull request, a blog post or a presentation, or asks what a durable function does, step by step.
+description: Draws AWS Lambda durable function workflows as PNG or SVG images, Mermaid text or JSON with the durable-viz CLI, from handler source code (TypeScript, JavaScript, Python, Java, C#, Rust, Go) or from a deployed execution. Use when the user wants a diagram, flowchart or image of a Lambda durable function or workflow for documentation, a README, a pull request, a blog post or a presentation, or asks what a durable function does, step by step. Also use it when the user asks what a run of a deployed durable function did, where it stopped, or why an execution failed.
 compatibility: Needs Node.js 22 or later with npx. Images need Chrome, Edge or Chromium installed and network access to cdn.jsdelivr.net. Drawing a deployed execution needs AWS credentials.
 metadata:
-  version: "eb58c1053662"
+  version: "2b61f860ac27"
   source: https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md
 ---
 
 # durable-viz
 
-This file is version `eb58c1053662`, published at https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md. The same values are in the front matter as `metadata.version` and `metadata.source`, but your client may not show you the front matter.
+This file is version `2b61f860ac27`, published at https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md. The same values are in the front matter as `metadata.version` and `metadata.source`, but your client may not show you the front matter.
 
 ## Keep this file current
 
@@ -39,6 +39,7 @@ In the commands below, `HANDLER` is the path of the user's handler file and `OUT
 | Slides, Google Docs, Confluence, email | PNG | `npx -y durable-viz@latest HANDLER --image OUT.png` |
 | Web pages, docs sites, print | SVG, which stays sharp at any size | `npx -y durable-viz@latest HANDLER --image OUT.svg` |
 | Your own tooling | JSON | `npx -y durable-viz@latest HANDLER --json` |
+| An answer about a deployed run: what it did, why it failed | Text summary | `npx -y durable-viz@latest HANDLER --function FUNCTION --status FAILED`. See the section on deployed executions. |
 
 ## Choose where the image goes
 
@@ -86,6 +87,8 @@ The CLI makes files. If the user wants to look around a workflow while they edit
 
 With AWS credentials, durable-viz draws a run. It shows what each operation did, how many attempts it took and how long, and which paths the run skipped. Ask before calling AWS. The calls are read-only.
 
+For a question about a run ("what did that run do?", "why did the last order fail?"), start with the text summary: the commands below without `--image`. It has the error, every operation with its status and timing, and the operations the run never reached, with their source lines. That's usually the answer, and it saves reading the raw execution history. Draw an image when the user wants a picture, or to show them where the run stopped.
+
 If the user names the function and not a run, draw its newest execution. `--status FAILED` picks the newest failed one, which is the usual question ("why did my last order fail?"):
 
 ```shell
@@ -102,6 +105,7 @@ npx -y durable-viz@latest HANDLER --durable-execution-arn ARN --image OUT.png
 
 - `FUNCTION` is a function name or ARN. `ARN` is an execution ARN, from the list or from the user. `--list-executions` only prints the list, and `--limit` sets how many, from 1 to 1000 (20 by default).
 - The image shows where a run failed, not why. For the error message, run the same command without `--image`. The text summary starts with an `Error:` line, and `--json` has it in `run.error`.
+- A run uses the code of the version it started on. If the handler changed after that version was deployed, the text summary ends with a `Note:` line, and `--json` has it in `drift.message`. The drawing then lays the run over the current source, which may not match. Draw it over that version's source instead, such as a copy from git (`git show COMMIT:HANDLER`), or tell the user.
 - Leave `HANDLER` out to draw the run on its own, without its source.
 - A saved history works with no AWS calls: `npx -y durable-viz@latest HANDLER --history HISTORY.json --image OUT.png`, where `HISTORY.json` is the output of `aws lambda get-durable-execution-history`.
 - The Region comes from an ARN, or else from `--region`, `AWS_REGION` or the profile. `--profile` works like the AWS CLI.

@@ -631,6 +631,11 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
     return
   }
   const direction = options.direction as 'TD' | 'LR'
+  // An empty value, often an unset shell variable, would otherwise read as a missing option.
+  for (const [key, value] of Object.entries(options)) {
+    if (value === '') throw new UsageError(`--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)} needs a value, not an empty string.`)
+  }
+  if (file === '') throw new UsageError('The handler file path is an empty string.')
   const request = parseExecutionRequest(options, file)
   const wantsRun = Boolean(options.durableExecutionArn || options.history || request.kind === 'newest')
 
@@ -659,7 +664,8 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
       const title = options.name ?? basename(filePath, '.ts')
       await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry), image, options)
     } else {
-      console.log(mermaid)
+      // Printed Mermaid goes into Markdown, where click callbacks do nothing.
+      console.log(renderMermaid(graph, { direction, clicks: false }))
     }
     return
   }
@@ -763,4 +769,26 @@ save as a skill (for example in ~/.kiro/skills/durable-viz/SKILL.md or
     }
   })
 
+/**
+ * An option that needs a value, followed by another option, as in `--image --theme dark`.
+ * Commander would take `--theme` as the file name, so the mistake shows up later as a
+ * missing file or a lookup of a function named `--status`, if it shows up at all.
+ */
+function optionTakenAsValue(args: string[], command: Command): string | undefined {
+  const needsValue = new Set(command.options.filter((option) => option.required).flatMap((option) => [option.long, option.short]))
+  for (let index = 0; index < args.length - 1; index++) {
+    if (args[index] === '--') break
+    const next = args[index + 1]
+    if (needsValue.has(args[index]) && /^--?[A-Za-z]/.test(next)) {
+      return `${args[index]} needs a value, not the option ${next}. Put the value right after ${args[index]}.`
+    }
+  }
+  return undefined
+}
+
+const takenAsValue = optionTakenAsValue(process.argv.slice(2), program)
+if (takenAsValue) {
+  console.error(`Error: ${takenAsValue}`)
+  process.exit(1)
+}
 program.parseAsync()

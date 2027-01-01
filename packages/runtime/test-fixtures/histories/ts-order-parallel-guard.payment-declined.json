@@ -1,0 +1,256 @@
+{
+  "example": "order-parallel-guard.ts",
+  "runtime": "typescript",
+  "case": "payment-declined",
+  "input": {
+    "orderId": "1009",
+    "items": [
+      "webcam"
+    ],
+    "total": 99,
+    "paymentMethod": "pm_card_declined"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-order-parallel-guard:5/durable-execution/order-1009/85f8564f-e7cd-3dd5-bde6-8c0cdfc2ce0c",
+    "DurableExecutionName": "order-1009",
+    "FunctionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-order-parallel-guard:5",
+    "InputPayload": "{\"orderId\":\"1009\",\"items\":[\"webcam\"],\"total\":99,\"paymentMethod\":\"pm_card_declined\"}",
+    "Error": {
+      "ErrorMessage": "Card declined",
+      "ErrorType": "ChildContextError"
+    },
+    "StartTimestamp": "2027-01-01T19:47:17.822000+01:00",
+    "Status": "FAILED",
+    "EndTimestamp": "2027-01-01T19:47:18.137000+01:00",
+    "Version": "5",
+    "TraceHeader": {
+      "XAmznTraceId": "Root=1-6b37f4b5-536f8eff527c02a15c95d798;Parent=1991dcb03dac7635;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+      "RetentionPeriodInDays": 7,
+      "ExecutionTimeout": 86400
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "85f8564f-e7cd-3dd5-bde6-8c0cdfc2ce0c",
+      "Name": "order-1009",
+      "EventTimestamp": "2027-01-01T19:47:17.822000+01:00",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Payload": "{\"orderId\":\"1009\",\"items\":[\"webcam\"],\"total\":99,\"paymentMethod\":\"pm_card_declined\"}",
+          "Truncated": false
+        },
+        "ExecutionTimeout": 86400
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-01T19:47:17.901000+01:00",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-01T19:47:17.901000+01:00",
+      "StepSucceededDetails": {
+        "Result": {
+          "Payload": "{\"orderId\":\"1009\",\"items\":[\"webcam\"],\"total\":99,\"paymentMethod\":\"pm_card_declined\",\"validated\":true,\"timestamp\":\"2027-01-01T18:47:17.885Z\"}",
+          "Truncated": false
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Parallel",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-01T19:47:17.947000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 5,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T19:47:17.947000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 6,
+      "Id": "3c46a0407be60a1f",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T19:47:17.947000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 7,
+      "Id": "de9160b4a2cf6c27",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T19:47:17.947000+01:00",
+      "ParentId": "8fbdbf5573b18fae",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "order-inventory",
+        "Input": {
+          "Payload": "{\"items\":[\"webcam\"]}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 8,
+      "Id": "61e70e07c25ca2dd",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T19:47:17.947000+01:00",
+      "ParentId": "3c46a0407be60a1f",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "order-payment",
+        "Input": {
+          "Payload": "{\"items\":[\"webcam\"]}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-01T19:47:17.991000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T19:47:17.871000+01:00",
+        "EndTimestamp": "2027-01-01T19:47:17.987000+01:00",
+        "RequestId": "ea2f0911-e84d-4651-bfb8-1658d60087c7"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 10,
+      "Id": "de9160b4a2cf6c27",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T19:47:18.001000+01:00",
+      "ParentId": "8fbdbf5573b18fae",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"inStock\":true,\"items\":[\"webcam\"]}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 11,
+      "Id": "61e70e07c25ca2dd",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T19:47:18.061000+01:00",
+      "ParentId": "3c46a0407be60a1f",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Payload": {
+            "ErrorMessage": "Card declined",
+            "ErrorType": "Error"
+          },
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 12,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T19:47:18.082000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"inStock\":true,\"items\":[\"webcam\"]}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextFailed",
+      "SubType": "ParallelBranch",
+      "EventId": 13,
+      "Id": "3c46a0407be60a1f",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T19:47:18.113000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextFailedDetails": {
+        "Error": {
+          "Payload": {
+            "ErrorMessage": "Card declined",
+            "ErrorType": "InvokeError"
+          },
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Parallel",
+      "EventId": 14,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-01T19:47:18.113000+01:00",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"all\":[{\"result\":{\"inStock\":true,\"items\":[\"webcam\"]},\"index\":0,\"status\":\"SUCCEEDED\"},{\"error\":{\"ErrorType\":\"ChildContextError\",\"ErrorMessage\":\"Card declined\",\"Cause\":{\"ErrorType\":\"InvokeError\",\"ErrorMessage\":\"Card declined\",\"Cause\":{\"ErrorType\":\"InvokeError\",\"ErrorMessage\":\"Card declined\"}}},\"index\":1,\"status\":\"FAILED\"}],\"completionReason\":\"FAILURE_TOLERANCE_EXCEEDED\"}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 15,
+      "EventTimestamp": "2027-01-01T19:47:18.137000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T19:47:18.050000+01:00",
+        "EndTimestamp": "2027-01-01T19:47:18.128000+01:00",
+        "RequestId": "2f57826a-a85a-4ef5-a3d0-b420077686e0"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 16,
+      "Id": "85f8564f-e7cd-3dd5-bde6-8c0cdfc2ce0c",
+      "Name": "order-1009",
+      "EventTimestamp": "2027-01-01T19:47:18.137000+01:00",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Payload": {
+            "ErrorMessage": "Card declined",
+            "ErrorType": "ChildContextError"
+          },
+          "Truncated": false
+        }
+      }
+    }
+  ]
+}
