@@ -538,3 +538,100 @@ describe('PythonParser extension imports and nesting', () => {
     assert.deepEqual(session?.children?.map((n) => n.label), ['session-ask', 'job-in-helper'])
   })
 })
+
+describe('PythonParser handler defaults', () => {
+  const stepsOf = (file: string) =>
+    parser.parseFile(resolve(fixturesDir, file)).nodes.filter((n) => n.kind === 'step' || n.kind === 'runInChildContext')
+
+  it('applies default_step_semantics and default_retry_strategy to steps that set nothing', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_handler_defaults.py'))
+    const steps = graph.nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['inherits', 'AtLeastOnceAsync', 'RetryPresets.none'],
+        ['own-semantics', 'AtMostOncePerRetry', 'RetryPresets.none'],
+        ['explicit-default', undefined, 'RetryPresets.none'],
+      ],
+    )
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((n) => [n.label, n.stepSemantics]), [['in-child', 'AtLeastOnceAsync']])
+    assert.ok(!JSON.stringify(graph).includes('semanticsExplicit'))
+  })
+
+  it('reads the defaults from the durable_execution(fn, ...) call form', () => {
+    assert.deepEqual(
+      stepsOf('python_handler_defaults_functional.py').map((n) => [n.label, n.stepSemantics]),
+      [['first', 'AtMostOncePerRetry']],
+    )
+  })
+
+  it('sets no default when the handler passes none', () => {
+    assert.deepEqual(stepsOf('python_step_config_bleed.py').map((n) => [n.stepSemantics, n.retryStrategy]), [
+      [undefined, undefined],
+      ['AtMostOncePerRetry', undefined],
+    ])
+  })
+})
+
+describe('PythonParser config lookahead', () => {
+  it('does not read the options of a later step into an unconfigured step', () => {
+    const steps = parser.parseFile(resolve(fixturesDir, 'python_step_config_bleed.py')).nodes.filter((n) => n.kind === 'step')
+    assert.deepEqual(steps.map((n) => [n.label, n.stepSemantics]), [
+      ['plain', undefined],
+      ['at-most-once', 'AtMostOncePerRetry'],
+    ])
+  })
+})
+
+describe('PythonParser CompletionConfig constructor', () => {
+  it('formats thresholds like the Rust parser and keeps factory names', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_completion_config.py'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map' || n.kind === 'parallel').map((n) => [n.label, n.completionConfig]), [
+      ['thresholds', 'minSuccessful:3 toleratedFailures:2 toleratedPct:10%'],
+      ['one', 'minSuccessful:1'],
+      ['factory', 'first successful'],
+    ])
+  })
+})
+
+describe('PythonParser pauses', () => {
+  it('marks steps and callbacks with on_pause or a pausing retry strategy', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_pauses.py'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step' || n.kind === 'waitForCallback').map((n) => [n.label, n.pauses]),
+      [
+        ['hook', true],
+        ['every', true],
+        ['custom', true],
+        ['plain', undefined],
+        ['none', undefined],
+        ['approval', true],
+      ],
+    )
+  })
+})
+
+describe('PythonParser handler defaults and unreadable options', () => {
+  it('keeps a default off steps that set their own retry or take a config it cannot read', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_handler_defaults_opaque.py'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['inherits', 'AtMostOncePerRetry', 'RetryPresets.none'],
+        ['own-retry', 'AtMostOncePerRetry', undefined],
+        ['config-variable', undefined, undefined],
+      ],
+    )
+    assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})
+
+describe('PythonParser options of nested calls', () => {
+  it('does not give an outer parallel the options of a parallel inside its branches', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_nested_config.py'))
+    const outer = graph.nodes.find((n) => n.label === 'outer')
+    assert.equal(outer?.nestingType, undefined)
+    assert.equal(outer?.completionConfig, 'first successful')
+  })
+})

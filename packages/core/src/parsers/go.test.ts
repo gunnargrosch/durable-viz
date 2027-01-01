@@ -529,3 +529,79 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('handler defaults, entry points and pauses', () => {
+  const steps = (file: string) => parser.parseFile(resolve(fixturesDir, file))
+
+  it('reads default options from a slice passed as options...', () => {
+    const graph = steps('go_default_options.go')
+    const byLabel = (label: string) => {
+      const find = (nodes: typeof graph.nodes): (typeof graph.nodes)[number] | undefined => {
+        for (const n of nodes) {
+          if (n.label === label) return n
+          const inner = find([...(n.children ?? []), ...(n.branches ?? []).flatMap((b) => b.nodes)])
+          if (inner) return inner
+        }
+        return undefined
+      }
+      return find(graph.nodes)
+    }
+    assert.equal(byLabel('plain')?.stepSemantics, 'AtLeastOnceAsync')
+    assert.equal(byLabel('plain')?.retryStrategy, 'ExponentialBackoff')
+    assert.equal(byLabel('pinned')?.stepSemantics, undefined)
+    assert.equal(byLabel('pinned')?.retryStrategy, 'ExponentialBackoff')
+    assert.equal(byLabel('own-retry')?.stepSemantics, 'AtLeastOnceAsync')
+    assert.equal(byLabel('own-retry')?.retryStrategy, 'NoRetry')
+    assert.equal(byLabel('inner')?.stepSemantics, 'AtLeastOnceAsync')
+    assert.equal(byLabel('inner')?.retryStrategy, 'ExponentialBackoff')
+    assert.equal(byLabel('pause')?.stepSemantics, undefined)
+    assert.ok(graph.nodes.every((n) => !('semanticsExplicit' in n)))
+  })
+
+  it('reads default options written inline in Start', () => {
+    const step = steps('go_inline_default_options.go').nodes.find((n) => n.kind === 'step')
+    assert.equal(step?.stepSemantics, 'AtMostOncePerRetry')
+    assert.equal(step?.retryStrategy, 'RetryConfig(maxAttempts:4)')
+  })
+
+  it('finds durable.Wrap inside lambda.Start(newEntryPoint(...))', () => {
+    const graph = steps('go_custom_entry_point.go')
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['confirm'])
+  })
+
+  it('labels a nested MustNewRetryStrategy retry and marks PauseEvery as pausing', () => {
+    const step = steps('go_step_pause_every.go').nodes.find((n) => n.kind === 'step')
+    assert.equal(step?.label, 'flaky-operation')
+    assert.equal(step?.retryStrategy, 'RetryConfig(maxAttempts:5)')
+    assert.equal(step?.pauses, true)
+  })
+
+  it('marks a step with WithOnPause as pausing', () => {
+    const step = steps('go_step_on_pause_sqs.go').nodes.find((n) => n.kind === 'step')
+    assert.equal(step?.pauses, true)
+  })
+
+  it('marks a waitForCallback with WithSubmitterOnPause as pausing', () => {
+    const node = steps('go_submitter_on_pause.go').nodes.find((n) => n.kind === 'waitForCallback')
+    assert.equal(node?.pauses, true)
+  })
+
+  it('does not mark a step without a pause option', () => {
+    const step = steps('go_default_options.go').nodes.find((n) => n.label === 'plain')
+    assert.equal(step?.pauses, undefined)
+  })
+})
+
+describe('GoParser handler defaults and unreadable options', () => {
+  it('keeps a default off a step whose options are passed as a slice', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_default_options_opaque.go'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['plain', 'AtMostOncePerRetry', 'ExponentialBackoff'],
+        ['spread-options', undefined, undefined],
+      ],
+    )
+    assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})

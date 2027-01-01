@@ -8,7 +8,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import type { WorkflowGraph, WorkflowNode, WorkflowOtel } from './graph.js'
+import type { WorkflowGraph, WorkflowNode, WorkflowOtel, WorkflowTelemetry } from './graph.js'
 
 const CONTROL_KINDS = new Set<WorkflowNode['kind']>(['start', 'end', 'condition', 'loop'])
 
@@ -160,6 +160,105 @@ function lineNumberAt(source: string, index: number | undefined): number | undef
   return source.slice(0, index).split('\n').length
 }
 
+/** Factory calls of the native telemetry plugin, by file extension. */
+const TELEMETRY_FACTORY: Record<string, RegExp> = {
+  '.ts': /\bdurableExecutionTelemetry\s*\(/,
+  '.js': /\bdurableExecutionTelemetry\s*\(/,
+  '.mjs': /\bdurableExecutionTelemetry\s*\(/,
+  '.tsx': /\bdurableExecutionTelemetry\s*\(/,
+  '.jsx': /\bdurableExecutionTelemetry\s*\(/,
+  '.mts': /\bdurableExecutionTelemetry\s*\(/,
+  '.cjs': /\bdurableExecutionTelemetry\s*\(/,
+  '.py': /\bdurable_execution_telemetry\s*\(/,
+  '.java': /\bDurableExecutionTelemetry\s*\.\s*durableExecutionTelemetry\s*\(|\bdurableExecutionTelemetry\s*\(/,
+  '.rs': /\bDurableExecutionTelemetry\s*::\s*builder\s*\(/,
+  '.go': /\btelemetry\s*\.\s*New\s*\(/,
+}
+
+const ANY_TELEMETRY_FACTORY = new RegExp(
+  Object.values(TELEMETRY_FACTORY).map((re) => re.source).filter((src, i, all) => all.indexOf(src) === i).join('|'),
+  'g',
+)
+
+/**
+ * Remove telemetry plugin factory calls from a plugin registration. The native telemetry plugin
+ * can list an `OTelExporter`, which sends records as OTLP logs and creates no spans, so the word
+ * "otel" in it must not count as an OpenTelemetry span plugin.
+ */
+export function withoutTelemetryPlugin(registration: string): string {
+  let text = registration
+  for (let guard = 0; guard < 20; guard++) {
+    ANY_TELEMETRY_FACTORY.lastIndex = 0
+    const match = ANY_TELEMETRY_FACTORY.exec(text)
+    if (!match) break
+    const open = match.index + match[0].length - 1
+    const syntax = match[0].includes('durable_execution_telemetry') ? PYTHON_SYNTAX : SLASH_SYNTAX
+    const close = findClosingBracket(text, open, syntax)
+    text = text.slice(0, match.index) + (close === -1 ? '' : text.slice(close + 1))
+  }
+  return text
+}
+
+/** Exporters the telemetry plugin ships, matched in any spelling, such as `S3Exporter` or `NewLambdaLogExporter`. */
+const EXPORTER_NAME = /\b(?:New)?(LambdaLog|CloudWatchLogs|S3|DynamoDb|Aurora|Redshift|OpenSearch|Elastic|Firehose|EventBridge|Sqs|OTel|Http|File)Exporter\b/gi
+const EXPORTER_LABELS = new Map(
+  ['LambdaLog', 'CloudWatchLogs', 'S3', 'DynamoDb', 'Aurora', 'Redshift', 'OpenSearch', 'Elastic', 'Firehose', 'EventBridge', 'Sqs', 'OTel', 'Http', 'File']
+    .map((name) => [name.toLowerCase(), name]),
+)
+
+/**
+ * Detect the native telemetry plugin in a handler source file. It writes one record per execution
+ * to exporters. It creates no spans, so there is no span tree to show. Returns undefined when the
+ * factory call is absent. The language comes from the file extension.
+ */
+export function detectTelemetry(source: string, filePath: string): WorkflowTelemetry | undefined {
+  const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase()
+  const factory = TELEMETRY_FACTORY[ext]
+  if (!factory) return undefined
+  const match = factory.exec(source)
+  if (!match) return undefined
+  // Go's `telemetry.New` is a common name, so require the SDK's telemetry module.
+  if (ext === '.go' && !/durable-execution-sdk-go\/telemetry/.test(source)) return undefined
+
+  const exporters = new Set<string>()
+  for (const name of source.matchAll(EXPORTER_NAME)) {
+    exporters.add(EXPORTER_LABELS.get(name[1].toLowerCase()) ?? name[1])
+  }
+  return { source: 'code', sourceLine: lineNumberAt(source, match.index), exporters: [...exporters] }
+}
+
+/**
+ * Read the value of `plugins: ...` (TypeScript) or `plugins=...` (Python): a bracketed list, a call
+ * such as `loadOtelPlugins()`, or a name. Brackets are matched with a scan that skips strings and
+ * comments, because a plugin config often holds arrays of its own (`exporters: [...]`).
+ */
+function capturePluginList(
+  source: string,
+  prefix: RegExp,
+  name: RegExp,
+  syntax: ScanSyntax,
+): { text: string; index: number } | undefined {
+  const start = prefix.exec(source)
+  if (!start) return undefined
+  const valueStart = start.index + start[0].length
+  if (source[valueStart] === '[') {
+    const close = findClosingBracket(source, valueStart, syntax)
+    if (close === -1) return undefined
+    return { text: source.slice(valueStart, close + 1).trim(), index: start.index }
+  }
+  name.lastIndex = valueStart
+  const identifier = name.exec(source)
+  if (!identifier) return undefined
+  let end = valueStart + identifier[0].length
+  const afterName = /^\s*\(/.exec(source.slice(end))
+  if (afterName) {
+    const open = end + afterName[0].length - 1
+    const close = findClosingBracket(source, open, syntax)
+    if (close !== -1) end = close + 1
+  }
+  return { text: source.slice(valueStart, end).trim(), index: start.index }
+}
+
 function buildOtel(signals: OtelSignals, registration: string, sourceLine?: number): WorkflowOtel {
   const modes = [...signals.modes].sort()
   const otel: WorkflowOtel = {
@@ -180,10 +279,10 @@ function buildOtel(signals: OtelSignals, registration: string, sourceLine?: numb
  * `plugins: loadOtelPlugins()` can report the modes it selects.
  */
 export function detectTypeScriptOtel(source: string, filePath?: string): WorkflowOtel | undefined {
-  const plugins = source.match(/plugins\s*:\s*(\[[\s\S]*?\]|[A-Za-z_$][\w$]*(?:\.[\w$]+)*\s*\([^)]*\)|[A-Za-z_$][\w$.]*)/)
+  const plugins = capturePluginList(source, /plugins\s*:\s*/, /[A-Za-z_$][\w$.]*/y, SLASH_SYNTAX)
   if (!plugins) return undefined
 
-  const registration = plugins[1].trim()
+  const registration = plugins.text
   const signals = collectTypeScriptSignals(registration)
 
   if (signals.modes.size === 0 && filePath) {
@@ -194,7 +293,7 @@ export function detectTypeScriptOtel(source: string, filePath?: string): Workflo
     }
   }
 
-  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(registration)) {
+  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(withoutTelemetryPlugin(registration))) {
     return undefined
   }
 
@@ -303,10 +402,10 @@ function followPythonHelper(
  * Relative and project-absolute imports are followed for helper functions.
  */
 export function detectPythonOtel(source: string, filePath?: string): WorkflowOtel | undefined {
-  const plugins = source.match(/plugins\s*=\s*(\[[\s\S]*?\]|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\s*\([^)]*\)|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/)
+  const plugins = capturePluginList(source, /plugins\s*=\s*/, /[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/y, PYTHON_SYNTAX)
   if (!plugins) return undefined
 
-  const registration = plugins[1].trim()
+  const registration = plugins.text
   const signals = collectPythonSignals(registration)
 
   if (signals.modes.size === 0 && filePath) {
@@ -317,7 +416,7 @@ export function detectPythonOtel(source: string, filePath?: string): WorkflowOte
     }
   }
 
-  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(registration)) {
+  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(withoutTelemetryPlugin(registration))) {
     return undefined
   }
 
@@ -345,15 +444,76 @@ function collectJavaSignals(source: string): OtelSignals {
   return { modes, environmentVariable, workflowSpanName }
 }
 
-function extractBalanced(source: string, openIndex: number, open: string, close: string): string {
-  let depth = 1
-  let index = openIndex + 1
-  while (index < source.length && depth > 0) {
-    if (source[index] === open) depth++
-    else if (source[index] === close) depth--
-    index++
+/** What a scan must step over: strings and comments, in the syntax of the language being read. */
+interface ScanSyntax {
+  /** `//` and `/* *\/` comments (TypeScript, Java). */
+  slashComments?: boolean
+  /** `#` comments (Python). */
+  hashComments?: boolean
+  /** `'\'\'\'` and `"""` strings that can span lines (Python). */
+  tripleQuotes?: boolean
+  /** Template literals (TypeScript). */
+  backticks?: boolean
+}
+
+const SLASH_SYNTAX: ScanSyntax = { slashComments: true, backticks: true }
+const PYTHON_SYNTAX: ScanSyntax = { hashComments: true, tripleQuotes: true }
+const JAVA_SYNTAX: ScanSyntax = { slashComments: true }
+
+/**
+ * Index of the bracket that closes the one at `openIndex`, or -1. A bracket inside a string or a
+ * comment does not count, so `"("` in a config cannot throw the scan off.
+ */
+function findClosingBracket(source: string, openIndex: number, syntax: ScanSyntax): number {
+  const open = source[openIndex]
+  const close = ({ '(': ')', '[': ']', '{': '}' } as Record<string, string>)[open]
+  if (!close) return -1
+  let depth = 0
+  let i = openIndex
+  while (i < source.length) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (syntax.slashComments && ch === '/' && next === '/') {
+      const end = source.indexOf('\n', i)
+      i = end === -1 ? source.length : end
+      continue
+    }
+    if (syntax.slashComments && ch === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? source.length : end + 2
+      continue
+    }
+    if (syntax.hashComments && ch === '#') {
+      const end = source.indexOf('\n', i)
+      i = end === -1 ? source.length : end
+      continue
+    }
+    if (ch === '"' || ch === "'" || (ch === '`' && syntax.backticks)) {
+      if (syntax.tripleQuotes && source.startsWith(ch.repeat(3), i)) {
+        const end = source.indexOf(ch.repeat(3), i + 3)
+        i = end === -1 ? source.length : end + 3
+        continue
+      }
+      let j = i + 1
+      while (j < source.length && source[j] !== ch) {
+        if (source[j] === '\\') j++
+        else if (source[j] === '\n' && ch !== '`') break
+        j++
+      }
+      i = source[j] === ch ? j + 1 : j
+      continue
+    }
+    if (ch === open) depth++
+    else if (ch === close && --depth === 0) return i
+    i++
   }
-  return source.slice(openIndex + 1, index - 1)
+  return -1
+}
+
+/** The text between the bracket at `openIndex` and its partner. An unclosed bracket runs to the end. */
+function extractBalanced(source: string, openIndex: number, syntax: ScanSyntax): string {
+  const close = findClosingBracket(source, openIndex, syntax)
+  return source.slice(openIndex + 1, close === -1 ? source.length : close)
 }
 
 function followJavaHelper(identifier: string, source: string, visited: Set<string>): OtelSignals | undefined {
@@ -366,7 +526,7 @@ function followJavaHelper(identifier: string, source: string, visited: Set<strin
   if (visited.has(key)) return undefined
   visited.add(key)
 
-  return collectJavaSignals(extractBalanced(source, braceIndex, '{', '}'))
+  return collectJavaSignals(extractBalanced(source, braceIndex, JAVA_SYNTAX))
 }
 
 function javaSourceRoot(handlerPath: string, source: string): string {
@@ -427,7 +587,7 @@ export function detectJavaOtel(source: string, filePath?: string): WorkflowOtel 
   if (!withPlugins || withPlugins.index == null) return undefined
 
   const openIndex = withPlugins.index + withPlugins[0].length - 1
-  const registration = extractBalanced(source, openIndex, '(', ')').trim()
+  const registration = extractBalanced(source, openIndex, JAVA_SYNTAX).trim()
   const signals = collectJavaSignals(registration)
 
   if (signals.modes.size === 0) {
@@ -439,7 +599,7 @@ export function detectJavaOtel(source: string, filePath?: string): WorkflowOtel 
     }
   }
 
-  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(registration)) {
+  if (signals.modes.size === 0 && !signals.environmentVariable && !/otel/i.test(withoutTelemetryPlugin(registration))) {
     return undefined
   }
 

@@ -16,8 +16,8 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import type { HandlerDefaults, WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
 import { basename } from 'node:path'
@@ -1039,12 +1039,16 @@ function extractNodes(
         if (info.kind === 'step') {
           const config = extractPythonConfig(lines, i)
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+          if (config.semanticsExplicit || config.opaqueConfig) node.semanticsExplicit = true
+          if (config.retryExplicit || config.opaqueConfig) node.retryExplicit = true
           if (config.subType) node.subType = config.subType
+          if (callCanPause(lines, i, source)) node.pauses = true
         }
 
         if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
           const config = extractPythonConfig(lines, i)
           if (config.subType) node.subType = config.subType
+          if (info.kind === 'waitForCallback' && callCanPause(lines, i, source)) node.pauses = true
         }
 
         nodes.push(node)
@@ -1181,23 +1185,61 @@ interface PythonConfigFlags {
   nestingType?: string
   completionConfig?: string
   stepSemantics?: string
+  /** The call names a step semantics that is the default. */
+  semanticsExplicit?: boolean
+  /** The call sets its own `retry_strategy`. */
+  retryExplicit?: boolean
+  /** The call takes a config the parser cannot read (a variable, `**kwargs`), so handler defaults must not apply. */
+  opaqueConfig?: boolean
   tenantId?: string
   subType?: string
   maxConcurrency?: number
 }
 
+/** The text of a call's own arguments, so the options of a later call are never read. Lambda and list arguments are left out. */
+function ownCallText(lines: string[], lineIdx: number): string {
+  const text = callSpan(lines, lineIdx).text
+  const open = text.indexOf('(')
+  if (open === -1) return text.replace(/\n/g, ' ')
+  // Lambdas and list literals (the branches of a parallel) hold other calls, whose options are not this call's.
+  const args = parseArgsAt(text, open).filter((arg) => !/^(?:lambda\b|\[)/.test(arg.value))
+  return args.map((arg) => (arg.keyword ? `${arg.keyword}=${arg.value}` : arg.value)).join(', ').replace(/\n/g, ' ')
+}
+
+/** Format a `CompletionConfig(...)` constructor the way the Rust parser formats its builder. */
+function completionFromConstructor(args: string): string {
+  const parts: string[] = []
+  const min = args.match(/\bmin_successful\s*=\s*(\d+)/)
+  if (min) parts.push(`minSuccessful:${min[1]}`)
+  const count = args.match(/\btolerated_failure_count\s*=\s*(\d+)/)
+  if (count) parts.push(`toleratedFailures:${count[1]}`)
+  const pct = args.match(/\btolerated_failure_percentage\s*=\s*(\d+(?:\.\d+)?)/)
+  if (pct) parts.push(`toleratedPct:${pct[1]}%`)
+  return parts.length > 0 ? parts.join(' ') : 'completion'
+}
+
 function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlags {
   const flags: PythonConfigFlags = {}
-  const searchText = lines.slice(lineIdx, lineIdx + 10).join(' ')
+  const searchText = ownCallText(lines, lineIdx)
 
   const nesting = searchText.match(/["']?\s*nesting_type\s*["']?\s*[=:]\s*NestingType\.(\w+)/)
   if (nesting) flags.nestingType = nesting[1]
 
   const completion = searchText.match(/["']?\s*completion_config\s*["']?\s*[=:]\s*CompletionConfig\.(\w+)\(/)
   if (completion) flags.completionConfig = completion[1].replace(/_/g, ' ')
+  else {
+    const constructed = searchText.match(/["']?\s*completion_config\s*["']?\s*[=:]\s*CompletionConfig\s*\(([^)]*)\)/)
+    if (constructed) flags.completionConfig = completionFromConstructor(constructed[1])
+  }
 
   const semantics = searchText.match(/["']?\s*step_semantics\s*["']?\s*[=:]\s*StepSemantics\.(\w+)/)
-  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
+  if (semantics) {
+    flags.stepSemantics = normalizeStepSemantics(semantics[1])
+    if (!flags.stepSemantics) flags.semanticsExplicit = true
+  }
+
+  if (/["']?\bretry_strategy["']?\s*[=:]/.test(searchText)) flags.retryExplicit = true
+  if (/\*\*\w/.test(searchText) || /\bconfig\s*=\s*(?!None\b)(?!\{)(?![A-Za-z_][\w.]*\s*\()/.test(searchText)) flags.opaqueConfig = true
 
   const tenant = searchText.match(/["']?\s*tenant_id\s*["']?\s*[=:]\s*["']([^"']+)["']/)
   if (tenant) flags.tenantId = tenant[1]
@@ -1209,6 +1251,55 @@ function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlag
   if (concurrency) flags.maxConcurrency = Number(concurrency[1])
 
   return flags
+}
+
+/**
+ * Handler-level `default_step_semantics` and `default_retry_strategy`, read from
+ * `@durable_execution(...)` or `durable_execution(fn, ...)`.
+ */
+function findHandlerDefaults(source: string): HandlerDefaults {
+  const code = blankComments(source)
+  for (const match of code.matchAll(/(?<![\w])durable_execution\s*\(/g)) {
+    const args = parseArgsAt(code, match.index! + match[0].length - 1)
+    const semantics = args.find((arg) => arg.keyword === 'default_step_semantics')?.value
+    const retry = args.find((arg) => arg.keyword === 'default_retry_strategy')?.value
+    if (!semantics && !retry) continue
+    return {
+      ...(semantics ? { stepSemantics: semantics.replace(/\s+/g, '') } : {}),
+      // A label, not the expression: RetryPresets.none() shows as RetryPresets.none.
+      ...(retry && retry !== 'None' ? { retryStrategy: retry.match(/^[\w.]+/)?.[0] ?? retry } : {}),
+    }
+  }
+  return {}
+}
+
+/**
+ * Whether a step or callback call can pause the execution: an `on_pause=` hook, or a retry
+ * strategy with `pause_every` or `RetryDecision.retry(..., pause=True)`. The call can name its
+ * config or strategy through a variable or function, which is read from the file (a few levels).
+ */
+function callCanPause(lines: string[], lineIdx: number, source: string): boolean {
+  const seen = new Set<string>()
+  const check = (text: string, depth: number): boolean => {
+    if (/\bon_pause\s*=\s*(?!None\b)\S/.test(text)) return true
+    if (/\bpause_every\s*=\s*(?!None\b|0\b)\S/.test(text)) return true
+    if (/\bRetryDecision\.retry\s*\([\s\S]*?\bpause\s*=\s*(?!False\b)[^\s,)]/.test(text)) return true
+    if (depth === 0) return false
+    for (const ref of text.matchAll(/\b(?:config|retry_strategy)\s*=\s*([A-Za-z_]\w*)\s*(?:[,)]|$)/g)) {
+      if (seen.has(ref[1])) continue
+      seen.add(ref[1])
+      const name = escapeRegExp(ref[1])
+      const sourceLines = source.split('\n')
+      const assign = sourceLines.findIndex((l) => new RegExp(`^\\s*${name}\\s*(?::[^=]+)?=(?!=)`).test(l))
+      const def = sourceLines.findIndex((l) => new RegExp(`^\\s*(?:async\\s+)?def\\s+${name}\\s*\\(`).test(l))
+      let referenced = ''
+      if (assign !== -1) referenced = callSpan(sourceLines, assign).text
+      else if (def !== -1) referenced = extractPythonBlock(source, source.split('\n').slice(0, def + 1).join('\n').length)
+      if (referenced && check(referenced, depth - 1)) return true
+    }
+    return false
+  }
+  return check(ownCallText(lines, lineIdx), 3)
 }
 
 // ---------------------------------------------------------------------------
@@ -1250,6 +1341,7 @@ export class PythonParser implements Parser {
       sourceLine: lastStatementLine(handlerBody, handlerOffset),
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
+    applyHandlerDefaults(allNodes, findHandlerDefaults(source))
     const edges = buildEdges(allNodes)
     const otel = detectPythonOtel(source, filePath)
 

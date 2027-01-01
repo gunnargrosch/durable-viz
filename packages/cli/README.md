@@ -5,7 +5,7 @@
 
 Static analysis for [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Parses handler code and renders an interactive flowchart, without deploying anything. When you have a deployment, it can also draw a real execution over the handler.
 
-Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
+Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.x (GA), and Go 1.x (GA).
 
 ## Quick Start
 
@@ -28,11 +28,21 @@ Options:
   -n, --name <name>             Override the workflow name
   --json                        Output the raw workflow graph as JSON
   -o, --open                    Open the diagram in your browser
+  -i, --image <file>            Write the diagram to a .png or .svg file with headless Chrome, Edge or Chromium
+  --theme <theme>               Colors for --image, light or dark (default: light)
+  --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
+  --transparent                 Leave the background out of --image
   --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
   --history <file>              Show an execution from a saved get-durable-execution-history file
+  --function <name>             Show the newest execution of a durable function, by name or ARN
+  --status <status>             With --function, pick the newest execution with this status, such as FAILED
+  --list-executions             With --function, list its newest executions and exit (with --json, as JSON)
+  --limit <n>                   How many executions --list-executions shows, from 1 to 1000 (default: 20)
   --profile <name>              AWS profile (defaults to AWS_PROFILE, then default)
   --region <region>             AWS Region (defaults to the region in the ARN)
   --date-format <format>        Date format on the --open page of a run, locale or iso (default: "locale")
+  --skill                       Print the agent skill that ships with this version and exit
+  --skill-version               Print the version of that skill and exit
   -V, --version                 Output the version number
   -h, --help                    Display help
 ```
@@ -45,9 +55,12 @@ Draw a deployed durable execution over its handler to see the path it took. Each
 durable-viz handler.ts --durable-execution-arn <arn> --open
 durable-viz --durable-execution-arn <arn> --open        # the run on its own
 durable-viz handler.ts --history history.json --open    # from a saved history
+durable-viz handler.ts --function orders --open         # the newest run of a function
+durable-viz handler.ts --function orders --status FAILED --image failed-run.png
+durable-viz --function orders --list-executions         # the newest runs, with their ARNs
 ```
 
-In the browser, click a node to see each run of it, its attempts and errors, or click Start, End or **Details** for the execution itself. Without `--open` or `--json` you get a text summary. Credentials and region work like the AWS CLI. The views are read-only and need `lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and, for the deploy time, `lambda:GetFunctionConfiguration`. See the [main README](https://github.com/gunnargrosch/durable-viz#deployed-executions) for details.
+In the browser, click a node to see each run of it, its attempts and errors, or click Start, End or **Details** for the execution itself. Without `--open` or `--json` you get a text summary. Credentials and region work like the AWS CLI. `--function` takes a name or a function ARN, draws the newest execution, and says on stderr which one it picked. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. The views are read-only and need `lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and, for the deploy time, `lambda:GetFunctionConfiguration`. `--function` and `--list-executions` also need `lambda:ListDurableExecutionsByFunction`. See the [main README](https://github.com/gunnargrosch/durable-viz#deployed-executions) for details.
 
 ## Output Formats
 
@@ -63,11 +76,50 @@ durable-viz handler.ts
 durable-viz handler.ts --open
 ```
 
+**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
+
+```shell
+durable-viz handler.ts --image diagram.png
+durable-viz handler.ts -d LR --image diagram.svg
+durable-viz handler.ts --image slide.png --theme dark --transparent --scale 2
+```
+
+- `--direction LR` lays the flow out left to right, which suits a wide slide. The default is top to bottom.
+- `--theme light` or `--theme dark` picks the colors. Light is the default.
+- `--transparent` leaves the background out, so the image sits on a slide or page of any color.
+- `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
+- `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
+
 **JSON** outputs the raw workflow graph for custom tooling.
 
 ```shell
 durable-viz handler.ts --json
 ```
+
+## Use with AI Agents
+
+Coding agents can use `--image` to draw a workflow for a README, a pull request or a slide deck, with no window to click through.
+
+- A successful run prints one line on stdout, `Wrote PNG: <absolute path>` or `Wrote SVG: <absolute path>`, and exits with 0. Errors go to stderr with exit code 1 (a bad command line, a handler it can't find, a browser problem) or 2 (an AWS call failed).
+- It creates missing folders and overwrites an existing file without asking.
+- `DURABLE_VIZ_BROWSER` sets the browser to use. `DURABLE_VIZ_BROWSER_ARGS` adds flags to it, split on whitespace.
+- Chrome won't start as root, and root is the default user in a Docker container. `DURABLE_VIZ_BROWSER_ARGS=--no-sandbox` gets past it. That turns off Chrome's sandbox for a page that loads a script from a CDN, so only use it in a throwaway environment you trust.
+
+### Install the skill
+
+durable-viz ships an [Agent Skill](https://agentskills.io/specification) that tells an agent which format to pick, which options to use, how to check the result and what to do when something fails. Save it as `SKILL.md` in a `durable-viz` folder where your agent looks for skills:
+
+```shell
+# Kiro, for all projects. Use .kiro/skills/ in a project to share it with the team.
+mkdir -p ~/.kiro/skills/durable-viz && npx -y durable-viz@latest --skill > ~/.kiro/skills/durable-viz/SKILL.md
+
+# Claude Code, for all projects. Use .claude/skills/ in a project to share it with the team.
+mkdir -p ~/.claude/skills/durable-viz && npx -y durable-viz@latest --skill > ~/.claude/skills/durable-viz/SKILL.md
+```
+
+In Kiro you can also import it from this repository. In Agent Steering & Skills, choose **Import a skill**, then **Import skill from a repository URL**, and paste `https://github.com/gunnargrosch/durable-viz/tree/main/packages/cli/skills/durable-viz`. Kiro CLI 3.7.1 or later also reads `.agents/skills/` and `~/.agents/skills/`. Other agents that support Agent Skills can use the same file, so check which folder yours reads.
+
+The skill carries a version, a hash of its text. `durable-viz --skill-version` prints the version this CLI ships, and the skill tells your agent to compare the two and offer an update when they differ. To update by hand, run the install command again.
 
 ## Supported Primitives
 

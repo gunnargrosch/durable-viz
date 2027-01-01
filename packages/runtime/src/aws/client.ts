@@ -81,7 +81,8 @@ export async function listExecutions(
       const page = await client.send(new ListDurableExecutionsByFunctionCommand({
         FunctionName: functionName,
         Statuses: options.statuses as never,
-        ReverseOrder: true,
+        // No ReverseOrder: Lambda lists newest first by default, and ReverseOrder: true means
+        // oldest first here. (GetDurableExecutionHistory uses the same name the other way round.)
         MaxItems: Math.min(limit, 1000),
         Marker: marker,
       }))

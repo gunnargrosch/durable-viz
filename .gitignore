@@ -1,11 +1,14 @@
 node_modules/
 dist/
+dist-test/
+dist-*/
 *.tsbuildinfo
 *.vsix
 *.log
 .DS_Store
 .aws-sam
 packages/vscode/CHANGELOG.md
+packages/cli/LICENSE
 
 # Recording: build output and per-example copies that prepare.ts generates
 recording/.build/

@@ -6,7 +6,9 @@
  * entrypoint that selects the right parser by file extension.
  */
 
+import { readFileSync } from 'node:fs'
 import type { WorkflowGraph } from './graph.js'
+import { detectTelemetry } from './otel.js'
 
 export interface ParseOptions {
   /** Override the workflow name (defaults to filename). */
@@ -55,5 +57,10 @@ function getParser(filePath: string): Parser {
  */
 export function parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
   const parser = getParser(filePath)
-  return parser.parseFile(filePath, options)
+  const graph = parser.parseFile(filePath, options)
+  if (!graph.telemetry) {
+    const telemetry = detectTelemetry(readFileSync(filePath, 'utf-8'), filePath)
+    if (telemetry) graph.telemetry = telemetry
+  }
+  return graph
 }

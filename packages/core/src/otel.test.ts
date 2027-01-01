@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { parseFile } from './parser.js'
 import { renderMermaid } from './renderers/mermaid.js'
-import { detectJavaOtel, detectPythonOtel, detectTypeScriptOtel, otelModeLabel, renderOtelTree } from './otel.js'
+import { detectJavaOtel, detectPythonOtel, detectTelemetry, detectTypeScriptOtel, otelModeLabel, renderOtelTree, withoutTelemetryPlugin } from './otel.js'
 import type { WorkflowGraph } from './graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../..', 'examples')
@@ -150,5 +152,131 @@ describe('OpenTelemetry detection', () => {
     assert.ok(tree)
     assert.match(tree, /\(unnamed, span uses the operation type\)/)
     assert.match(tree, /"load" appears 2 times/)
+  })
+})
+
+describe('native telemetry plugin detection', () => {
+  const tsSource = `
+    import { durableExecutionTelemetry, S3Exporter, OTelExporter } from '@aws/durable-execution-sdk-js-telemetry-exporter'
+    export const handler = withDurableExecution(async (event, context) => {
+      await context.step('a', async () => 1)
+    }, {
+      plugins: [durableExecutionTelemetry({ exporters: [new S3Exporter({ bucket: 'b' }), new OTelExporter({})] })],
+    })
+  `
+
+  it('finds the TypeScript factory call, its line and its exporters', () => {
+    const telemetry = detectTelemetry(tsSource, 'handler.ts')
+    assert.equal(telemetry?.source, 'code')
+    assert.equal(telemetry?.sourceLine, 6)
+    assert.deepEqual(telemetry?.exporters, ['S3', 'OTel'])
+  })
+
+  it('finds the factory call in the other languages', () => {
+    assert.ok(detectTelemetry('plugins=[durable_execution_telemetry(exporters=[S3Exporter()])]', 'h.py'))
+    assert.ok(detectTelemetry('.withPlugins(DurableExecutionTelemetry.durableExecutionTelemetry(config))', 'H.java'))
+    assert.ok(detectTelemetry('.plugin(DurableExecutionTelemetry::builder().build())', 'h.rs'))
+    assert.deepEqual(
+      detectTelemetry('import "github.com/aws/aws-durable-execution-sdk-go/telemetry"\ndurable.WithPlugins(telemetry.New(telemetry.Config{Exporters: []telemetry.Exporter{telemetry.NewLambdaLogExporter()}}))', 'h.go')?.exporters,
+      ['LambdaLog'],
+    )
+  })
+
+  it('finds nothing without the factory call, and ignores Go telemetry.New from another package', () => {
+    assert.equal(detectTelemetry('export const handler = withDurableExecution(fn)', 'h.ts'), undefined)
+    assert.equal(detectTelemetry('x := telemetry.New(cfg)', 'h.go'), undefined)
+    assert.equal(detectTelemetry('durableExecutionTelemetry({})', 'h.cs'), undefined)
+  })
+
+  it('does not count a span exporter from an OpenTelemetry plugin as a telemetry exporter', () => {
+    const source = "import { durableExecutionTelemetry } from 'x'\nplugins: [durableExecutionTelemetry({}), createOtelPluginFactory({ exporter: new OTLPTraceExporter() })]"
+    assert.deepEqual(detectTelemetry(source, 'h.ts')?.exporters, [])
+  })
+
+  it('does not take an OTelExporter in the telemetry plugin for an OpenTelemetry span plugin', () => {
+    assert.equal(detectTypeScriptOtel("withDurableExecution(h, { plugins: [durableExecutionTelemetry({ exporters: [new OTelExporter({})] })] })"), undefined)
+    assert.equal(detectPythonOtel('@durable_execution(plugins=[durable_execution_telemetry(exporters=[OTelExporter()])])\ndef h(): pass'), undefined)
+    assert.equal(detectJavaOtel('.withPlugins(DurableExecutionTelemetry.durableExecutionTelemetry(DurableExecutionTelemetryConfig.builder().exporters(List.of(new OTelExporter())).build()))'), undefined)
+  })
+
+  it('still detects a real OpenTelemetry plugin next to the telemetry plugin', () => {
+    const otel = detectTypeScriptOtel("withDurableExecution(h, { plugins: [durableExecutionTelemetry({}), createOtelPluginFactory({})] })")
+    assert.ok(otel)
+  })
+
+  it('removes nested calls when stripping the plugin', () => {
+    assert.equal(withoutTelemetryPlugin('[durableExecutionTelemetry({ a: f(1) }), keep()]').replace(/\s/g, ''), '[,keep()]')
+  })
+
+  it('is set on the parsed graph and written to the Mermaid output as a comment', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'dv-telemetry-'))
+    try {
+      const file = resolve(dir, 'handler.ts')
+      writeFileSync(file, tsSource)
+      const graph = parseFile(file)
+      assert.deepEqual(graph.telemetry?.exporters, ['S3', 'OTel'])
+      assert.equal(graph.otel, undefined)
+      assert.match(renderMermaid(graph), /%% Telemetry plugin: records to S3, OTel, no spans/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('plugin list scanning', () => {
+  it('finds a real OpenTelemetry plugin after a telemetry plugin that has an exporters array', () => {
+    const ts = detectTypeScriptOtel('withDurableExecution(h, { plugins: [durableExecutionTelemetry({ exporters: [new S3Exporter()] }), createOtelPluginFactory({})] })')
+    assert.equal(ts?.mode, 'execution')
+    const py = detectPythonOtel('@durable_execution(plugins=[durable_execution_telemetry(exporters=[S3Exporter()]), ExecutionOtelPluginFactory()])\ndef h(): pass')
+    assert.equal(py?.mode, 'execution')
+    const java = detectJavaOtel('.withPlugins(DurableExecutionTelemetry.durableExecutionTelemetry(cfg.exporters(List.of(new S3Exporter()))), OtelPlugin.factory(Mode.EXECUTION))')
+    assert.equal(java?.mode, 'execution')
+  })
+
+  it('reads a plugin list whose items hold arrays of their own', () => {
+    const otel = detectTypeScriptOtel('withDurableExecution(h, { plugins: [createExecutionOtelPluginFactory({ attributes: { tags: ["a", "b"] } })] })')
+    assert.equal(otel?.mode, 'execution')
+    assert.match(otel?.registration ?? '', /tags: \["a", "b"\]/)
+  })
+
+  it('is not thrown off by brackets in strings and comments', () => {
+    const ts = detectTypeScriptOtel('withDurableExecution(h, { plugins: [durableExecutionTelemetry({ prefix: "]" }), /* ] */ createOtelPluginFactory({}), // ]\n] })')
+    assert.equal(ts?.mode, 'execution')
+    const py = detectPythonOtel('@durable_execution(plugins=[durable_execution_telemetry(prefix="]"),  # ]\n  ExecutionOtelPluginFactory()])\ndef h(): pass')
+    assert.equal(py?.mode, 'execution')
+  })
+
+  it('reads a call that has a call inside it', () => {
+    const otel = detectTypeScriptOtel('withDurableExecution(h, { plugins: loadOtelPlugins(config(), "x)") })')
+    assert.equal(otel?.registration, 'loadOtelPlugins(config(), "x)")')
+  })
+
+  it('keeps a plain call and a plain name as before', () => {
+    assert.equal(detectTypeScriptOtel('withDurableExecution(h, { plugins: loadOtelPlugins() })')?.registration, 'loadOtelPlugins()')
+    assert.equal(detectTypeScriptOtel('withDurableExecution(h, { plugins: otelPlugins })')?.registration, 'otelPlugins')
+  })
+})
+
+describe('withoutTelemetryPlugin and strings', () => {
+  it('does not cut at a parenthesis inside a string', () => {
+    assert.equal(withoutTelemetryPlugin('[durableExecutionTelemetry({ prefix: "(" }), createOtelPluginFactory({})]').replace(/\s/g, ''), '[,createOtelPluginFactory({})]')
+    assert.equal(withoutTelemetryPlugin('[durableExecutionTelemetry({ prefix: ")" }), createOtelPluginFactory({})]').replace(/\s/g, ''), '[,createOtelPluginFactory({})]')
+  })
+
+  it('does not cut at a parenthesis inside a comment', () => {
+    assert.equal(withoutTelemetryPlugin('[durableExecutionTelemetry({ /* ) */ a: 1 }), keep()]').replace(/\s/g, ''), '[,keep()]')
+    assert.equal(withoutTelemetryPlugin('[durable_execution_telemetry(a=1,  # )\n b=2), keep()]').replace(/\s/g, ''), '[,keep()]')
+  })
+
+  it('finds a real OpenTelemetry plugin after a telemetry config with a parenthesis in a string', () => {
+    assert.equal(detectTypeScriptOtel('withDurableExecution(h, { plugins: [durableExecutionTelemetry({ prefix: "(" }), createOtelPluginFactory({})] })')?.mode, 'execution')
+  })
+})
+
+describe('telemetry detection by file extension', () => {
+  it('covers every extension the TypeScript parser reads', () => {
+    for (const file of ['h.ts', 'h.tsx', 'h.js', 'h.jsx', 'h.mts', 'h.mjs', 'h.cjs']) {
+      assert.ok(detectTelemetry('durableExecutionTelemetry({})', file), file)
+    }
   })
 })

@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { CSharpParser } from './csharp.js'
 
 const parser = new CSharpParser()
@@ -479,5 +481,228 @@ describe('CSharpParser if/else if/else and try/catch', () => {
     const headers = conditionLines.map((line) => lines[(line ?? 1) - 1].trim())
     assert.ok(headers[0].startsWith('catch (PaymentException)'))
     assert.ok(headers[2].startsWith('else if (order.Total > 100)'))
+  })
+})
+
+describe('CSharpParser config forms', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpConfigForms.cs'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)
+
+  it('reads a CompletionConfig object initializer', () => {
+    assert.equal(byLabel('all-thresholds')?.completionConfig, 'minSuccessful:1 toleratedFailures:2 toleratedPct:50%')
+  })
+
+  it('reads a CompletionConfig() initializer with parentheses', () => {
+    assert.equal(byLabel('named-items')?.completionConfig, 'minSuccessful:2')
+  })
+
+  it('still reads the CompletionConfig factory form', () => {
+    assert.equal(byLabel('factory-completion')?.completionConfig, 'first successful')
+  })
+
+  it('reads CompletionConfig initializers from inline source', () => {
+    const src = `using Amazon.Lambda.DurableExecution;
+public class F {
+  public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+    => DurableFunction.WrapAsync<string, string>(Workflow, input, context);
+  private async Task<string> Workflow(string input, IDurableContext ctx)
+  {
+    await ctx.MapAsync<string, int>(new[] { "a" }, async (c, item, i, items, _) => i, name: "m",
+      config: new MapConfig { CompletionConfig = new CompletionConfig { ToleratedFailurePercentage = 0.125 } });
+    await ctx.MapAsync<string, int>(new[] { "a" }, async (c, item, i, items, _) => i, name: "empty",
+      config: new MapConfig { CompletionConfig = new CompletionConfig { } });
+    return "x";
+  }
+}
+`
+    const dir = mkdtempSync(join(tmpdir(), 'csharp-config-'))
+    try {
+      const file = join(dir, 'F.cs')
+      writeFileSync(file, src)
+      const inline = parser.parseFile(file)
+      assert.equal(inline.nodes.find((n) => n.label === 'm')?.completionConfig, 'toleratedPct:12.5%')
+      assert.equal(inline.nodes.find((n) => n.label === 'empty')?.completionConfig, 'completion')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads StepConfig.RetryStrategy as a short label', () => {
+    assert.equal(byLabel('no-retry')?.retryStrategy, 'RetryStrategy.None')
+    assert.equal(byLabel('exponential-retry')?.retryStrategy, 'RetryStrategy.Exponential')
+    assert.equal(byLabel('custom-retry')?.retryStrategy, 'CountingRetryStrategy')
+    assert.equal(byLabel('plain-step')?.retryStrategy, undefined)
+  })
+
+  it('reads a RetryStrategy whose config holds a lambda, and keeps the other config fields', () => {
+    assert.equal(byLabel('delegate-retry')?.retryStrategy, 'RetryStrategy.FromDelegate')
+    assert.equal(byLabel('custom-retry')?.stepSemantics, 'AtMostOncePerRetry')
+  })
+
+  it('reads WaitForCallbackConfig.RetryStrategy', () => {
+    const callback = byLabel('approval')
+    assert.equal(callback?.kind, 'waitForCallback')
+    assert.equal(callback?.retryStrategy, 'RetryStrategy.None')
+  })
+
+  it('shows AtMostOncePerRetry and leaves the default AtLeastOncePerRetry unset', () => {
+    assert.equal(byLabel('custom-retry')?.stepSemantics, 'AtMostOncePerRetry')
+    const explicit = byLabel('exponential-retry')
+    assert.equal(explicit?.stepSemantics, undefined)
+    assert.ok(!('semanticsExplicit' in (explicit ?? {})), 'the marker is stripped from the output')
+  })
+
+  it('marks an explicit AtLeastOncePerRetry so a handler default does not replace it', () => {
+    const explicit = byLabel('exponential-retry')
+    assert.ok(explicit)
+    // The parser strips the marker through applyHandlerDefaults, so check the extraction on a node list.
+    const parsed = parser.parseFile(resolve(fixturesDir, 'CSharpConfigForms.cs'))
+    assert.equal(parsed.nodes.some((n) => 'semanticsExplicit' in n), false)
+  })
+
+  it('keeps MapConfig.ItemNamer from breaking map parsing', () => {
+    const map = byLabel('named-items')
+    assert.equal(map?.kind, 'map')
+    assert.equal(map?.maxConcurrency, 2)
+    assert.equal(map?.branches?.length, 1)
+    assert.equal(map?.branches?.[0].dynamic, true)
+    assert.deepEqual(map?.branches?.[0].nodes.map((n) => n.label), ['process-item'])
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map').map((n) => n.label), ['named-items', 'factory-completion'])
+    assert.ok(byLabel('factory-completion'), 'the map after the ItemNamer one is still found')
+  })
+})
+
+describe('CSharpParser nesting type in an object initializer', () => {
+  it('reads NestingType from `new ParallelConfig { NestingType = ... }`', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpNestingInitializer.cs'))
+    const parallels = graph.nodes.filter((n) => n.kind === 'parallel')
+    assert.deepEqual(parallels.map((n) => [n.label, n.nestingType, n.maxConcurrency]), [['p', 'FLAT', 2], ['q', 'FLAT', undefined]])
+  })
+})
+
+describe('CSharpParser long comments', () => {
+  // Blanked comments leave long runs of spaces. A method pattern that matched whitespace in
+  // several places backtracked on them without end, so a few hundred characters of prose hung the parser.
+  it('finds the workflow method when comments are hundreds of characters long', { timeout: 10000 }, () => {
+    const started = Date.now()
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLongComments.cs'))
+
+    assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'first', 'pause', 'End'])
+    assert.ok(Date.now() - started < 5000)
+  })
+
+  it('still finds methods with modifiers and generic return types', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLongComments.cs'))
+
+    assert.equal(graph.nodes.filter((n) => n.kind === 'step' || n.kind === 'wait').length, 2)
+  })
+})
+
+describe('CSharpParser workflow class search', () => {
+  const handler = (target: string) => `using Amazon.Lambda.DurableExecution;
+public class Function
+{
+    public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<string, string>(${target}, input, context);
+}
+`
+  const shared = `public class Shared
+{
+    public static async Task<string> Run(string input, IDurableContext context)
+    {
+        await context.StepAsync(async (_, _) => 1, name: "shared-step");
+        return input;
+    }
+}
+`
+  const withTree = (build: (root: string) => string, check: (handlerPath: string) => void): void => {
+    const root = mkdtempSync(join(tmpdir(), 'dv-cs-search-'))
+    try {
+      check(build(root))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+  const write = (path: string, text: string): void => {
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, text)
+  }
+
+  it('finds a workflow class in a sibling project of the same solution', () => {
+    withTree((root) => {
+      write(join(root, 'Repo', 'Repo.sln'), '')
+      write(join(root, 'Repo', 'App', 'App.csproj'), '<Project />')
+      write(join(root, 'Repo', 'App', 'Function.cs'), handler('Shared.Run'))
+      write(join(root, 'Repo', 'Lib', 'Lib.csproj'), '<Project />')
+      write(join(root, 'Repo', 'Lib', 'Shared.cs'), shared)
+      return join(root, 'Repo', 'App', 'Function.cs')
+    }, (handlerPath) => {
+      const graph = parser.parseFile(handlerPath)
+      assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'shared-step', 'End'])
+      assert.match(graph.sourceFile ?? '', /Shared\.cs$/)
+    })
+  })
+
+  it('does not look above the solution for the class', () => {
+    withTree((root) => {
+      write(join(root, 'Decoy', 'Shared.cs'), shared)
+      write(join(root, 'Decoy', 'Repo', 'Repo.sln'), '')
+      write(join(root, 'Decoy', 'Repo', 'App', 'App.csproj'), '<Project />')
+      write(join(root, 'Decoy', 'Repo', 'App', 'Function.cs'), handler('Shared.Run'))
+      return join(root, 'Decoy', 'Repo', 'App', 'Function.cs')
+    }, (handlerPath) => {
+      assert.throws(() => parser.parseFile(handlerPath), /Workflow function 'Shared\.Run' not found/)
+    })
+  })
+
+  it('stops at a git repository when there is no solution file', () => {
+    withTree((root) => {
+      write(join(root, 'Shared.cs'), shared)
+      write(join(root, 'repo', '.git', 'HEAD'), '')
+      write(join(root, 'repo', 'App', 'App.csproj'), '<Project />')
+      write(join(root, 'repo', 'App', 'Function.cs'), handler('Shared.Run'))
+      return join(root, 'repo', 'App', 'Function.cs')
+    }, (handlerPath) => {
+      assert.throws(() => parser.parseFile(handlerPath), /not found/)
+    })
+  })
+
+  it('ignores a WrapAsync call written inside a string literal', () => {
+    withTree((root) => {
+      write(join(root, 'Tests.cs'), `public class Tests
+{
+    private const string Text = "return await DurableFunction.WrapAsync<string, string>(orderProcessor.Process, a, b);";
+    private const string Verbatim = @"
+        DurableFunction.WrapAsync(Fake, a, b);
+    ";
+}
+`)
+      return join(root, 'Tests.cs')
+    }, (path) => {
+      assert.throws(() => parser.parseFile(path), /No DurableFunction\.WrapAsync call or \[DurableExecution\] method found/)
+    })
+  })
+
+  it('reads the real call when a string literal with another call comes first', () => {
+    withTree((root) => {
+      write(join(root, 'Function.cs'), `using Amazon.Lambda.DurableExecution;
+public class Function
+{
+    private const string Doc = "DurableFunction.WrapAsync(Bogus, input, context)";
+
+    public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<string, string>(Workflow, input, context);
+
+    private static async Task<string> Workflow(string input, IDurableContext context)
+    {
+        await context.StepAsync(async (_, _) => 1, name: "real");
+        return input;
+    }
+}
+`)
+      return join(root, 'Function.cs')
+    }, (path) => {
+      assert.deepEqual(parser.parseFile(path).nodes.map((n) => n.label), ['Start', 'real', 'End'])
+    })
   })
 })

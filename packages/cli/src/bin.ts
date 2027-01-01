@@ -1,48 +1,14 @@
 import { Command } from 'commander'
 import { resolve, basename } from 'node:path'
-import { tmpdir } from 'node:os'
 import { writeFileSync, readFileSync } from 'node:fs'
-import { exec, execSync } from 'node:child_process'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import type { LoadedRun, SourceDrift } from '@durable-viz/runtime'
 import { version } from '../package.json'
-
-function isWSL(): boolean {
-  try {
-    const release = readFileSync('/proc/version', 'utf-8')
-    return /microsoft|wsl/i.test(release)
-  } catch {
-    return false
-  }
-}
-
-/** Get a temp directory that the host OS can open (Windows-side on WSL). */
-function getTempDir(): string {
-  if (isWSL()) {
-    try {
-      const winTemp = execSync('cmd.exe /c echo %TEMP%', { stdio: ['pipe', 'pipe', 'ignore'] })
-        .toString().trim()
-      return execSync(`wslpath ${JSON.stringify(winTemp)}`).toString().trim()
-    } catch {
-      return tmpdir()
-    }
-  }
-  return tmpdir()
-}
-
-function openInBrowser(filePath: string): void {
-  const platform = process.platform
-  if (isWSL()) {
-    const winPath = execSync(`wslpath -w ${JSON.stringify(filePath)}`).toString().trim()
-    exec(`cmd.exe /c start "" "${winPath}"`)
-  } else if (platform === 'darwin') {
-    exec(`open ${JSON.stringify(filePath)}`)
-  } else if (platform === 'win32') {
-    exec(`start "" ${JSON.stringify(filePath)}`)
-  } else {
-    exec(`xdg-open ${JSON.stringify(filePath)}`)
-  }
-}
+import { UsageError, getTempDir } from './platform.js'
+import { DEFAULT_PNG_SCALE, exportImage, parseImageOptions, type ImageOptions } from './image.js'
+import { openInBrowser } from './open.js'
+import { SKILL_TEXT, SKILL_VERSION } from './skill.js'
+import { describeChosenExecution, describeNoExecutions, formatExecutionList, functionArnRegion, parseExecutionRequest, type ExecutionRequest } from './executions.js'
 
 /** The parts of the page that show a deployed run: Its banner, and the details panel for clicked nodes. */
 interface RunPage {
@@ -56,13 +22,15 @@ interface RunPage {
 
 type DateFormat = 'locale' | 'iso'
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage): string {
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
       : otel.mode
     : ''
   const otelBadge = otel ? `<span class="otel-badge" title="OTel plugin: ${otelDetail}">OTel: ${otelModeLabel(otel)}</span>` : ''
+  const telemetryDetail = telemetry ? `records to ${telemetry.exporters.length ? telemetry.exporters.join(', ') : 'the default exporter'}, no spans` : ''
+  const telemetryBadge = telemetry ? `<span class="otel-badge" title="Telemetry plugin: ${telemetryDetail}">Telemetry</span>` : ''
   const otelTab = otelTree ? '<button data-tab="otel">OTel</button>' : ''
   return `<!DOCTYPE html>
 <html lang="en">
@@ -210,7 +178,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
 </head>
 <body>
   <header>
-    <h1>durable-viz: <span>${title}</span>${otelBadge}</h1>
+    <h1>durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</h1>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
@@ -366,23 +334,64 @@ ${run.panelScript}
     };
 
     // Standalone SVG images do not see page CSS, so copy computed styles onto a clone before export.
+    // Copying every property of every element made files of several MB. A property is left out when
+    // it has the value the element gets anyway: the browser's default for that tag, and the parent's
+    // value (which the element inherits, if the property is inherited). Both must match, so a
+    // property is only dropped when dropping it cannot change what the image shows.
     const EXPORT_PADDING = 24;
+    const TRANSPARENT = ${Boolean(image?.transparent)};
     const SKIP_PROPS = new Set(['transform', 'transform-origin', 'perspective-origin', 'inline-size', 'block-size', 'x', 'y', 'cx', 'cy', 'd']);
+    // SVG presentation attributes. Mermaid sets some, and an omitted property would let one show again.
+    // transform is not here: it stays as the attribute, because it places the element.
+    const PRESENTATION_ATTRS = ['alignment-baseline', 'baseline-shift', 'clip-path', 'clip-rule', 'color', 'color-interpolation', 'color-interpolation-filters', 'cursor', 'direction', 'display', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'flood-color', 'flood-opacity', 'font-family', 'font-size', 'font-size-adjust', 'font-stretch', 'font-style', 'font-variant', 'font-weight', 'image-rendering', 'letter-spacing', 'lighting-color', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'overflow', 'paint-order', 'pointer-events', 'shape-rendering', 'stop-color', 'stop-opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-anchor', 'text-decoration', 'text-rendering', 'unicode-bidi', 'vector-effect', 'visibility', 'word-spacing', 'writing-mode'];
+    const defaultStyles = new Map();
+    // The computed style of a new element of this kind in an empty document: what it looks like with no page CSS.
+    function defaultStyleFor(el) {
+      const key = el.namespaceURI + '|' + el.localName;
+      let defaults = defaultStyles.get(key);
+      if (!defaults) {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'position:absolute;left:-9999px;width:10px;height:10px;border:0;visibility:hidden';
+        document.body.appendChild(frame);
+        const frameDocument = frame.contentDocument;
+        const fresh = frameDocument.createElementNS(el.namespaceURI, el.localName);
+        frameDocument.body.appendChild(fresh);
+        const computed = frame.contentWindow.getComputedStyle(fresh);
+        defaults = new Map();
+        for (const prop of computed) defaults.set(prop, computed.getPropertyValue(prop));
+        frame.remove();
+        defaultStyles.set(key, defaults);
+      }
+      return defaults;
+    }
     function serializeWithStyles(svg) {
       const clone = svg.cloneNode(true);
       const originals = [svg, ...svg.querySelectorAll('*')];
       const copies = [clone, ...clone.querySelectorAll('*')];
+      const rootDefaults = defaultStyleFor(svg);
       originals.forEach((el, i) => {
+        // The root keeps no style of its own, so its children are compared with a bare svg.
+        if (i === 0) return;
         const computed = getComputedStyle(el);
+        const defaults = defaultStyleFor(el);
+        const parent = el.parentElement;
+        const parentComputed = parent === svg ? undefined : getComputedStyle(parent);
         const isSvgEl = el instanceof SVGElement;
         let css = '';
         for (const prop of computed) {
           if (SKIP_PROPS.has(prop)) continue;
           if (isSvgEl && (prop === 'width' || prop === 'height')) continue;
-          css += prop + ':' + computed.getPropertyValue(prop) + ';';
+          const value = computed.getPropertyValue(prop);
+          const parentValue = parentComputed ? parentComputed.getPropertyValue(prop) : rootDefaults.get(prop);
+          if (value === defaults.get(prop) && value === parentValue) continue;
+          css += prop + ':' + value + ';';
         }
         copies[i].setAttribute('style', css);
+        if (isSvgEl) for (const attr of PRESENTATION_ATTRS) copies[i].removeAttribute(attr);
       });
+      // Mermaid embeds a style sheet of its own. Every value that differs from the default is now
+      // written on its element, so the sheet has nothing left to add and only brings back what the page overrode.
+      clone.querySelectorAll('style').forEach((sheet) => sheet.remove());
       const vb = svg.viewBox.baseVal;
       const width = vb.width || svg.clientWidth;
       const height = vb.height || svg.clientHeight;
@@ -393,38 +402,72 @@ ${run.panelScript}
       clone.setAttribute('width', fullWidth);
       clone.setAttribute('height', fullHeight);
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      background.setAttribute('x', vb.x - EXPORT_PADDING);
-      background.setAttribute('y', vb.y - EXPORT_PADDING);
-      background.setAttribute('width', fullWidth);
-      background.setAttribute('height', fullHeight);
-      background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
-      clone.insertBefore(background, clone.firstChild);
+      if (!TRANSPARENT) {
+        const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        background.setAttribute('x', vb.x - EXPORT_PADDING);
+        background.setAttribute('y', vb.y - EXPORT_PADDING);
+        background.setAttribute('width', fullWidth);
+        background.setAttribute('height', fullHeight);
+        background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
+        clone.insertBefore(background, clone.firstChild);
+      }
       return new XMLSerializer().serializeToString(clone);
     }
 
-    document.getElementById('download-png').onclick = () => {
-      const svg = wrapper.querySelector('svg');
-      if (!svg) return;
-      const svgData = serializeWithStyles(svg);
-      const canvas = document.createElement('canvas');
-      const scale = 4;
-      const bb = svg.viewBox.baseVal;
-      const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
-      const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
-      canvas.width = sw * scale;
-      canvas.height = sh * scale;
-      const ctx = canvas.getContext('2d');
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // Draws the diagram to a PNG data URL. The canvas is capped, because browsers refuse very large ones.
+    const MAX_CANVAS_SIDE = 16000;
+    const PNG_SCALE = ${image?.scale ?? DEFAULT_PNG_SCALE};
+    function renderPng() {
+      return new Promise((resolve, reject) => {
+        const svg = wrapper.querySelector('svg');
+        if (!svg) { reject(new Error('The diagram did not render.')); return; }
+        const svgData = serializeWithStyles(svg);
+        const bb = svg.viewBox.baseVal;
+        const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
+        const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
+        const pixelScale = Math.min(PNG_SCALE, MAX_CANVAS_SIDE / Math.max(sw, sh));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw * pixelScale);
+        canvas.height = Math.round(sh * pixelScale);
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.onerror = () => reject(new Error('The browser could not draw the diagram to an image.'));
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgData);
+      });
+    }
+
+    document.getElementById('download-png').onclick = async () => {
+      try {
         const a = document.createElement('a');
         a.download = '${title}-durable-viz.png';
-        a.href = canvas.toDataURL('image/png');
+        a.href = await renderPng();
         a.click();
-      };
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgData);
+      } catch (err) {
+        alert('Could not save the PNG: ' + (err && err.message || err));
+      }
     };
+
+    ${image ? `// Image export for the CLI: Put the result in the page, where the CLI reads it from the dumped DOM.
+    async function exportImage() {
+      const out = document.createElement('pre');
+      out.id = 'durable-viz-export';
+      try {
+        // The Mermaid module loads from a CDN, so wait for the diagram instead of assuming a delay.
+        for (let i = 0; i < 200 && !wrapper.querySelector('svg'); i++) await new Promise(r => setTimeout(r, 100));
+        const svg = wrapper.querySelector('svg');
+        if (!svg) throw new Error('The diagram did not render. The browser may not have reached the Mermaid CDN.');
+        out.textContent = ${image?.format === 'png'
+          ? "(await renderPng()).replace('data:image/png;base64,', '')"
+          : "btoa(unescape(encodeURIComponent(serializeWithStyles(svg))))"};
+      } catch (err) {
+        out.dataset.error = String(err && err.message || err);
+      }
+      document.body.appendChild(out);
+    }` : ''}
 
     function getMermaidSource() { return classicRaw; }
     const jsonSource = document.getElementById('graph-json').textContent;
@@ -452,6 +495,7 @@ ${run.panelScript}
     setTimeout(() => {
       fitToView();
       wrapper.classList.add('ready');
+      ${image ? 'exportImage();' : ''}
     }, 500);
   </script>
 </body>
@@ -463,17 +507,25 @@ interface CliOptions {
   name?: string
   json?: boolean
   open?: boolean
+  image?: string
+  theme?: string
+  scale?: string
+  transparent?: boolean
+  skill?: boolean
+  skillVersion?: boolean
   durableExecutionArn?: string
   history?: string
+  function?: string
+  status?: string
+  listExecutions?: boolean
+  limit?: string
   profile?: string
   region?: string
   dateFormat: string
 }
 
-class UsageError extends Error {}
-
 /** A run from AWS (--durable-execution-arn) or from a saved history file (--history). */
-async function loadRunForCli(options: CliOptions): Promise<LoadedRun> {
+async function loadRunForCli(options: CliOptions, request: ExecutionRequest): Promise<LoadedRun> {
   const runtime = await import('@durable-viz/runtime')
   if (options.history) {
     const saved = JSON.parse(readFileSync(resolve(options.history), 'utf-8')) as {
@@ -487,11 +539,18 @@ async function loadRunForCli(options: CliOptions): Promise<LoadedRun> {
     }
     return { tree: runtime.foldHistory(events as never, (saved.execution ?? {}) as never) }
   }
-  const executionArn = options.durableExecutionArn as string
-  if (!runtime.parseExecutionArn(executionArn)) {
+  const profile = runtime.resolveProfile(options.profile)
+  let executionArn = options.durableExecutionArn as string
+  if (request.kind === 'newest') {
+    const { client, region } = await functionClient(options, request.functionName)
+    const [newest] = await runtime.listExecutions(client, request.functionName, { limit: 1, profile, ...(request.status ? { statuses: [request.status] } : {}) })
+    if (!newest) throw new Error(describeNoExecutions(request.functionName, region, request.status))
+    // stderr, so stdout keeps its contract: Mermaid, JSON, a summary, or the Wrote line of --image.
+    console.error(describeChosenExecution(request.functionName, newest))
+    executionArn = newest.executionArn
+  } else if (!runtime.parseExecutionArn(executionArn)) {
     throw new UsageError(`Not a durable execution ARN: ${executionArn}`)
   }
-  const profile = runtime.resolveProfile(options.profile)
   const region = await runtime.resolveRegion({ region: options.region, profile, executionArn })
   const client = runtime.createLambdaClient({ profile, region })
   try {
@@ -501,18 +560,87 @@ async function loadRunForCli(options: CliOptions): Promise<LoadedRun> {
   }
 }
 
+/** A Lambda client for a function's Region: the one in its ARN, else --region, AWS_REGION or the profile's. */
+async function functionClient(options: CliOptions, functionName: string) {
+  const runtime = await import('@durable-viz/runtime')
+  const profile = runtime.resolveProfile(options.profile)
+  const arnRegion = functionArnRegion(functionName)
+  if (arnRegion && options.region && options.region !== arnRegion) {
+    throw new UsageError(`--region ${options.region} does not match the function ARN, which is in ${arnRegion}.`)
+  }
+  const region = arnRegion ?? await runtime.resolveRegion({ region: options.region, profile })
+  return { client: runtime.createLambdaClient({ profile, region }), region, profile }
+}
+
+/** --list-executions: the newest executions of a function, as a table or, with --json, as JSON. */
+async function listExecutionsForCli(options: CliOptions, request: Extract<ExecutionRequest, { kind: 'list' }>): Promise<void> {
+  const runtime = await import('@durable-viz/runtime')
+  const { client, region, profile } = await functionClient(options, request.functionName)
+  const executions = await runtime.listExecutions(client, request.functionName, { limit: request.limit, profile, ...(request.status ? { statuses: [request.status] } : {}) })
+  if (options.json) {
+    console.log(JSON.stringify(executions, null, 2))
+    return
+  }
+  if (executions.length === 0) {
+    console.error(describeNoExecutions(request.functionName, region, request.status))
+    return
+  }
+  console.log(formatExecutionList(executions))
+}
+
+/**
+ * --skill and --skill-version print and exit. Anything else on the command line would be ignored,
+ * so a script that asked for an image and got the skill would not notice. Reject it instead.
+ */
+function rejectExtrasWithSkill(file: string | undefined, options: CliOptions, command: Command): void {
+  const flag = options.skill ? '--skill' : options.skillVersion ? '--skill-version' : undefined
+  if (!flag) return
+  const extras = command.options
+    .filter((option) => {
+      const key = option.attributeName()
+      return key !== (options.skill ? 'skill' : 'skillVersion') && command.getOptionValueSource(key) === 'cli'
+    })
+    .map((option) => option.long ?? option.short ?? option.name())
+  if (file) extras.unshift(file)
+  if (extras.length > 0) throw new UsageError(`${flag} takes no handler file and no other options, not ${extras.join(', ')}.`)
+}
+
+/** Open the page in the browser and/or write it to an image, depending on the options. */
+async function deliver(buildPage: (image?: ImageOptions) => string, image: ImageOptions | undefined, options: CliOptions): Promise<void> {
+  if (image && options.image) await exportImage(buildPage(image), options.image, image)
+  if (options.open) openPage(buildPage())
+}
+
 function openPage(html: string): void {
   const tmpPath = resolve(getTempDir(), `durable-viz-${Date.now()}.html`)
   writeFileSync(tmpPath, html)
-  openInBrowser(tmpPath)
-  console.log(`Opened: ${tmpPath}`)
+  // The file is saved whether or not a browser opens. A launcher that fails later only warns.
+  console.log(`Saved: ${tmpPath}`)
+  openInBrowser(tmpPath, (reason) => {
+    console.error(`Warning: could not open a browser (${reason}). Open the file yourself.`)
+  })
 }
 
 async function runCommand(file: string | undefined, options: CliOptions): Promise<void> {
+  if (options.skill) {
+    process.stdout.write(SKILL_TEXT)
+    return
+  }
+  if (options.skillVersion) {
+    console.log(SKILL_VERSION)
+    return
+  }
   const direction = options.direction as 'TD' | 'LR'
-  const wantsRun = Boolean(options.durableExecutionArn || options.history)
+  const request = parseExecutionRequest(options, file)
+  const wantsRun = Boolean(options.durableExecutionArn || options.history || request.kind === 'newest')
 
-  if (!file && !wantsRun) throw new UsageError('Pass a handler file, --durable-execution-arn, or both.')
+  const image = parseImageOptions(options)
+  if (image && options.json) throw new UsageError('--image and --json cannot be used together.')
+  if (request.kind === 'list') {
+    await listExecutionsForCli(options, request)
+    return
+  }
+  if (!file && !wantsRun) throw new UsageError('Pass a handler file, --durable-execution-arn, --function, or a handler file with one of them.')
   if (options.dateFormat !== 'locale' && options.dateFormat !== 'iso') {
     throw new UsageError(`--date-format must be locale or iso, not ${options.dateFormat}.`)
   }
@@ -526,10 +654,10 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
       return
     }
     const mermaid = renderMermaid(graph, { direction })
-    if (options.open) {
+    if (options.open || options.image) {
       const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
       const title = options.name ?? basename(filePath, '.ts')
-      openPage(buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph)))
+      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry), image, options)
     } else {
       console.log(mermaid)
     }
@@ -537,7 +665,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
   }
 
   const runtime = await import('@durable-viz/runtime')
-  const { tree, deployed } = await loadRunForCli(options)
+  const { tree, deployed } = await loadRunForCli(options, request)
 
   let graph: WorkflowGraph
   let overlay: RunOverlay
@@ -558,7 +686,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
     console.log(JSON.stringify({ graph, overlay, run: tree, deployed, drift }, null, 2))
     return
   }
-  if (options.open) {
+  if (options.open || options.image) {
     const cardMermaid = renderMermaid(graph, { direction, style: 'card', overlay })
     const classic = renderMermaid(graph, { direction })
     const runPage: RunPage = {
@@ -574,7 +702,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
       detailsJson: runtime.detailsJson(runtime.overlayDetails(graph, overlay, tree)),
       dateFormat,
     }
-    openPage(buildHtml(cardMermaid, classic, title, JSON.stringify({ graph, overlay }, null, 2), graph.otel, renderOtelTree(graph), runPage))
+    await deliver((imageOptions) => buildHtml(cardMermaid, classic, title, JSON.stringify({ graph, overlay }, null, 2), graph.otel, renderOtelTree(graph), runPage, imageOptions, graph.telemetry), image, options)
     return
   }
   console.log(runtime.formatRunText(tree, file ? { overlay, graph } : {}))
@@ -590,13 +718,43 @@ const program = new Command()
   .option('-n, --name <name>', 'Override the workflow name')
   .option('--json', 'Output the raw workflow graph as JSON instead of Mermaid')
   .option('-o, --open', 'Open the diagram in your browser')
+  .option('-i, --image <file>', 'Write the diagram to a .png or .svg file using headless Chrome, Edge or Chromium (set DURABLE_VIZ_BROWSER to pick one)')
+  .option('--theme <theme>', 'Colors for --image, light or dark (default: light)')
+  .option('--scale <n>', 'Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)')
+  .option('--transparent', 'Leave the background out of --image, so it sits on a slide or page of any color')
   .option('--durable-execution-arn <arn>', 'Show a deployed execution: Over the handler file when one is given, on its own otherwise')
   .option('--history <file>', 'Show an execution from a saved get-durable-execution-history JSON file instead of calling AWS')
+  .option('--function <name>', 'Show the newest execution of a durable function, by name or ARN')
+  .option('--status <status>', 'With --function, pick the newest execution with this status, such as FAILED')
+  .option('--list-executions', 'With --function, list its newest executions and exit (with --json, as JSON)')
+  .option('--limit <n>', 'How many executions --list-executions shows, from 1 to 1000 (default: 20)')
   .option('--profile <name>', 'AWS profile (defaults to AWS_PROFILE, then default)')
   .option('--region <region>', 'AWS Region (defaults to the region in the ARN)')
   .option('--date-format <format>', 'Date format on the --open page of a run, locale (the browser language) or iso (2026-12-08 13:27:24)', 'locale')
-  .action(async (file: string | undefined, options: CliOptions) => {
+  .option('--skill', 'Print the agent skill that ships with this version, for saving as a skill, and exit')
+  .option('--skill-version', 'Print the version of that skill and exit')
+  .addHelpText('after', `
+Examples:
+  durable-viz handler.ts                                Mermaid text, for Markdown
+  durable-viz handler.ts --image diagram.png            PNG for slides and documents
+  durable-viz handler.ts -d LR --image diagram.svg      wide SVG for web pages
+  durable-viz handler.ts --image d.png --theme dark --transparent --scale 2
+  durable-viz handler.ts --durable-execution-arn <arn> --image run.png
+  durable-viz handler.ts --function orders --status FAILED --open
+  durable-viz --function orders --list-executions
+
+Images need Chrome, Edge or Chromium, and network access to cdn.jsdelivr.net.
+A successful --image prints "Wrote PNG: <path>" on stdout. Errors go to stderr with exit
+code 1, or 2 when an AWS call fails. In a container running as root, Chrome needs
+DURABLE_VIZ_BROWSER_ARGS=--no-sandbox.
+
+For AI agents: "durable-viz --skill" prints step-by-step instructions that an agent can
+save as a skill (for example in ~/.kiro/skills/durable-viz/SKILL.md or
+~/.claude/skills/durable-viz/SKILL.md).
+`)
+  .action(async (file: string | undefined, options: CliOptions, command: Command) => {
     try {
+      rejectExtrasWithSkill(file, options, command)
       await runCommand(file, options)
     } catch (err) {
       console.error(`Error: ${err instanceof Error ? err.message : String(err)}`)

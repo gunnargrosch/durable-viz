@@ -12,7 +12,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [20, 22, 24]
+        node-version: [22, 24, 26]
 
     steps:
       - uses: actions/checkout@v4
@@ -35,8 +35,27 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Test
+      - name: Test core
         run: pnpm --filter @durable-viz/core test
+
+      - name: Test runtime
+        run: pnpm --filter @durable-viz/runtime test
+
+      # Ubuntu 24.04 blocks the user namespaces Chrome's sandbox needs. Allow them for this job, so the
+      # CLI test that renders a real diagram with the preinstalled Chrome can run.
+      - name: Allow Chrome's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The real-browser test skips itself when DURABLE_VIZ_BROWSER is empty. Fail here instead, so a
+      # runner without Chrome shows up as a red step and not as a test that silently did not run.
+      - name: Test CLI
+        run: |
+          CHROME="$(command -v google-chrome || true)"
+          if [ -z "$CHROME" ] || [ ! -x "$CHROME" ]; then
+            echo "google-chrome is not on this runner, so the real-browser test would be skipped"
+            exit 1
+          fi
+          DURABLE_VIZ_BROWSER="$CHROME" pnpm --filter durable-viz test
 
   package-extension:
     runs-on: ubuntu-latest

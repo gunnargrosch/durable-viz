@@ -121,6 +121,7 @@ function buildAnnotation(node: WorkflowNode): string {
   if (node.nestingType === 'FLAT') parts.push('flat')
   if (node.completionConfig) parts.push(node.completionConfig)
   if (node.stepSemantics) parts.push(node.stepSemantics)
+  if (node.pauses) parts.push('can pause')
   if (node.tenantId) parts.push(`tenant ${node.tenantId}`)
   if (node.subType) parts.push(`subtype ${node.subType}`)
   if (node.maxConcurrency != null) parts.push(`concurrency ${node.maxConcurrency}`)
@@ -278,6 +279,10 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
         ? `custom registration${graph.otel.registration ? ` (${graph.otel.registration})` : ''}`
         : `${graph.otel.mode} mode`
     lines.push(`  %% OTel plugin: ${mode}, Workflow span "${graph.otel.workflowSpanName}"`)
+  }
+  if (graph.telemetry) {
+    const exporters = graph.telemetry.exporters.length ? graph.telemetry.exporters.join(', ') : 'default exporter'
+    lines.push(`  %% Telemetry plugin: records to ${exporters}, no spans`)
   }
 
   // Collect all nodes for styling and click callbacks

@@ -15,10 +15,11 @@ export type {
   WorkflowEdge,
   NodeKind,
   WorkflowOtel,
+  WorkflowTelemetry,
   RunStatus,
   ExecutionStatus,
   OverlayNode,
   RunOverlay,
 } from './graph.js'
-export { buildEdges, edgeKey } from './graph.js'
+export { buildEdges, edgeKey, applyHandlerDefaults, type HandlerDefaults } from './graph.js'
 export { renderOtelTree, isOtelOperation, isUnnamed, otelModeLabel } from './otel.js'

@@ -624,3 +624,121 @@ describe('TypeScriptParser extension imports and callbacks', () => {
     assert.deepEqual(children, [['inner-expr'], ['inner-block'], ['inner-await']])
   })
 })
+
+describe('TypeScriptParser handler defaults', () => {
+  const stepsOf = (file: string) =>
+    parser.parseFile(resolve(fixturesDir, file)).nodes.flatMap((n) => [n, ...(n.branches?.flatMap((b) => b.nodes) ?? [])]).filter((n) => n.kind === 'step')
+
+  it('applies defaultStepSemantics and defaultRetryStrategy from a config variable', () => {
+    const steps = stepsOf('typescript_handler_defaults.ts')
+    assert.deepEqual(
+      steps.map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['inherits', 'AtMostOncePerRetry', 'createRetryStrategy'],
+        // An explicit AtLeastOnce keeps the default semantics from overriding it.
+        ['own-semantics', undefined, 'createRetryStrategy'],
+        ['own-retry', 'AtMostOncePerRetry', 'fastRetry'],
+        ['in-branch', 'AtMostOncePerRetry', 'createRetryStrategy'],
+      ],
+    )
+    assert.ok(steps.every((n) => n.semanticsExplicit === undefined))
+  })
+
+  it('reads an inline config with a string semantics name', () => {
+    const steps = stepsOf('typescript_handler_defaults_inline.ts')
+    assert.deepEqual(steps.map((n) => [n.stepSemantics, n.retryStrategy]), [['AtLeastOnceAsync', undefined]])
+  })
+
+  it('leaves steps alone when the handler has no config', () => {
+    const steps = stepsOf('typescript_step_semantics.ts')
+    assert.deepEqual(steps.map((n) => n.stepSemantics), ['AtMostOncePerRetry', 'AtMostOncePerRetry', 'AtLeastOnceAsync', undefined])
+    assert.ok(steps.every((n) => n.semanticsExplicit === undefined))
+  })
+})
+
+describe('TypeScriptParser handler detection', () => {
+  it('finds a handler imported under an alias', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_handler_alias.ts'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['aliased'])
+  })
+
+  it('finds a handler called through a namespace import', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_handler_namespace.ts'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['namespaced'])
+  })
+})
+
+describe('TypeScriptParser pauses', () => {
+  it('marks onPause hooks and pausing retry strategies', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_pauses.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step' || n.kind === 'waitForCallback').map((n) => [n.label, n.pauses]),
+      [
+        ['inline-pause-every', true],
+        ['variable-pause-every', true],
+        ['decision-pause', true],
+        ['hook', true],
+        ['approval', true],
+        ['plain', undefined],
+        ['outer', undefined],
+      ],
+    )
+    assert.match(renderMermaid(graph), /can pause/)
+  })
+
+  it('marks steps that inherit a pausing default retry strategy', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_pauses_default.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.pauses]),
+      [['inherits', true], ['own', undefined]],
+    )
+  })
+})
+
+describe('TypeScriptParser llm custom transport', () => {
+  it('labels an llm() call that has transport and maxTokens options', () => {
+    // Shape of the SDK's llm-custom-transport example.
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_llm_custom_transport.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.subType, n.pauses]),
+      [['llm.ask', 'LlmAsk', undefined]],
+    )
+  })
+})
+
+describe('TypeScriptParser handler defaults and unreadable options', () => {
+  it('keeps a default off steps that set their own retry or take a config it cannot read', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_handler_defaults_opaque.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['inherits', 'AtMostOncePerRetry', 'createRetryStrategy'],
+        ['inline-retry', 'AtMostOncePerRetry', undefined],
+        ['config-variable', undefined, undefined],
+        ['config-spread', undefined, undefined],
+      ],
+    )
+  })
+
+  it('leaves no internal marker in the output', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_handler_defaults_opaque.ts'))
+    assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})
+
+describe('TypeScriptParser pauseEvery values', () => {
+  it('marks a step only when pauseEvery can be on', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_pause_every_values.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.pauses]),
+      [
+        ['zero', undefined],
+        ['undefined', undefined],
+        ['three', true],
+        ['variable', true],
+        ['decision-false', undefined],
+        ['decision-true', true],
+      ],
+    )
+  })
+})

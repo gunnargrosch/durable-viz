@@ -459,3 +459,70 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('handler-level defaults', () => {
+  const stepsOf = (file: string) => {
+    const graph = parser.parseFile(resolve(fixturesDir, file))
+    const out: Array<{ label: string; stepSemantics?: string; retryStrategy?: string; semanticsExplicit?: boolean }> = []
+    const walk = (list: typeof graph.nodes): void => {
+      for (const n of list) {
+        if (n.kind === 'step') out.push({ label: n.label, stepSemantics: n.stepSemantics, retryStrategy: n.retryStrategy, semanticsExplicit: n.semanticsExplicit })
+        if (n.children) walk(n.children)
+      }
+    }
+    walk(graph.nodes)
+    return out
+  }
+
+  it('hides the deprecated AT_LEAST_ONCE_PER_RETRY name like the default', () => {
+    const steps = stepsOf('JavaStepSemanticsDeprecated.java')
+    assert.deepEqual(steps.map((s) => [s.label, s.stepSemantics]), [['least-old', undefined]])
+  })
+
+  it('applies withDefaultStepSemantics and withDefaultRetryStrategy from createConfiguration()', () => {
+    const steps = stepsOf('JavaDefaultSemantics.java')
+    assert.deepEqual(
+      steps.map((s) => [s.label, s.stepSemantics, s.retryStrategy]),
+      [
+        ['inherits', 'AtMostOncePerRetry', 'NO_RETRY'],
+        ['explicit-least', undefined, 'NO_RETRY'],
+        ['explicit-async', 'AtLeastOnceAsync', 'NO_RETRY'],
+        ['nested', 'AtMostOncePerRetry', 'NO_RETRY'],
+      ],
+    )
+  })
+
+  it('keeps an explicit AT_LEAST_ONCE step on the default and strips the marker', () => {
+    const steps = stepsOf('JavaDefaultSemantics.java')
+    assert.ok(steps.every((s) => s.semanticsExplicit === undefined))
+    assert.equal(steps.find((s) => s.label === 'explicit-least')?.stepSemantics, undefined)
+  })
+
+  it('reads deprecated default names, a lambda strategy and an explicit deprecated AT_LEAST_ONCE_PER_RETRY', () => {
+    const steps = stepsOf('JavaDefaultsDeprecated.java')
+    assert.deepEqual(
+      steps.map((s) => [s.label, s.stepSemantics, s.retryStrategy]),
+      [['inherits', 'AtMostOncePerRetry', 'custom'], ['explicit-old', undefined, 'custom']],
+    )
+  })
+
+  it('leaves steps alone when the handler sets no defaults', () => {
+    const steps = stepsOf('JavaStepSemantics.java')
+    assert.ok(steps.every((s) => s.retryStrategy === undefined))
+  })
+})
+
+describe('JavaParser handler defaults and unreadable options', () => {
+  it('keeps a default off steps that set their own retry or take a config it cannot read', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaDefaultSemanticsOpaque.java'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
+      [
+        ['inherits', 'AtMostOncePerRetry', 'NO_RETRY'],
+        ['own-retry', 'AtMostOncePerRetry', undefined],
+        ['config-variable', undefined, undefined],
+      ],
+    )
+    assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})

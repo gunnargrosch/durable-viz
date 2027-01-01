@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import { generateCode } from '@durable-viz/core'
 import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
 import { loadExecution, pickExecution, showAwsError, type ActiveRun } from './execution.js'
@@ -343,7 +343,7 @@ function updatePanel(panel: vscode.WebviewPanel, filePath: string | undefined) {
     const view = renderView(filePath)
     currentSourceFile = view.graph.sourceFile
     panel.title = view.title
-    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details)
+    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details, view.graph.telemetry)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     panel.webview.html = buildErrorHtml(message)
@@ -393,7 +393,7 @@ function executionSelectHtml(run: ActiveRun): string {
   return `<select id="execution-select" title="Recent executions of this function">${options.join('')}</select>`
 }
 
-function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>): string {
+function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>, telemetry?: WorkflowTelemetry): string {
 
   const otelDetail = otel
     ? otel.environmentVariable
@@ -405,6 +405,12 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
     : ''
   const otelBadge = otel
     ? `<button class="otel-badge" id="otel-badge"${otel.sourceLine != null ? ` data-line="${otel.sourceLine}"` : ''} title="${otelTitle}">OTel: ${otelModeLabel(otel)}</button>`
+    : ''
+  const telemetryTitle = telemetry
+    ? `${telemetry.sourceLine != null ? 'Go to telemetry plugin registration' : 'Telemetry plugin'}: records to ${telemetry.exporters.length ? telemetry.exporters.join(', ') : 'the default exporter'}, no spans`
+    : ''
+  const telemetryBadge = telemetry
+    ? `<button class="otel-badge" id="telemetry-badge"${telemetry.sourceLine != null ? ` data-line="${telemetry.sourceLine}"` : ''} title="${telemetryTitle}">Telemetry</button>`
     : ''
   const otelTab = otelTree ? '<button data-tab="otel">OTel</button>' : ''
   return `<!DOCTYPE html>
@@ -572,7 +578,7 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
 </head>
 <body>
   <header>
-    <div class="title">durable-viz: <span>${title}</span>${otelBadge}</div>
+    <div class="title">durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</div>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
@@ -611,6 +617,12 @@ ${mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
 
     const vscode = acquireVsCodeApi();
 
+    const telemetryBadgeEl = document.getElementById('telemetry-badge');
+    if (telemetryBadgeEl && telemetryBadgeEl.dataset.line) {
+      telemetryBadgeEl.onclick = () => {
+        vscode.postMessage({ type: 'goToLine', line: Number(telemetryBadgeEl.dataset.line) });
+      };
+    }
     const otelBadgeEl = document.getElementById('otel-badge');
     if (otelBadgeEl && otelBadgeEl.dataset.line) {
       otelBadgeEl.onclick = () => {

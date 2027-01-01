@@ -10,7 +10,7 @@
 
 Visualize and build [AWS Lambda Durable Functions](https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html) workflows. Turn your handler code into a flowchart, or design a workflow from scratch and generate boilerplate code. Neither needs a deployment. When you have one, you can also [draw a deployed execution](#deployed-executions) on top of the handler, to see which path it took, what failed and what retried.
 
-Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.0 (GA), and Go 1.0 (GA).
+Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust**, and **Go** runtimes. SDK versions covered: JS 3.x, Python 3.x, Java 3.x, .NET 2.x, Rust 1.x (GA), and Go 1.x (GA).
 
 <p align="center">
   <picture>
@@ -26,6 +26,7 @@ Read the [blog post](https://dev.to/gunnargrosch/visualizing-aws-lambda-durable-
 - [Quick Start](#quick-start)
 - [VS Code Extension](#vs-code-extension)
 - [CLI Reference](#cli-reference)
+- [Use with AI Agents](#use-with-ai-agents)
 - [Deployed Executions](#deployed-executions)
 - [Supported Primitives](#supported-primitives)
 - [How It Works](#how-it-works)
@@ -196,11 +197,21 @@ Options:
   -n, --name <name>             Override the workflow name
   --json                        Output the raw workflow graph as JSON
   -o, --open                    Open the diagram in your browser
+  -i, --image <file>            Write the diagram to a .png or .svg file with headless Chrome, Edge or Chromium
+  --theme <theme>               Colors for --image, light or dark (default: light)
+  --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
+  --transparent                 Leave the background out of --image
   --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
   --history <file>              Show an execution from a saved get-durable-execution-history file
+  --function <name>             Show the newest execution of a durable function, by name or ARN
+  --status <status>             With --function, pick the newest execution with this status, such as FAILED
+  --list-executions             With --function, list its newest executions and exit (with --json, as JSON)
+  --limit <n>                   How many executions --list-executions shows, from 1 to 1000 (default: 20)
   --profile <name>              AWS profile (defaults to AWS_PROFILE, then default)
   --region <region>             AWS Region (defaults to the region in the ARN)
   --date-format <format>        Date format on the --open page of a run, locale or iso (default: "locale")
+  --skill                       Print the agent skill that ships with this version and exit
+  --skill-version               Print the version of that skill and exit
   -V, --version                 Output the version number
   -h, --help                    Display help
 ```
@@ -221,11 +232,50 @@ durable-viz handler.ts
 durable-viz handler.ts --open
 ```
 
+**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
+
+```shell
+durable-viz handler.ts --image diagram.png
+durable-viz handler.ts -d LR --image diagram.svg
+durable-viz handler.ts --image slide.png --theme dark --transparent --scale 2
+```
+
+- `--direction LR` lays the flow out left to right, which suits a wide slide. The default is top to bottom.
+- `--theme light` or `--theme dark` picks the colors. Light is the default.
+- `--transparent` leaves the background out, so the image sits on a slide or page of any color.
+- `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
+- `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
+
 **JSON** outputs the raw workflow graph (nodes, edges, source lines) for custom tooling.
 
 ```shell
 durable-viz handler.ts --json
 ```
+
+## Use with AI Agents
+
+Coding agents can use `--image` to draw a workflow for a README, a pull request or a slide deck, with no window to click through.
+
+- A successful run prints one line on stdout, `Wrote PNG: <absolute path>` or `Wrote SVG: <absolute path>`, and exits with 0. Errors go to stderr with exit code 1 (a bad command line, a handler it can't find, a browser problem) or 2 (an AWS call failed).
+- It creates missing folders and overwrites an existing file without asking.
+- `DURABLE_VIZ_BROWSER` sets the browser to use. `DURABLE_VIZ_BROWSER_ARGS` adds flags to it, split on whitespace.
+- Chrome won't start as root, and root is the default user in a Docker container. `DURABLE_VIZ_BROWSER_ARGS=--no-sandbox` gets past it. That turns off Chrome's sandbox for a page that loads a script from a CDN, so only use it in a throwaway environment you trust.
+
+### Install the skill
+
+durable-viz ships an [Agent Skill](https://agentskills.io/specification) that tells an agent which format to pick, which options to use, how to check the result and what to do when something fails. Save it as `SKILL.md` in a `durable-viz` folder where your agent looks for skills:
+
+```shell
+# Kiro, for all projects. Use .kiro/skills/ in a project to share it with the team.
+mkdir -p ~/.kiro/skills/durable-viz && npx -y durable-viz@latest --skill > ~/.kiro/skills/durable-viz/SKILL.md
+
+# Claude Code, for all projects. Use .claude/skills/ in a project to share it with the team.
+mkdir -p ~/.claude/skills/durable-viz && npx -y durable-viz@latest --skill > ~/.claude/skills/durable-viz/SKILL.md
+```
+
+In Kiro you can also import it from this repository. In Agent Steering & Skills, choose **Import a skill**, then **Import skill from a repository URL**, and paste `https://github.com/gunnargrosch/durable-viz/tree/main/packages/cli/skills/durable-viz`. Kiro CLI 3.7.1 or later also reads `.agents/skills/` and `~/.agents/skills/`. Other agents that support Agent Skills can use the same file, so check which folder yours reads.
+
+The skill carries a version, a hash of its text. `durable-viz --skill-version` prints the version this CLI ships, and the skill tells your agent to compare the two and offer an update when they differ. To update by hand, run the install command again.
 
 ## Deployed Executions
 
@@ -256,7 +306,23 @@ npx durable-viz --durable-execution-arn <arn> --open
 npx durable-viz src/handler.ts --durable-execution-arn <arn> --json
 ```
 
-Credentials come from the same chain as the AWS CLI: `--profile`, then `AWS_PROFILE`, environment variables, SSO and assume-role profiles. The region comes from the ARN. If you pass `--region` and it doesn't match the ARN, the command stops with an error.
+You don't need the ARN if you know the function. `--function` draws its newest execution, and `--status` narrows it down, which is the quick way to look at the last failure. It works with `--open`, `--image` and `--json` like an ARN does, and says on stderr which execution it picked:
+
+```shell
+# The newest run of the orders function, over its handler
+npx durable-viz src/handler.ts --function orders --open
+
+# The newest failed run, as an image
+npx durable-viz src/handler.ts --function orders --status FAILED --image failed-run.png
+
+# The 20 newest runs, with their ARNs, as a table or as JSON
+npx durable-viz --function orders --list-executions
+npx durable-viz --function orders --list-executions --status FAILED --limit 5 --json
+```
+
+`--function` takes a name or a function ARN. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. Pick an ARN from the list and pass it to `--durable-execution-arn`.
+
+Credentials come from the same chain as the AWS CLI: `--profile`, then `AWS_PROFILE`, environment variables, SSO and assume-role profiles. The region comes from the execution or function ARN. For a function name, it comes from `--region`, `AWS_REGION` or the profile. If you pass `--region` and it doesn't match the ARN, the command stops with an error.
 
 You can also work offline from a saved history:
 
@@ -321,7 +387,7 @@ The read-only views need these actions on the functions you look at:
 }
 ```
 
-`lambda:ListFunctions` only supports `"Resource": "*"`, so give it its own statement if you scope the others. Without `lambda:GetFunctionConfiguration` the overlay still works, but the banner can't show when the version was deployed or check for drift.
+`lambda:ListFunctions` only supports `"Resource": "*"`, so give it its own statement if you scope the others. The CLI never calls `lambda:ListFunctions`, and it only needs `lambda:ListDurableExecutionsByFunction` for `--function`. The VS Code extension uses both to list your functions and their runs. Without `lambda:GetFunctionConfiguration` the overlay still works, but the banner can't show when the version was deployed or check for drift.
 
 ### How runs are matched to source
 
@@ -370,6 +436,8 @@ The parser extracts configuration metadata and displays it as annotations on dia
 | Nesting type (`FLAT`/`NESTED`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Completion config | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Step semantics (`AtMostOnce`, `AtLeastOnceAsync`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Handler-level defaults (step semantics, retry strategy) | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Can pause (`onPause`, pausing retry strategy; experimental) | ✓ | ✓ | — | — | ✓ | ✓ |
 | Tenant isolation (`tenantId`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Custom subtype (`subType`) | ✓ | ✓ | — | ✓ | ✓ | ✓ |
 | Concurrency limit (`maxConcurrency`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -389,6 +457,22 @@ It detects the code-based registrations for the SDKs that ship an OTel plugin:
 For TypeScript/JavaScript and Python, durable-viz follows imported helper files. For Java, it follows helper methods in the same file and imported helper classes. A helper such as `plugins: loadOtelPlugins()` reports the modes it can select and the environment variable that chooses between them.
 
 Durable-viz reads the handler source and imported helpers only. A plugin selected through `DURABLE_EXECUTION_PLUGINS`, a Lambda layer, or deployment configuration does not show up unless the handler code references the plugin. When a helper selects the mode at runtime, the badge shows `OTel: env`, its tooltip names the environment variable and the modes it can choose, and the OTel tab lists the operation spans without assuming the Workflow or Invocation root.
+
+A default set on the handler applies to every step that doesn't set its own, at any depth:
+
+| Runtime | Where | Options |
+| --- | --- | --- |
+| TypeScript / JavaScript | The `withDurableExecution` config | `defaultStepSemantics`, `defaultRetryStrategy` |
+| Python | `@durable_execution(...)` | `default_step_semantics`, `default_retry_strategy` |
+| Java | `DurableConfig.builder()` | `withDefaultStepSemantics`, `withDefaultRetryStrategy` |
+| Go | The `durable.Start` and `durable.Wrap` options | `WithDefaultStepSemantics`, `WithDefaultRetryStrategy` |
+| Rust | `Options::builder()` | `default_step_semantics`, `default_retry_strategy`, `default_retry_strategy_config` |
+
+A step that names its own semantics keeps them. The default retry strategy shows up as `retryStrategy` on each step in the `--json` output. The diagram doesn't draw retry strategies.
+
+### Native telemetry plugin
+
+The telemetry plugin (`durableExecutionTelemetry`, `durable_execution_telemetry`, `DurableExecutionTelemetry` in Java and Rust, and `telemetry.New` in Go) writes one record per execution to exporters such as S3, CloudWatch Logs, DynamoDB or an OTLP log endpoint. It creates no spans, so there's no span tree. When the handler source calls the factory, the diagram gets a `Telemetry` badge. Its tooltip lists the exporters named in the file, and clicking it in VS Code jumps to the call. An `OTelExporter` in that plugin sends logs, so it doesn't add an `OTel` badge. The .NET SDK has no telemetry plugin.
 
 ### Nested operations
 
@@ -564,6 +648,7 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
 - **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
 - **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of both are test fixtures, but no MicroVM run was recorded.
+- **Handler defaults are read from the handler file.** durable-viz doesn't see a config built in another file, or kept in a variable defined outside the handler file. A step that sets its own retry strategy, or takes a config the parser can't read (a variable, a spread, a slice of options), gets no default. A Java file with several `DurableConfig.builder()` chains uses the last value of each setting for every step.
 - **AI calls need a visible `decider()` or `llm()` object.** Calls on an object that is not assigned from those factories in the same file are not detected.
 
 ## Contributing

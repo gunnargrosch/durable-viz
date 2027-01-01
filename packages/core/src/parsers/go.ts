@@ -26,7 +26,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
 import { basename } from 'node:path'
@@ -528,6 +528,32 @@ interface GoConfigFlags {
   maxConcurrency?: number
   retryStrategy?: string
   timeout?: string
+  /** The call names its step semantics, and the name is the default (at least once). */
+  semanticsExplicit?: boolean
+  /** The call has an `onPause` hook or a retry strategy with `PauseEvery`. */
+  pauses?: boolean
+}
+
+/** Short label of a retry strategy expression such as `durable.ExponentialBackoff()` or `durable.MustNewRetryStrategy(durable.RetryConfig{...})`. */
+function retryStrategyLabel(expr: string, alias: string): string {
+  const trimmed = expr.trim()
+  const named = trimmed.match(new RegExp(`^(?:${alias}\\.)?(\\w+)\\s*(?:\\(|$)`))
+  if (!named) return trimmed
+  if (/^(?:Must)?NewRetryStrategy$/.test(named[1])) {
+    const attempts = trimmed.match(/MaxAttempts\s*:\s*(\d+)/)
+    return attempts ? `RetryConfig(maxAttempts:${attempts[1]})` : 'RetryConfig'
+  }
+  return named[1]
+}
+
+/** The argument text of the first `<name>(...)` call in `text`, read with balanced parentheses. */
+function callArgumentText(text: string, name: string): string | undefined {
+  const mask = maskCode(text)
+  const match = new RegExp(`\\b${name}\\s*\\(`).exec(mask)
+  if (!match) return undefined
+  const open = match.index + match[0].length - 1
+  const close = matchingClose(mask, open)
+  return text.slice(open + 1, close === -1 ? text.length : close).trim()
 }
 
 function extractGoConfig(callText: string, alias: string): GoConfigFlags {
@@ -553,7 +579,10 @@ function extractGoConfig(callText: string, alias: string): GoConfigFlags {
   }
 
   const semantics = callText.match(/WithSemantics\s*\(\s*(?:\w+\.)?(\w+)/)
-  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
+  if (semantics) {
+    flags.stepSemantics = normalizeStepSemantics(semantics[1])
+    if (flags.stepSemantics === undefined) flags.semanticsExplicit = true
+  }
 
   const tenant = callText.match(/WithTenantID\s*\(\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]
@@ -561,12 +590,10 @@ function extractGoConfig(callText: string, alias: string): GoConfigFlags {
   const subType = callText.match(/With(?:Step|Callback|Child)SubType\s*\(\s*"([^"]+)"/)
   if (subType) flags.subType = subType[1]
 
-  const retry = callText.match(/WithRetry\s*\(\s*([^,)]+?)\s*\)/)
-  if (retry) {
-    const strategy = retry[1].trim()
-    const named = strategy.match(new RegExp(`(?:${alias}\\.)?(\\w+)\\s*(?:\\(|$)`))
-    flags.retryStrategy = named?.[1] ?? strategy
-  }
+  const retry = callArgumentText(callText, 'WithRetry')
+  if (retry) flags.retryStrategy = retryStrategyLabel(retry, alias)
+
+  if (/\bWith(?:Submitter)?OnPause\s*\(/.test(callText) || /\bPauseEvery\s*:\s*(?!0\b)[\w(]/.test(callText)) flags.pauses = true
 
   const timeout = callText.match(/With(?:Callback|CallbackHeartbeat)Timeout\s*\(\s*([^)]+?)\s*\)/)
   if (timeout) flags.timeout = timeout[1].trim()
@@ -656,6 +683,40 @@ function resolveFunctionReference(
   } finally {
     resolvingFunctions.delete(name)
   }
+}
+
+/**
+ * Read the handler-level defaults from the options of `<alias>.Start` / `<alias>.Wrap`:
+ * `WithDefaultStepSemantics(...)` and `WithDefaultRetryStrategy(...)`, written inline, in a
+ * slice literal, or in a slice variable passed as `opts...`.
+ */
+function extractHandlerDefaults(source: string, alias: string): { stepSemantics?: string; retryStrategy?: string } {
+  const { mask } = sourceViews(source)
+  const entry = new RegExp(`\\b${alias}\\.(?:Start|Wrap)(?:\\[[^\\]]*\\])?\\s*\\(`).exec(mask)
+  if (!entry) return {}
+  const open = entry.index + entry[0].length - 1
+  const close = matchingClose(mask, open)
+  const parts = splitTopLevelParts(source, mask, open + 1, close === -1 ? source.length : close).slice(1)
+
+  const texts: string[] = []
+  for (const part of parts) {
+    texts.push(part.text)
+    const ident = part.text.match(/^(\w+)\s*(?:\.\.\.)?$/)?.[1]
+    if (!ident) continue
+    const literal = findSliceLiteral(source, ident)
+    if (literal === undefined) continue
+    const end = mask.indexOf('{', literal)
+    const closeLiteral = end === -1 ? -1 : matchingClose(mask, end)
+    if (closeLiteral !== -1) texts.push(source.slice(end, closeLiteral + 1))
+  }
+  const text = texts.join('\n')
+
+  const defaults: { stepSemantics?: string; retryStrategy?: string } = {}
+  const semantics = callArgumentText(text, 'WithDefaultStepSemantics')?.match(/^(?:\w+\.)?(\w+)/)
+  if (semantics) defaults.stepSemantics = semantics[1]
+  const retry = callArgumentText(text, 'WithDefaultRetryStrategy')
+  if (retry) defaults.retryStrategy = retryStrategyLabel(retry, alias)
+  return defaults
 }
 
 /** Find the `[]T{...}` literal assigned to `ident`, as an index into the source. */
@@ -1303,12 +1364,18 @@ function extractNodes(
 
       if (info.kind === 'step') {
         if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+        // Options passed as a slice (`opts...`) are not read, so a handler default must not fill them in.
+        const spread = /\.\.\.\s*\)/.test(callText)
+        if (config.semanticsExplicit || spread) node.semanticsExplicit = true
+        if (spread) node.retryExplicit = true
         if (config.retryStrategy) node.retryStrategy = config.retryStrategy
+        if (config.pauses) node.pauses = true
         if (config.subType) node.subType = config.subType
       }
 
       if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
         if (config.subType) node.subType = config.subType
+        if (info.kind === 'waitForCallback' && config.pauses) node.pauses = true
       }
 
       if (info.kind === 'withRetry') {
@@ -1403,6 +1470,7 @@ export class GoParser implements Parser {
       label: 'End',
       sourceLine: finalReturnLine(handler.body, handler.offset),
     }
+    applyHandlerDefaults(workflowNodes, extractHandlerDefaults(source, alias))
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
 
