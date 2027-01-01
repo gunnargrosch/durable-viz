@@ -20,17 +20,23 @@
     "mermaid",
     "serverless"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "durable-viz": "dist/bin.cjs"
   },
   "files": [
     "dist/bin.cjs",
+    "skills",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "esbuild src/bin.ts --bundle --outfile=dist/bin.cjs --format=cjs --platform=node --banner:js='#!/usr/bin/env node'",
-    "lint": "eslint src"
+    "build": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && esbuild src/bin.ts --bundle --loader:.md=text --outfile=dist/bin.cjs --format=cjs --platform=node --banner:js='#!/usr/bin/env node'",
+    "lint": "eslint src",
+    "test": "esbuild src/image.test.ts src/cli.test.ts src/open.test.ts src/skill.test.ts src/executions.test.ts --bundle --loader:.md=text --platform=node --format=cjs --outdir=dist-test --out-extension:.js=.cjs --log-level=warning && node --test dist-test/*.test.cjs",
+    "skill:version": "node scripts/skill-version.mjs"
   },
   "devDependencies": {
     "@durable-viz/core": "workspace:*",

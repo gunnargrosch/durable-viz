@@ -25,7 +25,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import type { Parser, ParseOptions } from '../parser.js'
@@ -88,7 +88,10 @@ function findContextParam(source: string): string[] {
  * Pattern: DurableFunction.WrapAsync<...>(WorkflowName, input, context)
  * Returns the workflow function name.
  */
-function findWorkflowFunctionName(source: string): string | null {
+function findWorkflowFunctionName(commentFreeSource: string): string | null {
+  // Text inside a string literal is not a call: a test that holds C# source in a string would
+  // otherwise look like a handler.
+  const source = maskedSource(commentFreeSource)
   const marker = 'DurableFunction.WrapAsync'
   let searchFrom = 0
 
@@ -344,9 +347,12 @@ interface MethodDefinition {
 function findMethodDefinition(source: string, methodName: string): MethodDefinition | null {
   const escaped = escapeRegExp(methodName)
   const masked = maskedSource(source)
+  // Modifiers, return type and name are tokens separated by whitespace. Whitespace is matched
+  // in one place only: a pattern that also let the modifiers and the type match it backtracked
+  // without end on the long runs of spaces that blanked comments leave behind.
+  const token = '[\\w<>,\\[\\]?.]+'
   const pattern = new RegExp(
-    `(?:private|protected|public|internal|static|async|\\s)+` +
-    `[\\w<>,\\[\\]\\s?.]+\\s+${escaped}\\s*(?:<[^()]*>)?\\s*\\(([^)]*)\\)\\s*(\\{|=>)`
+    `${token}(?:\\s+${token})*\\s+${escaped}\\s*(?:<[^()]*>)?\\s*\\(([^)]*)\\)\\s*(\\{|=>)`
   )
   const match = pattern.exec(masked)
   if (!match) return null
@@ -455,7 +461,8 @@ function skipGenerics(masked: string, pos: number): number {
 
 /** Join the arguments that configure a call (everything that is not a lambda). */
 function configText(args: CallArgument[]): string {
-  return args.filter((arg) => !arg.value.includes('=>')).map((arg) => arg.value).join(' ')
+  // A `config:` argument stays even when it holds a lambda (`RetryStrategy.FromDelegate((e, n) => ...)`).
+  return args.filter((arg) => arg.name === 'config' || !arg.value.includes('=>')).map((arg) => arg.value).join(' ')
 }
 
 const LABEL_KEYWORDS = new Set(['null', 'true', 'false', 'this', 'async', 'static', 'new', 'await', 'delegate'])
@@ -997,11 +1004,14 @@ function extractNodes(
 
         if (info.kind === 'step') {
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+          if (config.semanticsExplicit) node.semanticsExplicit = true
           if (config.subType) node.subType = config.subType
+          if (config.retryStrategy) node.retryStrategy = config.retryStrategy
         }
 
         if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
           if (config.subType) node.subType = config.subType
+          if (info.kind === 'waitForCallback' && config.retryStrategy) node.retryStrategy = config.retryStrategy
         }
 
         nodes.push(node)
@@ -1034,22 +1044,66 @@ interface CSharpConfigFlags {
   nestingType?: string
   completionConfig?: string
   stepSemantics?: string
+  /** The call names its semantics and the name is the default, at least once. */
+  semanticsExplicit?: boolean
+  retryStrategy?: string
   tenantId?: string
   subType?: string
   maxConcurrency?: number
 }
 
+/** A ratio literal such as `0.5`, `.25d` or `1`, shown as a percentage. */
+function ratioPercent(text: string): string | undefined {
+  const match = text.match(/^(\d*\.?\d+)\s*[dDfFmM]?\b/)
+  if (!match) return undefined
+  return `${Math.round(Number(match[1]) * 100 * 1000) / 1000}%`
+}
+
+/**
+ * Label for `new CompletionConfig { MinSuccessful = 1, ToleratedFailureCount = 2, ... }`,
+ * written like the Go and Rust parsers write it.
+ */
+function completionInitializerLabel(searchText: string): string | undefined {
+  const init = searchText.match(/new\s+CompletionConfig\s*(?:\(\s*\)\s*)?\{([^{}]*)\}/)
+  if (!init) return undefined
+  const parts: string[] = []
+  const min = init[1].match(/\bMinSuccessful\s*=\s*(\d+)/)
+  if (min) parts.push(`minSuccessful:${min[1]}`)
+  const count = init[1].match(/\bToleratedFailureCount\s*=\s*(\d+)/)
+  if (count) parts.push(`toleratedFailures:${count[1]}`)
+  const pct = init[1].match(/\bToleratedFailurePercentage\s*=\s*([\d.]+\w*)/)
+  const pctLabel = pct ? ratioPercent(pct[1]) : undefined
+  if (pctLabel) parts.push(`toleratedPct:${pctLabel}`)
+  return parts.length > 0 ? parts.join(' ') : 'completion'
+}
+
+/** Short label for the value of `RetryStrategy = ...`: `RetryStrategy.None`, `RetryStrategy.Exponential`, `MyStrategy`. */
+function retryStrategyLabel(searchText: string): string | undefined {
+  const match = searchText.match(/\bRetryStrategy\s*=\s*(?:new\s+)?((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)/)
+  return match?.[1].replace(/\s+/g, '')
+}
+
 function extractCSharpConfig(searchText: string): CSharpConfigFlags {
   const flags: CSharpConfigFlags = {}
 
-  const nesting = searchText.match(/\.NestingType\s*=\s*NestingType\.(\w+)/)
-  if (nesting) flags.nestingType = nesting[1]
+  const nesting = searchText.match(/\bNestingType\s*=\s*NestingType\.(\w+)/)
+  if (nesting) flags.nestingType = nesting[1].toUpperCase()
 
-  const completion = searchText.match(/\.CompletionConfig\s*=\s*CompletionConfig\.(\w+)\(\s*\)/)
+  const completion = searchText.match(/\bCompletionConfig\s*=\s*CompletionConfig\.(\w+)\(\s*\)/)
   if (completion) flags.completionConfig = completion[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
+  else {
+    const initializer = completionInitializerLabel(searchText)
+    if (initializer) flags.completionConfig = initializer
+  }
 
   const semantics = searchText.match(/Semantics\s*=\s*StepSemantics\.(\w+)/)
-  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
+  if (semantics) {
+    flags.stepSemantics = normalizeStepSemantics(semantics[1])
+    if (!flags.stepSemantics && /^AtLeastOnce(?:PerRetry)?$/.test(semantics[1])) flags.semanticsExplicit = true
+  }
+
+  const retry = retryStrategyLabel(searchText)
+  if (retry) flags.retryStrategy = retry
 
   const tenant = searchText.match(/TenantId\s*=\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]
@@ -1078,7 +1132,10 @@ function findProjectRoot(startDir: string): string | undefined {
   }
 }
 
-/** Find a class definition in the project tree, starting at the handler directory. */
+/** The most .cs files one class search reads. A solution rarely has more below its root. */
+const MAX_FILES_READ = 5000
+
+/** Find a class definition in the project tree, starting at the handler directory and ending at the solution or repository root. */
 function findClassSource(handlerPath: string, className: string): { path: string; source: string } | undefined {
   let root = findProjectRoot(dirname(handlerPath)) ?? dirname(handlerPath)
   const classPattern = new RegExp(`\\b(?:class|record|struct)\\s+${className}\\b`)
@@ -1093,7 +1150,7 @@ function findClassSource(handlerPath: string, className: string): { path: string
       return undefined
     }
     for (const entry of entries) {
-      if (filesRead > 20000) return undefined
+      if (filesRead > MAX_FILES_READ) return undefined
       if (['bin', 'obj', '.git', 'node_modules'].includes(entry.name)) continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) {
@@ -1116,11 +1173,22 @@ function findClassSource(handlerPath: string, className: string): { path: string
   for (let i = 0; i < 6; i++) {
     const found = walk(root)
     if (found) return found
+    // A sibling project lives in the same solution or repository, so the search ends there.
+    if (isSearchBoundary(root)) break
     const parent = dirname(root)
     if (parent === root) break
     root = parent
   }
   return undefined
+}
+
+/** Does the directory hold a solution file or a git repository, the top of where a shared class can live? */
+function isSearchBoundary(dir: string): boolean {
+  try {
+    return readdirSync(dir).some((entry) => entry === '.git' || entry.endsWith('.sln') || entry.endsWith('.slnx'))
+  } catch {
+    return false
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,6 +1254,8 @@ export class CSharpParser implements Parser {
       sourceLine: endLine(workflowBody, workflowOffset),
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
+    // The .NET SDK has no handler-level defaults. This only strips the semanticsExplicit marker.
+    applyHandlerDefaults(allNodes)
     const edges = buildEdges(allNodes)
 
     return {

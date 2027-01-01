@@ -413,3 +413,102 @@ describe('step semantics names', () => {
     )
   })
 })
+
+describe('RustParser handler defaults', () => {
+  const stepsOf = (file: string) => new Map(
+    parser.parseFile(resolve(fixturesDir, file)).nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n]),
+  )
+
+  it('applies defaults from a local Options variable, to nested steps too', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_handler_defaults_inline.rs'))
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
+    const steps = new Map([...graph.nodes, ...(child?.children ?? [])].filter((n) => n.kind === 'step').map((n) => [n.label, n]))
+    assert.equal(steps.get('plain')?.stepSemantics, 'AtMostOncePerRetry')
+    assert.equal(steps.get('plain')?.retryStrategy, 'retry_strategy')
+    assert.equal(steps.get('nested')?.stepSemantics, 'AtMostOncePerRetry')
+    assert.equal(steps.get('nested')?.retryStrategy, 'retry_strategy')
+  })
+
+  it('keeps an explicit at-least-once step when the default is at-most-once', () => {
+    const step = stepsOf('rust_handler_defaults_inline.rs').get('explicit-default')
+    assert.equal(step?.stepSemantics, undefined)
+    assert.equal('semanticsExplicit' in (step ?? {}), false)
+  })
+
+  it('reads defaults from an inline Options expression', () => {
+    assert.equal(stepsOf('rust_handler_defaults_closure.rs').get('only')?.stepSemantics, 'AtLeastOnceAsync')
+  })
+
+  it('reads defaults from an options() function (default_step_semantics example)', () => {
+    const steps = stepsOf('rust_default_semantics.rs')
+    const semantics = [...steps.values()].map((n) => [n.label, n.stepSemantics])
+    assert.ok(semantics.some(([, s]) => s === 'AtLeastOnceAsync'))
+    assert.deepEqual(semantics.filter(([label]) => label === 'create-key'), [['create-key', undefined]])
+  })
+
+  it('reads default_retry_strategy from an options() function; own strategy still set', () => {
+    const steps = stepsOf('rust_default_retry_strategy.rs')
+    assert.equal(steps.get('no-retry-by-default')?.retryStrategy, 'retry_strategy')
+    assert.equal(steps.get('retry-override')?.retryStrategy, 'retry_strategy')
+  })
+
+  it('applies no defaults when the handler passes none', () => {
+    const steps = stepsOf('rust_step_semantics.rs')
+    assert.equal(steps.get('least')?.stepSemantics, undefined)
+    assert.equal(steps.get('least')?.retryStrategy, undefined)
+  })
+})
+
+describe('RustParser retry_strategy_config and pauses', () => {
+  const nodes = () => new Map(parser.parseFile(resolve(fixturesDir, 'rust_retry_strategy_config.rs')).nodes.map((n) => [n.label, n]))
+
+  it('detects .retry_strategy_config(..) like .retry_strategy(..)', () => {
+    assert.equal(nodes().get('configured')?.retryStrategy, 'retry_strategy')
+    assert.equal(nodes().get('configured')?.pauses, undefined)
+  })
+
+  it('marks with_pause retry decisions and submitter_on_pause as pausing', () => {
+    assert.equal(nodes().get('pausing-decision')?.pauses, true)
+    assert.equal(nodes().get('approval')?.pauses, true)
+    assert.equal(nodes().get('calm')?.pauses, undefined)
+  })
+
+  it('parses the step_on_pause example: retry config, pause_every and on_pause', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_step_on_pause.rs'))
+    assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'step', 'end'])
+    const step = graph.nodes[1]
+    assert.equal(step.label, 'call-partner')
+    assert.equal(step.retryStrategy, 'retry_strategy')
+    assert.equal(step.pauses, true)
+  })
+})
+
+describe('RustParser pause marks', () => {
+  it('marks the step with the hook, not the parallel that holds it', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_parallel_nested_pause.rs'))
+    const marked: string[] = []
+    const visit = (nodes: typeof graph.nodes): void => {
+      for (const node of nodes) {
+        if (node.pauses) marked.push(node.label)
+        visit(node.children ?? [])
+        for (const branch of node.branches ?? []) visit(branch.nodes)
+      }
+    }
+    visit(graph.nodes)
+    assert.deepEqual(marked, ['pausing'])
+  })
+})
+
+describe('RustParser pause_every values', () => {
+  it('marks a step only when pause_every is not zero', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_pause_every_values.rs'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.pauses]),
+      [
+        ['zero', undefined],
+        ['zero-typed', undefined],
+        ['three', true],
+      ],
+    )
+  })
+})

@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **`--image <file>` in the CLI.** Writes the diagram to a `.png` or `.svg` file with headless Chrome, Edge or Chromium. There is no window and no click on **Save PNG**, so scripts and coding agents can use it for documents and slides. It works with deployed executions too. `--theme light|dark`, `--transparent` and `--scale <n>` (PNG only) shape the image. `DURABLE_VIZ_BROWSER` picks the browser, and `DURABLE_VIZ_BROWSER_ARGS` adds flags, such as `--no-sandbox` for Chrome in a container that runs as root.
+- **Find a run without its ARN.** `--function <name>` draws the newest execution of a function, and `--status FAILED` the newest failed one. It works with `--open`, `--image` and `--json`. `--list-executions` prints the newest runs with their ARNs, as a table or as JSON, with `--limit` and `--status`. Both need `lambda:ListDurableExecutionsByFunction`.
+- **Agent skill.** `durable-viz --skill` prints step-by-step instructions that an agent can save as a skill, and `--skill-version` prints its version. The skill ships in the npm package, and the README has install commands for Kiro and Claude Code. `--help` now has examples and says what an agent can rely on: The `Wrote PNG: <path>` line and the exit codes.
+- **Handler-level defaults.** A default step semantics or retry strategy set on the handler applies to every step that sets none of its own, in TypeScript, Python, Java, Go and Rust. A step that names its own semantics keeps them. The default retry strategy is stored as `retryStrategy` in the `--json` output and isn't drawn. The README lists the option names.
+- **Can pause.** Steps and callbacks with an `onPause` hook or a pausing retry strategy (`pauseEvery`, `pause: true`) show "can pause" in TypeScript, Python, Go and Rust. The SDK feature is experimental.
+- **Telemetry badge.** A handler that registers the native telemetry plugin gets a `Telemetry` badge in the CLI page and the VS Code panel, with the exporters it names in the tooltip. The plugin writes records, not spans, so there is no span tree.
+- **More config forms.** C# `new CompletionConfig { MinSuccessful = 1 }` and `RetryStrategy = ...`, Python `CompletionConfig(min_successful=...)` and Rust `.retry_strategy_config(..)` are read.
+
+### Changed
+
+- **Node.js 22 or later.** The CLI now needs Node.js 22. Node.js 20 reached end of life in April 2026, and the AWS SDK for JavaScript drops it in its releases from January 2027. On Node.js 20, npm warns when you install, and the AWS SDK prints a warning when you draw a deployed execution. The VS Code extension is not affected, because it runs on the editor's own Node.js.
+
+### Fixed
+
+- **`--open` no longer says "Opened" when no browser opens.** It prints `Saved: <path>`, then a warning on stderr if the launcher fails, such as a missing `xdg-open` on a headless host. The exit code stays 0 (#22).
+- **The newest runs, not the oldest.** The request for a function's executions set `ReverseOrder`, which for this Lambda API means oldest first. The VS Code extension therefore listed the 50 oldest runs of a function, so one with more than 50 opened on an old run. It now gets the newest.
+- **Save PNG** scales very large diagrams down to the browser's canvas limit instead of failing.
+- **Smaller SVG files.** An exported SVG writes only the styles that differ from the defaults, so files are about a tenth of their old size (3.1 MB to 380 KB for the order workflow example). It looks the same: PNGs of the examples are byte for byte identical to before.
+- **OTel badge.** A telemetry plugin that lists an `OTelExporter` no longer gets an `OTel` badge. A plugin list with an array of its own (`exporters: [...]`) no longer hides an OTel plugin listed after it.
+- **Python.** A step is named from its own `name=`, not from one inside its lambda (`metrics.add_metric(name=...)`), and `name="a-" + str(i)` keeps `a-` (#19). A step no longer takes the semantics of a later step within 10 lines.
+- **Go.** `WithRetry(durable.MustNewRetryStrategy(...))` gets a retry label.
+- **Rust.** `durable::run(move |_e, ctx| handler(.., ctx))`, a closure that forwards to a named function, is found as the entry point.
+- **TypeScript.** `withDurableExecution` imported under an alias or through a namespace import is found.
+- **C#, slow parses.** A comment of a few hundred characters no longer hangs the parser. The search for a workflow class in another file stops at the solution or git root, and a `WrapAsync` call inside a string literal no longer counts as a handler.
+- **C#, config.** `NestingType = NestingType.Flat` in an object initializer is read and shows as `FLAT`. A `config:` argument that holds a lambda no longer hides the rest of the config.
+
+### Known limits
+
+- durable-viz doesn't see a default from a config built in another file, or from a variable defined elsewhere. A step that sets its own retry strategy, or takes a config the parser can't read, gets no default. Only TypeScript marks steps that inherit a pausing default retry strategy.
+- durable-viz doesn't detect pause marks in Java or C#.
+
 ## [0.17.0] - 2026-12-18
 
 ### Added

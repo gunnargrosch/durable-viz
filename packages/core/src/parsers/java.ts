@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
@@ -1058,6 +1058,10 @@ function extractNodes(
         if (info.kind === 'step') {
           const config = extractJavaConfig(callText)
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+          else if (config.semanticsExplicit) node.semanticsExplicit = true
+          const opaque = hasOpaqueStepConfig(callText)
+          if (opaque) node.semanticsExplicit = true
+          if (opaque || /\.retryStrategy\s*\(/.test(callText)) node.retryExplicit = true
         }
 
         nodes.push(node)
@@ -1137,6 +1141,8 @@ interface JavaConfigFlags {
   nestingType?: string
   completionConfig?: string
   stepSemantics?: string
+  /** The call names its semantics, but the name is the default (at least once). */
+  semanticsExplicit?: boolean
   tenantId?: string
   maxConcurrency?: number
 }
@@ -1154,7 +1160,10 @@ function extractJavaConfig(searchText: string): JavaConfigFlags {
   if (completion) flags.completionConfig = completion[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
 
   const semantics = searchText.match(/\.semanticsPerRetry\s*\(\s*StepSemantics\.(\w+)\s*\)/)
-  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
+  if (semantics) {
+    flags.stepSemantics = normalizeStepSemantics(semantics[1])
+    if (!flags.stepSemantics) flags.semanticsExplicit = true
+  }
 
   const tenant = searchText.match(/\.tenantId\s*\(\s*"([^"]+)"\s*\)/)
   if (tenant) flags.tenantId = tenant[1]
@@ -1163,6 +1172,41 @@ function extractJavaConfig(searchText: string): JavaConfigFlags {
   if (concurrency) flags.maxConcurrency = Number(concurrency[1])
 
   return flags
+}
+
+/**
+ * Does the step take a config the parser cannot read: a variable, or a `StepConfig` that is not
+ * built in the call? Its semantics and retry strategy are unknown, so a handler default must not
+ * fill them in. A trailing plain identifier counts too, because it may be a config or a handler.
+ */
+function hasOpaqueStepConfig(callText: string): boolean {
+  return /\bStepConfig\b(?!\s*\.\s*builder)/.test(callText) || /,\s*[A-Za-z_]\w*\s*\)\s*;?\s*$/.test(callText.trim())
+}
+
+/** Short label for a default retry strategy argument: a preset or factory name, else "custom". */
+function retryStrategyLabel(argText: string): string {
+  const named = /^(?:RetryStrategies\s*\.\s*)?(?:Presets\s*\.\s*)?(\w+)\s*(?:\(|$)/.exec(argText)
+  return named && !/^(?:RetryStrategies|Presets)$/.test(named[1]) ? named[1] : 'custom'
+}
+
+/**
+ * Read `withDefaultStepSemantics(...)` and `withDefaultRetryStrategy(...)` from the
+ * `DurableConfig.builder()` chains in the file (createConfiguration() or any helper).
+ */
+function extractHandlerDefaults(source: string): { stepSemantics?: string; retryStrategy?: string } {
+  const defaults: { stepSemantics?: string; retryStrategy?: string } = {}
+  for (const match of source.matchAll(/\bDurableConfig\s*\.\s*builder\s*\(/g)) {
+    const open = match.index + match[0].length - 1
+    const parsed = parseCallArgs(source, open)
+    if (!parsed) continue
+    for (const call of readCallChain(source, parsed.closeIdx).calls) {
+      const arg = call.args[0]?.text
+      if (!arg) continue
+      if (call.name === 'withDefaultStepSemantics') defaults.stepSemantics = arg
+      else if (call.name === 'withDefaultRetryStrategy') defaults.retryStrategy = retryStrategyLabel(arg)
+    }
+  }
+  return defaults
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,6 +1258,7 @@ export class JavaParser implements Parser {
       sourceLine: endLine,
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
+    applyHandlerDefaults(allNodes, extractHandlerDefaults(source))
     const edges = buildEdges(allNodes)
     const otel = detectJavaOtel(originalSource, filePath)
 

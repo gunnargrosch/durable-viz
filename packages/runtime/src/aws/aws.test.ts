@@ -61,6 +61,16 @@ describe('listExecutions', () => {
     assert.deepEqual(executions.map((execution) => execution.executionArn), ['arn:2', 'arn:1'])
     assert.equal(lambdaMock.commandCalls(ListDurableExecutionsByFunctionCommand)[1].args[0].input.Marker, 'next')
   })
+
+  it('should ask for the newest first, which is the default, and not set ReverseOrder', async () => {
+    // For ListDurableExecutionsByFunction, ReverseOrder: true returns the oldest executions first.
+    lambdaMock.on(ListDurableExecutionsByFunctionCommand).resolves({ DurableExecutions: [] })
+    await listExecutions(client, 'orders', { limit: 1, statuses: ['FAILED'] })
+    const input = lambdaMock.commandCalls(ListDurableExecutionsByFunctionCommand)[0].args[0].input
+    assert.notEqual(input.ReverseOrder, true)
+    assert.equal(input.MaxItems, 1)
+    assert.deepEqual(input.Statuses, ['FAILED'])
+  })
 })
 
 describe('loadRun', () => {

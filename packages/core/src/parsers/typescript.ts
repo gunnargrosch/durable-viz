@@ -27,7 +27,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -1178,13 +1178,18 @@ function extractFromBlock(
         markDescendants(call, consumed)
         const name = getStringArg(call, 0)
         const semantics = getConfigProp(call, 'semantics')
+        const stepSemantics = normalizeStepSemantics(semantics)
+        const opaque = hasOpaqueConfig(call)
         nodes.push({
           id: nextId('step'),
           kind: 'step',
           label: name ?? 'step',
           retryStrategy: getRetryStrategy(call),
-          stepSemantics: normalizeStepSemantics(semantics),
+          stepSemantics,
+          ...(opaque || (semantics && !stepSemantics) ? { semanticsExplicit: true } : {}),
+          ...(opaque || ownsRetry(call) ? { retryExplicit: true } : {}),
           subType: getConfigProp(call, 'subType'),
+          ...pausesProp(call),
           sourceLine: lineOf(call),
         })
       } else if (isDurableCall(call, 'parallel', contextNames)) {
@@ -1209,6 +1214,7 @@ function extractFromBlock(
           kind: 'waitForCallback',
           label: name ?? 'waitForCallback',
           timeout: getTimeoutInfo(call),
+          ...pausesProp(call),
           sourceLine: lineOf(call),
         })
       } else if (isDurableCall(call, 'wait', contextNames)) {
@@ -1321,6 +1327,7 @@ function extractFromBlock(
           label: aiStepName(call) ?? operation.defaultName,
           subType: operation.subType,
           retryStrategy: getRetryStrategy(call),
+          ...pausesProp(call),
           sourceLine: lineOf(call),
         })
       } else if (computeCall(call, microvm)) {
@@ -1384,6 +1391,124 @@ function extractFromBlock(
   return nodes
 }
 
+/** The initializer of an identifier's variable declaration, or the node itself. */
+function resolveInitializer(node: Node | undefined): Node | undefined {
+  if (!node) return undefined
+  const expr = unwrapExpression(node)
+  if (!Node.isIdentifier(expr)) return expr
+  const declaration = expr.getSymbol()?.getDeclarations().find((d) => Node.isVariableDeclaration(d))
+  const initializer = declaration && Node.isVariableDeclaration(declaration) ? declaration.getInitializer() : undefined
+  return initializer ? unwrapExpression(initializer) : expr
+}
+
+/** The object literal a call passes as its last argument, if it is one. */
+function lastObjectArg(call: CallExpression): Node | undefined {
+  const args = call.getArguments()
+  const last = args[args.length - 1]
+  return last && Node.isObjectLiteralExpression(last) ? last : undefined
+}
+
+/**
+ * `pauseEvery` with a value that can be on (a number, or a variable the parser cannot read), or a
+ * decision with `pause: true`. `pauseEvery: 0`, `undefined`, `null` and `false` switch it off.
+ */
+const PAUSING_RETRY = /\bpauseEvery\b(?!\s*:\s*(?:0|undefined|null|false)\b)|\bpause\s*:\s*true\b/
+
+/** Does retry strategy code pause the execution: `pauseEvery`, or a decision with `pause: true`? */
+function retryStrategyPauses(strategy: Node | undefined): boolean {
+  const resolved = resolveInitializer(strategy)
+  return resolved ? PAUSING_RETRY.test(codeText(resolved)) : false
+}
+
+/**
+ * Can this step or waitForCallback call pause the whole execution? True with an `onPause` option,
+ * or a `retryStrategy` option built with `pauseEvery` or returning `pause: true` (inline, or a
+ * variable in the same file).
+ */
+function callPauses(call: CallExpression): boolean {
+  const config = lastObjectArg(call)
+  if (!config || !Node.isObjectLiteralExpression(config)) return false
+  if (config.getProperty('onPause')) return true
+  const retry = config.getProperty('retryStrategy')
+  if (!retry) return false
+  if (Node.isShorthandPropertyAssignment(retry)) return retryStrategyPauses(retry.getNameNode())
+  return Node.isPropertyAssignment(retry) ? retryStrategyPauses(retry.getInitializer()) : false
+}
+
+/**
+ * Does the call take a config the parser cannot read: a variable, a call, or an object with a
+ * spread? Its semantics and retry strategy are unknown, so a handler default must not fill them in.
+ * The config is the third argument, or the second when the name is left out.
+ */
+function hasOpaqueConfig(call: CallExpression): boolean {
+  const args = call.getArguments()
+  if (args.length < 2) return false
+  const last = args[args.length - 1]
+  if (Node.isArrowFunction(last) || Node.isFunctionExpression(last)) return false
+  if (Node.isObjectLiteralExpression(last)) return last.getProperties().some((p) => Node.isSpreadAssignment(p))
+  const first = args[0]
+  const named = Node.isStringLiteral(first) || Node.isNoSubstitutionTemplateLiteral(first) || Node.isTemplateExpression(first)
+  return args.length > (named ? 2 : 1)
+}
+
+/** Does the call's config object name a `retryStrategy`, with a value the label could not read? */
+function ownsRetry(call: CallExpression): boolean {
+  const config = lastObjectArg(call)
+  return Boolean(config && Node.isObjectLiteralExpression(config) && config.getProperty('retryStrategy'))
+}
+
+/** Spread into a node literal: `pauses: true` only when the call can pause. */
+function pausesProp(call: CallExpression): { pauses?: true } {
+  return callPauses(call) ? { pauses: true } : {}
+}
+
+/** Names that call withDurableExecution: the plain name, an alias, and `ns.withDurableExecution`. */
+function collectHandlerNames(sourceFile: SourceFile): Set<string> {
+  const names = new Set(['withDurableExecution'])
+  for (const imp of sourceFile.getImportDeclarations()) {
+    for (const named of imp.getNamedImports()) {
+      if (named.getName() === 'withDurableExecution') names.add(named.getAliasNode()?.getText() ?? 'withDurableExecution')
+    }
+    const namespace = imp.getNamespaceImport()?.getText()
+    if (namespace && /durable-execution-sdk-js$/.test(imp.getModuleSpecifierValue())) {
+      names.add(`${namespace}.withDurableExecution`)
+    }
+  }
+  return names
+}
+
+/** Raw value of a property in an object literal, quotes removed. Handles shorthand properties. */
+function objectPropText(obj: Node | undefined, name: string): { text: string; node: Node } | undefined {
+  if (!obj || !Node.isObjectLiteralExpression(obj)) return undefined
+  const prop = obj.getProperty(name)
+  if (!prop) return undefined
+  if (Node.isShorthandPropertyAssignment(prop)) return { text: name, node: prop.getNameNode() }
+  if (!Node.isPropertyAssignment(prop)) return undefined
+  const init = prop.getInitializer()
+  return init ? { text: codeText(init).replace(/['"]/g, ''), node: init } : undefined
+}
+
+/** Read `defaultStepSemantics` and `defaultRetryStrategy` from the withDurableExecution config. */
+function readHandlerDefaults(durableCall: CallExpression): { stepSemantics?: string; retryStrategy?: string; pauses: boolean } {
+  const config = resolveInitializer(durableCall.getArguments()[1])
+  const semantics = objectPropText(config, 'defaultStepSemantics')
+  const retry = objectPropText(config, 'defaultRetryStrategy')
+  return {
+    stepSemantics: semantics?.text,
+    retryStrategy: retry ? (retry.text.match(/^\w+/)?.[0] ?? 'custom') : undefined,
+    pauses: retry ? retryStrategyPauses(retry.node) : false,
+  }
+}
+
+/** Mark steps that will inherit a pausing default retry strategy. */
+function markInheritedPauses(nodes: WorkflowNode[]): void {
+  for (const node of nodes) {
+    if (node.kind === 'step' && node.retryStrategy === undefined && !node.retryExplicit) node.pauses = true
+    if (node.children) markInheritedPauses(node.children)
+    for (const branch of node.branches ?? []) markInheritedPauses(branch.nodes)
+  }
+}
+
 /** Resolve the function name from a simple call expression (e.g. `closeTicket(...)` → "closeTicket"). */
 function resolveCalledFunctionName(call: CallExpression): string | undefined {
   const expr = call.getExpression()
@@ -1418,9 +1543,10 @@ export class TypeScriptParser implements Parser {
     const durableFunctions = buildDurableFunctionMap(sourceFile)
     const microvm = collectMicrovmInfo(sourceFile)
 
-    // Find withDurableExecution() calls
+    // Find withDurableExecution() calls, under any import alias or namespace
+    const handlerNames = collectHandlerNames(sourceFile)
     const durableCalls = sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)
-      .filter((call) => call.getExpression().getText() === 'withDurableExecution')
+      .filter((call) => handlerNames.has(call.getExpression().getText()))
 
     if (durableCalls.length === 0) {
       throw new Error(`No withDurableExecution() call found in ${filePath}`)
@@ -1494,6 +1620,9 @@ export class TypeScriptParser implements Parser {
         ? lineOf(statements[statements.length - 1])
         : body.getStartLineNumber(),
     }
+    const defaults = readHandlerDefaults(durableCall)
+    if (defaults.pauses) markInheritedPauses(workflowNodes)
+    applyHandlerDefaults(workflowNodes, defaults)
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
     const otel = detectTypeScriptOtel(sourceFile.getFullText(), filePath)

@@ -16,7 +16,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { basename } from 'node:path'
 
@@ -317,9 +317,23 @@ function extractHandlerBody(
   const argStart = entry.index + entry[0].length
   const argHead = source.slice(argStart, argStart + 120)
 
-  // Inline closure: run(|event, ctx| async move { ... })
-  if (/^\s*\|/.test(argHead)) {
+  // Inline closure: run(|event, ctx| async move { ... }), or a closure that
+  // forwards to a named fn: run(move |event, ctx| handler(client.clone(), ctx))
+  if (/^\s*(?:move\s+)?\|/.test(argHead)) {
     const closureTail = source.slice(argStart)
+    const paramsOpen = closureTail.indexOf('|')
+    const paramsClose = closureTail.indexOf('|', paramsOpen + 1)
+    const afterParams = paramsClose === -1 ? '' : closureTail.slice(paramsClose + 1)
+    const forwarded = afterParams.match(/^\s*(\w+)\s*\(/)
+    if (forwarded && forwarded[1] !== 'async') {
+      const target = findFunction(source, forwarded[1])
+      if (target) {
+        return {
+          body: extractBraceBlock(source, target.bodyOpen),
+          offset: lineOfOffset(source, target.bodyOpen),
+        }
+      }
+    }
     const asyncBlock = closureTail.match(/async(?:\s+move)?\s*\{/)
     if (!asyncBlock || asyncBlock.index == null) return null
     const braceIdx = argStart + asyncBlock.index + asyncBlock[0].length - 1
@@ -444,6 +458,10 @@ interface RustConfigFlags {
   subType?: string
   maxConcurrency?: number
   retryStrategy?: string
+  /** The step names its semantics explicitly, but the name is the default (at least once). */
+  semanticsExplicit?: boolean
+  /** An `on_pause` hook, or a retry strategy that pauses the execution. */
+  pauses?: boolean
 }
 
 function extractRustConfig(chain: string): RustConfigFlags {
@@ -468,7 +486,10 @@ function extractRustConfig(chain: string): RustConfigFlags {
   }
 
   const semantics = chain.match(/\.semantics\(\s*(?:\w+::)*StepSemantics::(\w+)/)
-  if (semantics) flags.stepSemantics = normalizeStepSemantics(semantics[1])
+  if (semantics) {
+    flags.stepSemantics = normalizeStepSemantics(semantics[1])
+    if (!flags.stepSemantics) flags.semanticsExplicit = true
+  }
 
   const tenant = chain.match(/\.tenant_id\(\s*"([^"]+)"/)
   if (tenant) flags.tenantId = tenant[1]
@@ -485,9 +506,52 @@ function extractRustConfig(chain: string): RustConfigFlags {
   const concurrency = chain.match(/\.max_concurrency\(\s*(\d+)/)
   if (concurrency) flags.maxConcurrency = Number(concurrency[1])
 
-  if (/\.retry_strategy\(/.test(chain)) flags.retryStrategy = 'retry_strategy'
+  if (/\.retry_strategy(?:_config)?\(/.test(chain)) flags.retryStrategy = 'retry_strategy'
+
+  // Experimental pause-on-retry: a hook that runs when the execution pauses, or a retry
+  // strategy that pauses (`pause_every(n)` on the config, `RetryDecision::with_pause`).
+  // `pause_every(0)` switches pausing off.
+  const everyCalls = [...chain.matchAll(/\.pause_every\(\s*([^)]*?)\s*\)/g)]
+  const pausesEvery = everyCalls.some((call) => !/^0(?:_?[iu](?:8|16|32|64|128|size))?$/.test(call[1]))
+  if (/\.(?:on_pause|submitter_on_pause)\(|\bwith_pause\b/.test(chain) || pausesEvery) flags.pauses = true
 
   return flags
+}
+
+/**
+ * Read the handler-level defaults from the `Options::builder()` expression passed to
+ * `run_with_options`. The expression is inline, a local variable, or a function that returns it.
+ */
+function findHandlerDefaults(source: string, alias: string): { stepSemantics?: string; retryStrategy?: string } {
+  const entry = new RegExp(`${alias}::run_with_options\\s*\\(`).exec(source)
+  if (!entry) return {}
+  const open = entry.index + entry[0].length - 1
+  const close = matchingClose(source, open)
+  const args = splitArguments(source.slice(open + 1, close === -1 ? source.length : close))
+  const options = args[1]?.text.trim()
+  if (!options) return {}
+
+  let expression = options
+  if (!/\bOptions\s*::\s*builder\b/.test(expression)) {
+    const ident = options.match(/^(\w+)\s*(?:\(\s*\))?\s*\??\s*(?:\.clone\(\s*\))?$/)?.[1]
+    if (!ident) return {}
+    const variable = new RegExp(`\\blet\\s+(?:mut\\s+)?${ident}\\b[^=;]*=`).exec(source)
+    const fn = findFunction(source, ident)
+    if (variable && !/^\w+\s*\(/.test(options)) {
+      const start = variable.index + variable[0].length
+      expression = source.slice(start, findStatementEnd(source, start))
+    } else if (fn) {
+      expression = extractBraceBlock(source, fn.bodyOpen)
+    } else {
+      return {}
+    }
+  }
+
+  const defaults: { stepSemantics?: string; retryStrategy?: string } = {}
+  const semantics = expression.match(/\.default_step_semantics\(\s*(?:\w+::)*StepSemantics::(\w+)/)
+  if (semantics) defaults.stepSemantics = semantics[1]
+  if (/\.default_retry_strategy(?:_config)?\(/.test(expression)) defaults.retryStrategy = 'retry_strategy'
+  return defaults
 }
 
 
@@ -965,6 +1029,7 @@ function extractNodes(
 
     if (info.kind === 'step' || info.kind === 'withRetry') {
       if (config.stepSemantics) node.stepSemantics = config.stepSemantics
+      if (config.semanticsExplicit && info.kind === 'step') node.semanticsExplicit = true
       if (config.retryStrategy) node.retryStrategy = config.retryStrategy
       if (config.subType) node.subType = config.subType
     }
@@ -976,6 +1041,8 @@ function extractNodes(
     if (info.kind === 'createCallback' || info.kind === 'waitForCallback') {
       if (config.subType) node.subType = config.subType
     }
+
+    if (config.pauses && (info.kind === 'step' || info.kind === 'waitForCallback')) node.pauses = true
 
     nodes.push(node)
 
@@ -1076,6 +1143,7 @@ export class RustParser implements Parser {
       label: 'End',
       sourceLine: handler.offset + lineOfOffset(handler.body, lastStatementStart(handler.body)) - 1,
     }
+    applyHandlerDefaults(workflowNodes, findHandlerDefaults(source, alias))
     const allNodes = [startNode, ...workflowNodes, endNode]
     const edges = buildEdges(allNodes)
 

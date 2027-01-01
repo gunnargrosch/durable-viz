@@ -72,6 +72,21 @@ export interface WorkflowNode {
   completionConfig?: string
   /** Step semantics for step nodes: "AtMostOncePerRetry", "AtLeastOnceAsync", or undefined for the default (at least once). */
   stepSemantics?: string
+  /**
+   * Set by a parser when the call names its step semantics but the name is the default, at least
+   * once. {@link applyHandlerDefaults} reads it so a handler-level default does not override an
+   * explicit choice, and removes it, so it never reaches the output.
+   */
+  semanticsExplicit?: boolean
+  /**
+   * Set by a parser when the call sets its own retry strategy, or takes a config the parser cannot
+   * read (a variable, a spread, a helper call). {@link applyHandlerDefaults} then leaves the handler's
+   * default retry strategy off the step, and removes the marker. When the config is unreadable the
+   * parser also sets `semanticsExplicit`, because the config may name step semantics too.
+   */
+  retryExplicit?: boolean
+  /** Whether the operation can pause the whole execution until it is resumed (experimental: an `onPause` hook, or a retry decision that pauses). */
+  pauses?: boolean
   /** Tenant ID for multi-tenant invoke operations. */
   tenantId?: string
   /** Custom operation subtype (e.g. "OrderCharge") MicroVM role ("Microvm", "MicrovmSession", "MicrovmSessionJob"), AgentCore role ("Agentcore", "AgentcoreSession", "AgentcoreSessionJob") or the AI operation of a step ("DeciderCheck", "DeciderClassify", "DeciderLabel", "DeciderScore", "LlmAsk"). */
@@ -127,6 +142,20 @@ export interface WorkflowOtel {
   environmentVariable?: string
 }
 
+/**
+ * The native telemetry plugin (`durableExecutionTelemetry`, `durable_execution_telemetry`,
+ * `DurableExecutionTelemetry`, Go's `telemetry.New`) found in the handler source. It writes one
+ * record per execution to exporters and creates no spans, so it has no span tree.
+ */
+export interface WorkflowTelemetry {
+  /** Where the registration was found. */
+  source: 'code'
+  /** 1-based line of the plugin factory call in the handler source. */
+  sourceLine?: number
+  /** Exporters named in the source, such as "S3" or "CloudWatchLogs". Empty when the plugin uses its default. */
+  exporters: string[]
+}
+
 export interface WorkflowGraph {
   name: string
   nodes: WorkflowNode[]
@@ -135,6 +164,8 @@ export interface WorkflowGraph {
   sourceFile?: string
   /** Present when the handler registers an OpenTelemetry plugin in source. */
   otel?: WorkflowOtel
+  /** Native telemetry plugin detected in the handler source. */
+  telemetry?: WorkflowTelemetry
 }
 
 /** Status of an operation in a deployed run. */
@@ -374,4 +405,35 @@ export function normalizeStepSemantics(raw: string | undefined): string | undefi
   if (key === 'atmostonce' || key === 'atmostonceperretry') return 'AtMostOncePerRetry'
   if (key === 'atleastonceasync') return 'AtLeastOnceAsync'
   return undefined
+}
+
+/** Handler-level defaults that apply to every step that sets none of its own. */
+export interface HandlerDefaults {
+  /** Raw step semantics name, in any SDK's spelling. */
+  stepSemantics?: string
+  /** Label of the default retry strategy, stored on each step that inherits it. */
+  retryStrategy?: string
+}
+
+/**
+ * Apply handler-level defaults to the step nodes that set no value of their own, at any depth
+ * (child contexts, retry blocks, parallel branches, map bodies). Every parser calls this once
+ * after it builds its nodes, with or without defaults, because it also strips the internal
+ * `semanticsExplicit` and `retryExplicit` markers.
+ */
+export function applyHandlerDefaults(nodes: WorkflowNode[], defaults: HandlerDefaults = {}): void {
+  const semantics = normalizeStepSemantics(defaults.stepSemantics)
+  const visit = (list: WorkflowNode[]): void => {
+    for (const node of list) {
+      if (node.kind === 'step') {
+        if (semantics && node.stepSemantics === undefined && !node.semanticsExplicit) node.stepSemantics = semantics
+        if (defaults.retryStrategy && node.retryStrategy === undefined && !node.retryExplicit) node.retryStrategy = defaults.retryStrategy
+      }
+      delete node.semanticsExplicit
+      delete node.retryExplicit
+      if (node.children) visit(node.children)
+      for (const branch of node.branches ?? []) visit(branch.nodes)
+    }
+  }
+  visit(nodes)
 }
