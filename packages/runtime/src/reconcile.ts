@@ -10,8 +10,9 @@
  * match the next unnamed static node of their kind, in order.
  */
 
-import { buildEdges, edgeKey, isUnnamed } from '@durable-viz/core'
+import { buildEdges, COMBINATOR_KINDS, edgeKey, isUnnamed } from '@durable-viz/core'
 import type { NodeKind, OverlayNode, RunOverlay, WorkflowBranch, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
+import { sumBatchFailures } from './batch.js'
 import { isExecutionActive } from './fold.js'
 import type { RunKind, RunNode, RunStatus, RunTree } from './types.js'
 
@@ -31,7 +32,9 @@ const MATCHING_KINDS: Partial<Record<NodeKind, RunKind[]>> = {
   // (see runKindsFor), and a session as a child context.
   microvm: ['waitForCallback', 'context'],
   agentcore: ['waitForCallback', 'context'],
-  // Go runs combinators in a named child context. Elsewhere they leave no operation of their own.
+  // Combinators from the SDKs (context.promise.* in JavaScript, Go's All and its relatives, Rust's
+  // try_join_all and its relatives) record a child context named after the call. A combinator the
+  // parser marks noOperation (Promise.all, DurableFuture.allOf, Task.WhenAll, join!) records nothing.
   promiseAll: ['context'],
   promiseAny: ['context'],
   promiseRace: ['context'],
@@ -76,6 +79,7 @@ function nameMatches(pattern: string, name: string): boolean {
  * worker's callback, with a custom subtype. The MicroVM extension is built the same way.
  */
 function runKindsFor(node: WorkflowNode): RunKind[] | undefined {
+  if (node.noOperation) return undefined
   if ((node.kind === 'microvm' || node.kind === 'agentcore') && node.subType?.endsWith('Session')) return ['context']
   return MATCHING_KINDS[node.kind]
 }
@@ -189,6 +193,20 @@ class Matcher {
       return
     }
 
+    if (COMBINATOR_KINDS.has(node.kind)) {
+      // Most combinators only wait: Their operations are siblings in the enclosing context, matched
+      // there through scopeCandidates. Go's Select runs its branches in its own context, one child
+      // context per branch, named after it.
+      for (const child of run.children) {
+        const branch = child.kind === 'context' && child.name !== undefined
+          ? node.branches?.find((candidate) => nameMatches(candidate.name, child.name as string))
+          : undefined
+        if (branch) this.matchScope(child.children, branch.nodes)
+        else this.unmatched.push(child, ...this.unmatchedBelow(child))
+      }
+      return
+    }
+
     if (node.kind === 'microvm' || node.kind === 'agentcore') {
       // A session holds the handler's operations and one context per job. A single job holds only internals.
       this.matchScope(run.children.filter((child) => !isExtensionInternal(child, run)), node.children ?? [])
@@ -216,11 +234,46 @@ function worstStatus(runs: RunNode[]): RunStatus {
 function overlayNode(runs: RunNode[]): OverlayNode {
   const durations = runs.map(durationMs).filter((value): value is number => value !== undefined)
   const failed = [...runs].reverse().find((run) => run.error?.message)
+  const failures = sumBatchFailures(runs)
   return {
+    ...(failures && { batchFailures: failures }),
     runIds: runs.map((run) => run.id),
     status: worstStatus(runs),
     attempts: runs.reduce((total, run) => total + run.attempts.length, 0),
     durationMs: durations.length > 0 ? durations.reduce((total, value) => total + value, 0) : undefined,
+    error: failed?.error?.message,
+  }
+}
+
+const ACTIVE: RunStatus[] = ['running', 'retrying', 'waiting', 'callback']
+
+/**
+ * The status of a combinator that left no operation, from the operations it waits on.
+ * promise.all fails when one fails, promise.allSettled waits for every one, promise.any
+ * succeeds with the first success, and promise.race finishes with the first to finish.
+ * The history doesn't say which operation a race or any resolved with, so a race with a
+ * success and a failure counts as succeeded.
+ */
+function combinatorOverlay(kind: NodeKind, members: RunNode[]): OverlayNode {
+  const active = members.filter((run) => ACTIVE.includes(run.status))
+  const succeeded = members.filter((run) => run.status === 'succeeded')
+  const settledBad = members.filter((run) => !ACTIVE.includes(run.status) && run.status !== 'succeeded')
+  let status: RunStatus
+  if (kind === 'promiseAny' || kind === 'promiseRace') {
+    status = succeeded.length > 0 ? 'succeeded' : active.length > 0 ? worstStatus(active) : worstStatus(members)
+  } else if (kind === 'promiseAllSettled') {
+    status = active.length > 0 ? worstStatus(active) : 'succeeded'
+  } else {
+    status = settledBad.length > 0 ? worstStatus(settledBad) : active.length > 0 ? worstStatus(active) : 'succeeded'
+  }
+  const durations = members.map(durationMs).filter((value): value is number => value !== undefined)
+  const failed = status !== 'succeeded' ? [...members].reverse().find((run) => run.error?.message) : undefined
+  return {
+    runIds: [],
+    status,
+    attempts: 0,
+    // The operations run at the same time, so the longest one is the nearest to the combinator's own time.
+    durationMs: durations.length > 0 ? Math.max(...durations) : undefined,
     error: failed?.error?.message,
   }
 }
@@ -246,6 +299,7 @@ function allNodes(nodes: WorkflowNode[]): WorkflowNode[] {
 function takenEdges(graph: WorkflowGraph, runCount: (node: WorkflowNode) => number, finished: boolean): string[] {
   const hasRunInside = (node: WorkflowNode): boolean =>
     allNodes(node.children ?? []).some((child) => runCount(child) > 0)
+    || (COMBINATOR_KINDS.has(node.kind) && allNodes((node.branches ?? []).flatMap((branch) => branch.nodes)).some((inner) => runCount(inner) > 0))
   const edges = graph.edges.length > 0 ? graph.edges : buildEdges(graph.nodes)
   const byId = new Map(allNodes(graph.nodes).map((node) => [node.id, node]))
   const isControl = (node: WorkflowNode) => ['start', 'end', 'condition', 'loop'].includes(node.kind)
@@ -357,9 +411,16 @@ export function reconcile(graph: WorkflowGraph, tree: RunTree): RunOverlay {
     const inner = node.nestingType === 'FLAT'
       ? allNodes(node.children ?? []).flatMap((child) => matcher.matches.get(child.id) ?? [])
       : []
+    // A combinator with no operation of its own finished when its operations say it did.
+    const members = COMBINATOR_KINDS.has(node.kind)
+      ? (node.branches ?? []).flatMap((branch) => branch.nodes.flatMap((member) => matcher.matches.get(member.id) ?? []))
+      : []
     if (inner.length > 0) {
       nodes[node.id] = { ...overlayNode(inner), runIds: [], attempts: 0 }
-    } else if (finished && MATCHING_KINDS[node.kind]) {
+    } else if (members.length > 0) {
+      nodes[node.id] = combinatorOverlay(node.kind, members)
+    } else if (finished && runKindsFor(node)) {
+      // A node with no operation of its own (noOperation) and no operations to go by stays unmarked.
       nodes[node.id] = { runIds: [], status: 'notRun', attempts: 0 }
     }
   }

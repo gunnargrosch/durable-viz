@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Combinators draw the operations they wait on, side by side.** Operations passed to a combinator run at the same time, but they were drawn one after another, followed by a combinator node with nothing in it, and operations written inside the call were left out. A combinator is now drawn like a parallel, with one branch per operation, whether the operation is written in the call or started earlier and passed in a variable. This covers `context.promise.all`, `allSettled`, `any` and `race` and plain `Promise.*` in TypeScript and JavaScript, `DurableFuture.allOf` and `anyOf` in Java, `All`, `Join`, `AllSettled`, `Any`, `Race` and `Select` in Go, `try_join_all`, `join_all`, `select_ok`, `race` and `tokio::join!` in Rust, and `Task.WhenAll` and `Task.WhenAny` in C#. A list built with `.map()` or its equivalent is one branch, like a map. A future passed to several combinators is drawn in the first one. A run drawn over the source shows each operation in its branch, and a combinator that records nothing of its own, such as `Promise.all`, takes its status from its operations.
+- **A parallel or map that succeeded says how many branches failed.** A parallel whose branch failed still succeeds, because it hands the failure back to the handler, so its card and its line in the text summary said "succeeded" above a failed branch. An agent read that as the parallel failing. Both now add the count, such as `succeeded, 166 ms, 1 of 2 branches failed`, and map items the same way. A FLAT parallel or map, which has no branch contexts, counts failed operations.
+- **A nested `Task.WhenAll` comes first.** In `Task.WhenAll(Task.WhenAll(a, b), c)` the inner combinator was drawn after the outer one. It's now drawn before it.
+- **Java's `anyOf` is a race.** It resolves with the first operation to finish, successful or not, so it is drawn as a race instead of "first successful".
+- **C# draws every durable call on a line.** Only the first call on a line was drawn, so `Task.WhenAll(ctx.StepAsync(..., name: "a"), ctx.StepAsync(..., name: "b"))` showed `a` and lost `b`.
+- **The body of a child context inside a branch is drawn.** A child context in a parallel branch or passed to a combinator, such as Go's `durable.Go` or Java's `runInChildContextAsync`, showed only its name. Its operations are now drawn inside it, as for a child context anywhere else.
+- **Combinator cards name the kind, not a JavaScript function.** The kind line on a combinator card read `Promise.all` in every language. It now reads `All`, `Any`, `Race` or `All settled`, and the card's name line keeps the call's own name.
+
 ## [0.18.1] - 2027-01-01
 
 ### Fixed

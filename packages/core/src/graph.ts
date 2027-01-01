@@ -31,8 +31,18 @@ export interface WorkflowNode {
   id: string
   kind: NodeKind
   label: string
-  /** For parallel nodes, the child branches. */
+  /**
+   * For parallel and map nodes, the child branches. For combinator nodes (promiseAll,
+   * promiseAny, promiseRace, promiseAllSettled), one branch per operation the combinator
+   * waits on, holding that operation's node. Those operations run at the same time.
+   */
   branches?: WorkflowBranch[]
+  /**
+   * For combinator nodes that record no operation of their own, such as JavaScript's
+   * `Promise.all`, Java's `DurableFuture.allOf`, C#'s `Task.WhenAll` and Rust's `join!`.
+   * Their operations still run in the enclosing context.
+   */
+  noOperation?: boolean
   /** For child contexts and retry blocks, operations inside the body. */
   children?: WorkflowNode[]
   /** For condition nodes, the expression text (e.g. "requireApproval"). */
@@ -101,6 +111,37 @@ export interface WorkflowNode {
   iterations?: number
   /** Source line number (1-based) where this primitive appears. */
   sourceLine?: number
+}
+
+/** Kinds that wait on operations that are already running: promise.all and its relatives in every SDK. */
+export const COMBINATOR_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(['promiseAll', 'promiseAny', 'promiseRace', 'promiseAllSettled'])
+
+/** Whether a node fans out to branches that run at the same time: a parallel, a map, or a combinator with its operations. */
+export function hasBranchLayout(node: WorkflowNode): boolean {
+  return (node.kind === 'parallel' || node.kind === 'map' || COMBINATOR_KINDS.has(node.kind)) && (node.branches?.length ?? 0) > 0
+}
+
+/**
+ * Keep each operation in the first combinator that waits on it. The same future can be
+ * passed to several combinators (Go's `All` and then `Race` over the same two futures).
+ * It runs once, and a later combinator reads a result that's already there, so the
+ * operation is drawn in the first one only, and a later combinator left with no
+ * operations of its own is drawn as a plain node.
+ */
+export function keepFirstUse(nodes: WorkflowNode[]): void {
+  const seen = new Set<string>()
+  const visit = (list: WorkflowNode[]) => {
+    for (const node of list) {
+      if (COMBINATOR_KINDS.has(node.kind) && node.branches) {
+        node.branches = node.branches.filter((branch) => !branch.nodes.some((member) => seen.has(member.id)))
+        if (node.branches.length === 0) delete node.branches
+      }
+      seen.add(node.id)
+      visit(node.children ?? [])
+      for (const branch of node.branches ?? []) visit(branch.nodes)
+    }
+  }
+  visit(nodes)
 }
 
 export interface WorkflowBranch {
@@ -203,7 +244,29 @@ export interface OverlayNode {
   durationMs?: number
   /** Last error message, when the history was read with execution data. */
   error?: string
+  /**
+   * For a parallel or map, how many of its branches or items failed, when any did. A parallel
+   * whose branch failed still succeeds (it hands the failure back to the handler), so the status
+   * alone reads as "nothing failed here". FLAT runs have no branch contexts, so they count
+   * failed operations and have no total.
+   */
+  batchFailures?: BatchFailures
 }
+
+export interface BatchFailures {
+  failed: number
+  total?: number
+  unit: 'branches' | 'items' | 'operations'
+}
+
+/** "1 of 2 branches failed", "3 of 5 items failed", "1 operation failed". */
+export function formatBatchFailures(outcome: BatchFailures): string {
+  if (outcome.total !== undefined) return `${outcome.failed} of ${outcome.total} ${outcome.unit} failed`
+  const unit = outcome.failed === 1 ? SINGULAR[outcome.unit] : outcome.unit
+  return `${outcome.failed} ${unit} failed`
+}
+
+const SINGULAR: Record<BatchFailures['unit'], string> = { branches: 'branch', items: 'item', operations: 'operation' }
 
 /**
  * A deployed run laid over a parsed workflow graph. Built by @durable-viz/runtime
@@ -327,12 +390,12 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     const current = nodes[i]
     const next = nodes[i + 1]
 
-    if ((current.kind === 'parallel' || current.kind === 'map') && current.branches?.length) {
+    if (hasBranchLayout(current)) {
       // Fan out from parallel node to each branch start
       const fanIn = thenTerminals.has(i) && endNode
         ? { target: endNode, back: false }
         : flowAfter(jumpFrom(i))
-      for (const branch of current.branches) {
+      for (const branch of current.branches ?? []) {
         if (branch.nodes.length > 0) {
           // Skip edge label when it matches the target node label (avoids redundancy)
           const firstNode = branch.nodes[0]

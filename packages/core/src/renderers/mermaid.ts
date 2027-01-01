@@ -2,7 +2,7 @@
  * Render a WorkflowGraph as a Mermaid flowchart.
  */
 
-import { buildEdges, edgeKey, type NodeKind, type OverlayNode, type RunOverlay, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
+import { buildEdges, edgeKey, formatBatchFailures, hasBranchLayout, type NodeKind, type OverlayNode, type RunOverlay, type WorkflowGraph, type WorkflowNode, type WorkflowEdge } from '../graph.js'
 import { cardGroupForKind, cardIconForKind, cardKindLabel } from './card-theme.js'
 
 export interface MermaidOptions {
@@ -69,6 +69,7 @@ function runMeta(run: OverlayNode): string {
   if (run.runIds.length > 1) parts.push(`x${run.runIds.length}`)
   if (run.attempts > Math.max(run.runIds.length, 1)) parts.push(`${run.attempts} attempts`)
   if (run.durationMs !== undefined) parts.push(formatDuration(run.durationMs))
+  if (run.batchFailures) parts.push(formatBatchFailures(run.batchFailures))
   return `<span class='dv-run'><span class='dv-run-dot'></span>${escQuoted(parts.join(' · '))}</span>`
 }
 
@@ -78,6 +79,7 @@ function runTooltip(run: OverlayNode): string {
   if (run.runIds.length > 1) lines.push(`Ran ${run.runIds.length} times`)
   if (run.attempts > 0) lines.push(`Attempts: ${run.attempts}`)
   if (run.durationMs !== undefined) lines.push(`Time: ${formatDuration(run.durationMs)}`)
+  if (run.batchFailures) lines.push(formatBatchFailures(run.batchFailures))
   if (run.error) lines.push(`Error: ${run.error}`)
   // Mermaid entity codes keep quotes and line breaks out of the label syntax.
   return escQuoted(lines.join('\n')).replace(/'/g, '#39;').replace(/\n/g, '#10;')
@@ -122,10 +124,19 @@ function wrapLabel(text: string, maxLineLength = 24): string {
   return lines.join('<br>')
 }
 
+/** When a combinator finishes, in the words parallel's completion configs use. promise.all needs none, like a default parallel. */
+const COMBINATOR_RULE: Partial<Record<WorkflowNode['kind'], string>> = {
+  promiseAny: 'first successful',
+  promiseRace: 'first to finish',
+  promiseAllSettled: 'all completed',
+}
+
 function buildAnnotation(node: WorkflowNode): string {
   const parts: string[] = []
   if (node.nestingType === 'FLAT') parts.push('flat')
   if (node.completionConfig) parts.push(node.completionConfig)
+  const combinatorRule = COMBINATOR_RULE[node.kind]
+  if (combinatorRule && !node.completionConfig) parts.push(combinatorRule)
   if (node.stepSemantics) parts.push(node.stepSemantics)
   if (node.pauses) parts.push('can pause')
   if (node.tenantId) parts.push(`tenant ${node.tenantId}`)
@@ -303,11 +314,33 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // open loop subgraph ends so nested loops close in the right order.
   const openLoops: { subId: string; endIndex: number }[] = []
 
+  // A child context or retry block: The container node and its body in one group, with the
+  // body's own edges. A body exits to the next node from its last operation.
+  const emitContainer = (indent: string, node: WorkflowNode) => {
+    const subId = `sub_${node.id}`
+    lines.push(`${indent}subgraph ${subId}[" "]`)
+    lines.push(`${indent}  ${node.id}${shape(node)}`)
+    pushEdge(indent, { from: node.id, to: node.children![0].id, style: 'back' }, edgeKey({ from: node.id, to: node.children![0].id }))
+    for (const child of node.children!) {
+      allNodes.push(child)
+      lines.push(`${indent}  ${child.id}${shape(child)}`)
+    }
+    const childExits = new Map<string, string[]>()
+    for (const child of node.children!) childExits.set(child.id, exitIds(child))
+    for (const edge of buildEdges(node.children!)) {
+      for (const from of childExits.get(edge.from) ?? [edge.from]) {
+        pushEdge(indent, { ...edge, from }, edgeKey(edge))
+      }
+    }
+    lines.push(`${indent}end`)
+    if (!card) lines.push(subgraphStyle(subId))
+  }
+
   // Emit node definitions, using subgraphs for parallel/map branches and loop bodies
   graph.nodes.forEach((node, index) => {
     allNodes.push(node)
 
-    const hasBranches = (node.kind === 'parallel' || node.kind === 'map') && node.branches?.length
+    const hasBranches = hasBranchLayout(node)
     const hasChildren = node.children?.length
 
     if (hasBranches) {
@@ -318,10 +351,18 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       const subId = `sub_${node.id}`
       lines.push(`  subgraph ${subId}[" "]`)
 
-      for (const branch of node.branches!) {
+      for (const branch of node.branches ?? []) {
         for (const bNode of branch.nodes) {
           allNodes.push(bNode)
-          lines.push(`    ${bNode.id}${shape(bNode)}`)
+          if (bNode.children?.length) {
+            // A child context in a branch, such as Go's durable.Go or Java's runInChildContextAsync
+            // passed to a combinator: Its body goes in a nested group, and the branch exits from
+            // its last operation, as a top-level child context does.
+            emitContainer('    ', bNode)
+            topLevelExits.set(bNode.id, exitIds(bNode))
+          } else {
+            lines.push(`    ${bNode.id}${shape(bNode)}`)
+          }
         }
       }
 
@@ -329,23 +370,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       // Style the subgraph container
       if (!card) lines.push(subgraphStyle(subId))
     } else if (hasChildren) {
-      const subId = `sub_${node.id}`
-      lines.push(`  subgraph ${subId}[" "]`)
-      lines.push(`    ${node.id}${shape(node)}`)
-      pushEdge('  ', { from: node.id, to: node.children![0].id, style: 'back' }, edgeKey({ from: node.id, to: node.children![0].id }))
-      for (const child of node.children!) {
-        allNodes.push(child)
-        lines.push(`    ${child.id}${shape(child)}`)
-      }
-      const childExits = new Map<string, string[]>()
-      for (const child of node.children!) childExits.set(child.id, exitIds(child))
-      for (const edge of buildEdges(node.children!)) {
-        for (const from of childExits.get(edge.from) ?? [edge.from]) {
-          pushEdge('  ', { ...edge, from }, edgeKey(edge))
-        }
-      }
-      lines.push('  end')
-      if (!card) lines.push(subgraphStyle(subId))
+      emitContainer('  ', node)
     } else if (node.kind === 'loop') {
       // The loop header sits outside the subgraph, like a parallel hub
       lines.push(`  ${node.id}${shape(node)}`)

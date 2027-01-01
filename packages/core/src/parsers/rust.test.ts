@@ -131,18 +131,18 @@ describe('RustParser', () => {
   it('parses inline closure entry points and combinator calls', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'rust_combinators.rs'))
 
-    const kinds = graph.nodes.map((n) => n.kind)
-    assert.ok(kinds.includes('step'))
-    assert.ok(kinds.includes('promiseRace'))
+    const race = graph.nodes.find((n) => n.kind === 'promiseRace')
+    assert.ok(race)
+    assert.ok((race.branches ?? []).every((b) => b.nodes[0].kind === 'step'))
   })
 
   it('falls back to the variable name when .name(&var) is not resolvable', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'rust_combinators.rs'))
 
-    const steps = graph.nodes.filter((n) => n.kind === 'step')
-    const labels = steps.map((s) => s.label)
-    assert.ok(labels.includes('name'))
-    assert.ok(labels.includes('second'))
+    const race = graph.nodes.find((n) => n.kind === 'promiseRace')
+    assert.ok(race)
+    const labels = (race.branches ?? []).flatMap((b) => b.nodes.map((n) => n.label))
+    assert.deepEqual(labels, ['name', 'second'])
   })
 
   it('resolves a local string constant for .name(ident)', () => {
@@ -510,5 +510,124 @@ describe('RustParser pause_every values', () => {
         ['three', true],
       ],
     )
+  })
+})
+
+describe('RustParser combinators', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'combinators.rs'))
+  const combinator = (label: string) => {
+    const node = graph.nodes.find((n) => n.label === label)
+    assert.ok(node, `no node labelled ${label}`)
+    return node
+  }
+  const branchLabels = (label: string) => (combinator(label).branches ?? []).map((b) => b.name)
+
+  it('draws try_join_all as promiseAll with one branch per variable member', () => {
+    const node = combinator('run-checks')
+    assert.equal(node.kind, 'promiseAll')
+    assert.deepEqual(branchLabels('run-checks'), ['check-inventory', 'fraud-screen'])
+    assert.ok((node.branches ?? []).every((b) => !b.dynamic && b.nodes.length === 1))
+    assert.equal(node.noOperation, undefined)
+    assert.equal(node.completionConfig, undefined)
+  })
+
+  it('maps join_all, select_ok and race to their kinds', () => {
+    assert.equal(combinator('notify-customer').kind, 'promiseAllSettled')
+    assert.deepEqual(branchLabels('notify-customer'), ['send-email', 'send-sms', 'send-push'])
+    assert.equal(combinator('first-carrier').kind, 'promiseAny')
+    assert.deepEqual(branchLabels('first-carrier'), ['book-acme', 'book-globex'])
+    assert.equal(combinator('payment-or-timeout').kind, 'promiseRace')
+    const kinds = (combinator('payment-or-timeout').branches ?? []).map((b) => b.nodes[0].kind)
+    assert.deepEqual(kinds, ['step', 'wait'])
+  })
+
+  it('reads members written inline in the argument list', () => {
+    const node = combinator('try join all')
+    assert.equal(node.kind, 'promiseAll')
+    assert.deepEqual(branchLabels('try join all'), ['quote-ground', 'quote-air'])
+    const lines = (node.branches ?? []).map((b) => b.nodes[0].sourceLine)
+    assert.ok(lines[1]! > lines[0]!)
+  })
+
+  it('uses the .name(...) label, or the method name when there is none', () => {
+    assert.ok(graph.nodes.some((n) => n.kind === 'promiseAll' && n.label === 'run-checks'))
+    assert.ok(graph.nodes.some((n) => n.kind === 'promiseAll' && n.label === 'try join all'))
+  })
+
+  it('removes member operations from the main sequence and keeps the order of the rest', () => {
+    const labels = graph.nodes.map((n) => n.label)
+    for (const member of ['check-inventory', 'fraud-screen', 'quote-ground', 'send-email', 'book-acme', 'charge-card', 'archive-order']) {
+      assert.ok(!labels.includes(member), `${member} should only be in a branch`)
+    }
+    assert.ok(labels.indexOf('log-checks') < labels.indexOf('run-checks'))
+    assert.ok(labels.indexOf('validate-order') < labels.indexOf('log-checks'))
+  })
+
+  it('reads a map over items as one dynamic branch', () => {
+    const reserve = combinator('reserve-all')
+    assert.equal(reserve.branches?.length, 1)
+    assert.equal(reserve.branches?.[0].dynamic, true)
+    assert.equal(reserve.branches?.[0].nodes[0].label, 'reserve-item')
+    assert.ok(!graph.nodes.some((n) => n.label === 'reserve-item'))
+  })
+
+  it('follows .map(ChildBuilder::spawn) back to the builders it spawns', () => {
+    const gather = combinator('gather-fulfillments')
+    assert.equal(gather.branches?.length, 1)
+    assert.equal(gather.branches?.[0].dynamic, true)
+    assert.equal(gather.branches?.[0].nodes[0].kind, 'runInChildContext')
+    assert.ok(!graph.nodes.some((n) => n.label === 'fulfill-item'))
+  })
+
+  it('reads an inline map passed straight to the combinator', () => {
+    const audit = combinator('audit-all')
+    assert.equal(audit.kind, 'promiseAllSettled')
+    assert.equal(audit.branches?.[0].dynamic, true)
+    assert.equal(audit.branches?.[0].nodes[0].label, 'audit-record')
+  })
+
+  it('emits tokio::join! as promiseAll with noOperation', () => {
+    const joined = combinator('join!')
+    assert.equal(joined.kind, 'promiseAll')
+    assert.equal(joined.noOperation, true)
+    assert.deepEqual(branchLabels('join!'), ['settle-timer', 'reconcile-ledger'])
+    assert.equal(joined.branches?.[0].nodes[0].kind, 'wait')
+    assert.ok(!graph.nodes.some((n) => n.label === 'settle-timer' || n.label === 'reconcile-ledger'))
+  })
+
+  it('sets noOperation only on join!', () => {
+    const flagged = graph.nodes.filter((n) => n.noOperation).map((n) => n.label)
+    assert.deepEqual(flagged, ['join!'])
+  })
+
+  it('keeps a combinator without branches when its list is filled by a loop', () => {
+    const restockAll = combinator('restock-all')
+    assert.equal(restockAll.kind, 'promiseAll')
+    assert.equal(restockAll.branches, undefined)
+    assert.ok(graph.nodes.some((n) => n.label === 'restock'))
+  })
+
+  it('leaves out only the member it cannot resolve', () => {
+    assert.deepEqual(branchLabels('wrap-up'), ['archive-order'])
+  })
+
+  it('leaves spawned handles awaited one by one as plain steps', () => {
+    const labels = graph.nodes.map((n) => n.label)
+    assert.ok(labels.includes('tally-a'))
+    assert.ok(labels.includes('tally-b'))
+  })
+
+  it('never drops an operation: every step in the fixture appears once', () => {
+    const all: string[] = []
+    const walk = (nodes: typeof graph.nodes) => {
+      for (const n of nodes) {
+        if (n.kind === 'step' || n.kind === 'wait') all.push(n.label)
+        for (const b of n.branches ?? []) walk(b.nodes)
+      }
+    }
+    walk(graph.nodes)
+    for (const label of ['check-inventory', 'fraud-screen', 'quote-ground', 'quote-air', 'send-push', 'book-globex', 'payment-deadline', 'restock', 'tally-a', 'finish']) {
+      assert.equal(all.filter((l) => l === label).length, 1, `${label} appears once`)
+    }
   })
 })

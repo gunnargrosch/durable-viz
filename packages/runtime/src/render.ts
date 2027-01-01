@@ -3,9 +3,10 @@
  * and a plain text tree for the terminal.
  */
 
-import { buildEdges, formatDuration } from '@durable-viz/core'
+import { buildEdges, formatBatchFailures, formatDuration } from '@durable-viz/core'
 import type { NodeKind, OverlayNode, RunOverlay, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
 import { walkRun } from './fold.js'
+import { batchFailures } from './batch.js'
 import type { DeployedVersion } from './aws/client.js'
 import type { SourceDrift } from './drift.js'
 import type { RunKind, RunNode, RunTree } from './types.js'
@@ -31,12 +32,14 @@ function durationMs(run: RunNode): number | undefined {
 }
 
 function overlayFor(run: RunNode): OverlayNode {
+  const failures = batchFailures(run)
   return {
     runIds: [run.id],
     status: run.status,
     attempts: run.attempts.length,
     durationMs: durationMs(run),
     error: run.error?.message,
+    ...(failures && { batchFailures: failures }),
   }
 }
 
@@ -146,6 +149,8 @@ export function formatRunText(tree: RunTree, options: { overlay?: RunOverlay; gr
     if (run.attempts.length > 1) parts.push(`${run.attempts.length} attempts`)
     const ms = durationMs(run)
     if (ms !== undefined) parts.push(formatMs(ms))
+    const failures = batchFailures(run)
+    if (failures) parts.push(formatBatchFailures(failures))
     const target = run.target ? ` -> ${run.target}` : ''
     lines.push(`${'  '.repeat(depth + 1)}${run.kind} ${name}${target}  [${parts.join(', ')}]`)
     if (run.error?.message) lines.push(`${'  '.repeat(depth + 2)}${run.error.message}`)

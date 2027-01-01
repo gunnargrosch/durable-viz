@@ -705,4 +705,199 @@ public class Function
       assert.deepEqual(parser.parseFile(path).nodes.map((n) => n.label), ['Start', 'real', 'End'])
     })
   })
+
+  describe('Task.WhenAll and Task.WhenAny', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpCombinators.cs'))
+    const combinators = graph.nodes.filter((n) => n.kind === 'promiseAll' || n.kind === 'promiseRace')
+    const branchLabels = (node: (typeof combinators)[number]) => (node.branches ?? []).map((b) => b.name)
+    const memberLabels = (node: (typeof combinators)[number]) => (node.branches ?? []).flatMap((b) => b.nodes.map((m) => m.label))
+    const sequenceLabels = graph.nodes.map((n) => n.label)
+
+    it('maps WhenAll to promiseAll and WhenAny to promiseRace, with no operation recorded', () => {
+      assert.deepEqual(
+        combinators.map((n) => n.kind),
+        ['promiseAll', 'promiseAll', 'promiseRace', 'promiseRace', 'promiseAll', 'promiseAll', 'promiseAll', 'promiseAll', 'promiseAll'],
+      )
+      assert.ok(combinators.every((n) => n.noOperation === true))
+      assert.ok(combinators.every((n) => n.completionConfig === undefined))
+    })
+
+    it('labels the combinator Task.WhenAll or Task.WhenAny, since the SDK has no name argument', () => {
+      assert.deepEqual(
+        combinators.map((n) => n.label),
+        ['Task.WhenAll', 'Task.WhenAll', 'Task.WhenAny', 'Task.WhenAny', 'Task.WhenAll', 'Task.WhenAll', 'Task.WhenAll', 'Task.WhenAll', 'Task.WhenAll'],
+      )
+    })
+
+    it('reads inline members split over lines, with their own kind, target and line', () => {
+      const all = combinators[0]
+      assert.deepEqual(branchLabels(all), ['check-inventory', 'authorize-payment', 'fraud-check'])
+      const invoke = all.branches![2].nodes[0]
+      assert.equal(invoke.kind, 'invoke')
+      assert.equal(invoke.target, 'fraud-check')
+      assert.deepEqual(all.branches!.map((b) => b.nodes[0].sourceLine), [27, 28, 29])
+      assert.equal(all.sourceLine, 26)
+      assert.ok(all.branches!.every((b) => b.dynamic === false && b.nodes.length === 1))
+    })
+
+    it('keeps both steps when two calls share a line inside a combinator', () => {
+      assert.deepEqual(branchLabels(combinators[1]), ['email-customer', 'email-warehouse'])
+    })
+
+    it('reads members held in variables and removes them from the sequence', () => {
+      const race = combinators[2]
+      assert.deepEqual(branchLabels(race), ['quote-carrier-a', 'quote-carrier-b'])
+      assert.deepEqual(race.branches!.map((b) => b.nodes[0].sourceLine), [35, 36])
+      for (const label of ['quote-carrier-a', 'quote-carrier-b', 'manager-approval', 'approval-timeout', 'pack-items', 'notify-sms']) {
+        assert.equal(graph.nodes.filter((n) => n.label === label).length, 0, `${label} stays out of the sequence`)
+        assert.equal(combinators.filter((c) => memberLabels(c).includes(label)).length, 1, `${label} is in exactly one branch`)
+      }
+    })
+
+    it('races a callback against a timer', () => {
+      const race = combinators[3]
+      assert.deepEqual(race.branches!.map((b) => b.nodes[0].kind), ['waitForCallback', 'wait'])
+    })
+
+    it('keeps the order of the nodes between a member and the combinator', () => {
+      const order = sequenceLabels.filter((l) => ['validate-order', 'Task.WhenAll', 'Task.WhenAny', 'fulfill-order'].includes(l))
+      assert.equal(order[0], 'validate-order')
+      assert.equal(order[order.length - 1], 'fulfill-order')
+      assert.ok(sequenceLabels.indexOf('stamp-order') < sequenceLabels.indexOf('audit-order'))
+    })
+
+    it('reads new[] {}, new List<> {} and [a, b] collections', () => {
+      assert.deepEqual(branchLabels(combinators[4]), ['pack-items', 'print-label'])
+      assert.deepEqual(branchLabels(combinators[5]), ['issue-invoice'])
+      assert.deepEqual(branchLabels(combinators[6]), ['notify-sms', 'notify-push'])
+    })
+
+    it('makes one dynamic branch from a Select over durable calls', () => {
+      const dynamic = combinators[7]
+      assert.equal(dynamic.branches!.length, 1)
+      assert.equal(dynamic.branches![0].dynamic, true)
+      assert.equal(dynamic.branches![0].nodes[0].kind, 'step')
+      assert.equal(dynamic.branches![0].nodes[0].label, 'reserve-{item.Sku}')
+      assert.equal(sequenceLabels.includes('reserve-{item.Sku}'), false)
+    })
+
+    it('leaves a list filled in a loop unresolved and keeps the loop operation', () => {
+      const unresolved = combinators[8]
+      assert.equal(unresolved.branches, undefined)
+      assert.equal(unresolved.noOperation, true)
+      assert.ok(sequenceLabels.includes('ship-parcel'))
+    })
+
+    it('ignores Task.Run and Task.Delay', () => {
+      assert.equal(combinators.length, 9)
+    })
+
+    it('emits two calls on one line outside a combinator, in source order', () => {
+      const labels = graph.nodes.map((n) => n.label)
+      assert.equal(labels.filter((l) => l === 'stamp-order').length, 1)
+      assert.equal(labels.filter((l) => l === 'audit-order').length, 1)
+      assert.ok(labels.indexOf('stamp-order') < labels.indexOf('audit-order'))
+    })
+
+    it('draws the edges of a combinator like a parallel', () => {
+      const all = combinators[0]
+      const members = all.branches!.map((b) => b.nodes[0].id)
+      const next = combinators[1].id
+      for (const id of members) {
+        assert.ok(graph.edges.some((e) => e.from === all.id && e.to === id))
+        assert.ok(graph.edges.some((e) => e.from === id && e.to === next))
+      }
+    })
+  })
+
+  it('emits every durable call on a line when no combinator is involved', () => {
+    withTree((root) => {
+      write(join(root, 'Function.cs'), `using Amazon.Lambda.DurableExecution;
+public class Function
+{
+    public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<string, string>(Workflow, input, context);
+
+    private static async Task<string> Workflow(string input, IDurableContext ctx)
+    {
+        await ctx.StepAsync(async (_, _) => 1, name: "first"); await ctx.WaitAsync(TimeSpan.FromSeconds(5), name: "pause"); await ctx.StepAsync(async (_, _) => 2, name: "second");
+        return input;
+    }
+}
+`)
+      return join(root, 'Function.cs')
+    }, (path) => {
+      assert.deepEqual(parser.parseFile(path).nodes.map((n) => n.label), ['Start', 'first', 'pause', 'second', 'End'])
+    })
+  })
+
+  it('does not treat WhenAll over non-durable tasks or a parameter as a combinator', () => {
+    withTree((root) => {
+      write(join(root, 'Function.cs'), `using Amazon.Lambda.DurableExecution;
+public class Function
+{
+    public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<string, string>(Workflow, input, context);
+
+    private static async Task<string> Workflow(string input, IDurableContext ctx, List<Task> pending)
+    {
+        await Task.WhenAll(Task.Run(() => 1), Task.Delay(5));
+        await Task.WhenAll(pending);
+        await ctx.StepAsync(async (_, _) => 1, name: "only");
+        return input;
+    }
+}
+`)
+      return join(root, 'Function.cs')
+    }, (path) => {
+      assert.deepEqual(parser.parseFile(path).nodes.map((n) => n.label), ['Start', 'only', 'End'])
+    })
+  })
+
+  it('leaves a member declared in a nested block where it is', () => {
+    withTree((root) => {
+      write(join(root, 'Function.cs'), `using Amazon.Lambda.DurableExecution;
+public class Function
+{
+    public Task<DurableExecutionInvocationOutput> Handler(DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<string, string>(Workflow, input, context);
+
+    private static async Task<string> Workflow(string input, IDurableContext ctx)
+    {
+        Task<int> extra = null;
+        if (input == "rush")
+        {
+            extra = ctx.StepAsync(async (_, _) => 1, name: "rush-handling");
+        }
+        var main = ctx.StepAsync(async (_, _) => 2, name: "main-work");
+        await Task.WhenAll(main, extra);
+        return input;
+    }
+}
+`)
+      return join(root, 'Function.cs')
+    }, (path) => {
+      const graph = parser.parseFile(path)
+      const combinator = graph.nodes.find((n) => n.kind === 'promiseAll')
+      assert.deepEqual(combinator?.branches?.map((b) => b.name), ['main-work'])
+      assert.ok(graph.nodes.some((n) => n.label === 'rush-handling'))
+    })
+  })
+})
+
+describe('CSharpParser nested Task.WhenAll', () => {
+  it('draws the inner combinator before the one that waits on it', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpNestedWhenAll.cs'))
+    const labels = graph.nodes.map((node) => node.label)
+    const [inner, outer] = graph.nodes.filter((node) => node.kind === 'promiseAll')
+    assert.ok(inner && outer, labels.join(', '))
+    assert.ok(graph.nodes.indexOf(inner) < graph.nodes.indexOf(outer))
+    assert.deepEqual(inner.branches?.map((branch) => branch.name), ['reserve-stock', 'hold-payment'])
+    assert.deepEqual(outer.branches?.map((branch) => branch.name), ['book-courier'])
+    assert.equal(graph.nodes.filter((node) => node.kind === 'promiseAll').length, 2)
+    const edges = graph.edges.map((edge) => `${edge.from}->${edge.to}`)
+    const reserve = inner.branches![0].nodes[0].id
+    assert.ok(edges.includes(`${reserve}->${outer.id}`), edges.join(' '))
+    assert.ok(labels.indexOf('confirm-order') > graph.nodes.indexOf(outer))
+  })
 })

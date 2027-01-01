@@ -604,14 +604,16 @@ describe('TypeScriptParser extension imports and callbacks', () => {
     const labels = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => `${n.kind}:${n.label}`)
     assert.deepEqual(labels.slice(0, 8), [
       'step:classify-named',
-      'step:decider.check',
-      'step:llm.ask',
+      'promiseAll:Promise.all',
       'step:llm.ask',
       'agentcore:ns-agentcore',
       'agentcore:alias-agentcore',
       'step:decider.check',
       'agentcore:named-handler',
+      'map:each',
     ])
+    const all = graph.nodes.find((n) => n.kind === 'promiseAll')
+    assert.deepEqual(all?.branches?.map((b) => b.nodes.map((n) => n.label)), [['decider.check'], ['llm.ask']])
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(parallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['decider.check'], ['llm.ask']])
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
@@ -740,5 +742,100 @@ describe('TypeScriptParser pauseEvery values', () => {
         ['decision-true', true],
       ],
     )
+  })
+})
+
+describe('TypeScriptParser combinators', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'combinators.ts'))
+  const combinator = (label: string) => {
+    const node = graph.nodes.find((n) => n.label === label)
+    assert.ok(node, `no node labelled ${label}`)
+    return node
+  }
+  const memberLabels = (label: string) => combinator(label).branches?.map((b) => b.nodes.map((n) => n.label).join(','))
+
+  it('emits each combinator kind', () => {
+    assert.equal(combinator('validate-order').kind, 'promiseAll')
+    assert.equal(combinator('cheapest-carrier').kind, 'promiseAny')
+    assert.equal(combinator('payment-or-timeout').kind, 'promiseRace')
+    assert.equal(combinator('promise.allSettled').kind, 'promiseAllSettled')
+    assert.equal(combinator('Promise.all').kind, 'promiseAll')
+    assert.equal(combinator('Promise.race').kind, 'promiseRace')
+    assert.equal(combinator('Promise.allSettled').kind, 'promiseAllSettled')
+    assert.equal(combinator('Promise.any').kind, 'promiseAny')
+  })
+
+  it('takes members written inline, in argument order', () => {
+    assert.deepEqual(memberLabels('cheapest-carrier'), ['quote-dhl', 'quote-ups'])
+    assert.deepEqual(memberLabels('promise.allSettled'), ['send-email', 'send-sms'])
+    const invoke = combinator('promise.allSettled').branches![0].nodes[0]
+    assert.equal(invoke.kind, 'invoke')
+    assert.equal(invoke.target, 'notify-email-fn')
+    assert.equal(combinator('promise.allSettled').branches![0].dynamic, false)
+  })
+
+  it('takes members held in variables, with the operation own line', () => {
+    assert.deepEqual(memberLabels('validate-order'), ['check-inventory', 'fraud-screening'])
+    const [inventory, fraud] = combinator('validate-order').branches!.map((b) => b.nodes[0])
+    assert.equal(inventory.sourceLine, 11)
+    assert.equal(fraud.sourceLine, 12)
+    assert.equal(combinator('validate-order').sourceLine, 14)
+    assert.deepEqual(memberLabels('Promise.allSettled'), ['reserve-stock', 'hold-payment'])
+  })
+
+  it('removes members from the sequence and keeps the order of what is between', () => {
+    const topLevel = graph.nodes.map((n) => n.label)
+    for (const member of ['check-inventory', 'fraud-screening', 'quote-dhl', 'send-sms', 'wait: wait-1-second', 'reserve-stock']) {
+      assert.ok(!topLevel.includes(member), `${member} should only be in a branch`)
+    }
+    assert.ok(topLevel.indexOf('audit-log') < topLevel.indexOf('validate-order'))
+  })
+
+  it('reads the name argument, and falls back to the default label', () => {
+    assert.ok(graph.nodes.some((n) => n.label === 'validate-order'))
+    assert.ok(graph.nodes.some((n) => n.label === 'promise.allSettled'))
+    assert.ok(graph.nodes.some((n) => n.label === 'Promise.any'))
+  })
+
+  it('sets noOperation only on plain Promise combinators', () => {
+    for (const label of ['Promise.all', 'Promise.race', 'Promise.allSettled', 'Promise.any']) {
+      assert.equal(combinator(label).noOperation, true, label)
+    }
+    for (const label of ['validate-order', 'promise.allSettled', 'cheapest-carrier', 'payment-or-timeout']) {
+      assert.equal(combinator(label).noOperation, undefined, label)
+    }
+  })
+
+  it('makes a dynamic branch from a mapped list, inline or through a variable', () => {
+    const packed = combinator('pack-items').branches!
+    assert.equal(packed.length, 1)
+    assert.equal(packed[0].dynamic, true)
+    assert.equal(packed[0].nodes[0].kind, 'step')
+
+    const dispatch = combinator('dispatch').branches!
+    assert.equal(dispatch.length, 1)
+    assert.equal(dispatch[0].dynamic, true)
+    assert.equal(dispatch[0].nodes[0].kind, 'invoke')
+    assert.ok(!graph.nodes.some((n) => n.label.startsWith('ship-from')))
+  })
+
+  it('leaves unresolvable members in the sequence', () => {
+    const labels = combinator('print-labels')
+    assert.equal(labels.branches, undefined)
+    assert.ok(graph.nodes.some((n) => n.label.startsWith('label-')))
+  })
+
+  it('ignores Promise.all that waits on no durable operation', () => {
+    assert.equal(graph.nodes.filter((n) => n.label === 'Promise.all').length, 1)
+    assert.ok(!graph.nodes.some((n) => n.sourceLine === 74))
+  })
+
+  it('handles a renamed context parameter and unawaited combinators', () => {
+    const file = resolve(fixturesDir, 'combinators-ctx.ts')
+    const g = parser.parseFile(file)
+    const all = g.nodes.find((n) => n.kind === 'promiseAll')
+    assert.ok(all)
+    assert.deepEqual(all.branches?.map((b) => b.name), ['reserve', 'charge'])
+    assert.deepEqual(g.nodes.filter((n) => n.kind === 'step').map((n) => n.label), [])
   })
 })

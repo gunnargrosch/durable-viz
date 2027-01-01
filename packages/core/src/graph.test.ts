@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEdges, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowNode } from './graph.js'
+import { buildEdges, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowNode } from './graph.js'
 
 function makeNode(id: string, kind: NodeKind = 'step', extra: Partial<WorkflowNode> = {}): WorkflowNode {
   return { id, kind, label: id, ...extra }
@@ -143,5 +143,28 @@ describe('normalizeStepSemantics', () => {
     for (const raw of ['AtLeastOnce', 'AT_LEAST_ONCE_PER_RETRY', 'something', undefined]) {
       assert.equal(normalizeStepSemantics(raw), undefined, String(raw))
     }
+  })
+})
+
+describe('keepFirstUse', () => {
+  it('keeps an operation in the first combinator that waits on it', () => {
+    const charge: WorkflowNode = { id: 'step_1', kind: 'step', label: 'charge' }
+    const notify: WorkflowNode = { id: 'step_2', kind: 'step', label: 'notify' }
+    const branches = () => [
+      { name: 'charge', dynamic: false, nodes: [charge] },
+      { name: 'notify', dynamic: false, nodes: [notify] },
+    ]
+    const nodes: WorkflowNode[] = [
+      { id: 'node_start', kind: 'start', label: 'Start' },
+      { id: 'all_3', kind: 'promiseAll', label: 'await-all', branches: branches() },
+      { id: 'race_4', kind: 'promiseRace', label: 'await-race', branches: branches() },
+      { id: 'node_end', kind: 'end', label: 'End' },
+    ]
+    keepFirstUse(nodes)
+    assert.equal(nodes[1].branches?.length, 2)
+    assert.equal(nodes[2].branches, undefined)
+    const edges = buildEdges(nodes).map((edge) => `${edge.from}->${edge.to}`)
+    assert.ok(edges.includes('all_3->step_1') && edges.includes('step_2->race_4'), edges.join(' '))
+    assert.ok(edges.includes('race_4->node_end'))
   })
 })

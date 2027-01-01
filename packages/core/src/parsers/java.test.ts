@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { JavaParser } from './java.js'
 
@@ -145,8 +147,9 @@ describe('JavaParser', () => {
   it('detects DurableFuture.anyOf', () => {
     const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
 
-    const anyOf = graph.nodes.find((n) => n.kind === 'promiseAny')
+    const anyOf = graph.nodes.find((n) => n.kind === 'promiseRace')
     assert.ok(anyOf, 'Should detect DurableFuture.anyOf')
+    assert.equal(anyOf.label, 'anyOf')
   })
 
   it('extracts stepSemantics from StepConfig', () => {
@@ -524,5 +527,118 @@ describe('JavaParser handler defaults and unreadable options', () => {
       ],
     )
     assert.ok(!JSON.stringify(graph).includes('Explicit'))
+  })
+})
+
+describe('JavaParser combinators', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'Combinators.java'))
+  const combinators = graph.nodes.filter((n) => n.kind === 'promiseAll' || n.kind === 'promiseRace')
+  const branchNames = (node: (typeof combinators)[number]) => node.branches?.map((b) => b.name)
+  const sequenceLabels = graph.nodes.map((n) => n.label)
+
+  it('emits allOf as promiseAll and anyOf as promiseRace, both without an operation', () => {
+    assert.deepEqual(combinators.map((n) => [n.kind, n.label, n.noOperation]), [
+      ['promiseAll', 'allOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseRace', 'anyOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseAll', 'allOf', true],
+      ['promiseRace', 'anyOf', true],
+    ])
+    assert.ok(!graph.nodes.some((n) => n.kind === 'promiseAny'))
+    for (const node of combinators) assert.equal(node.completionConfig, undefined)
+  })
+
+  it('reads members assigned to variables, in argument order', () => {
+    assert.deepEqual(branchNames(combinators[0]), ['order', 'inventory', 'shipping'])
+    assert.deepEqual(combinators[0].branches?.map((b) => b.nodes[0].kind), ['runInChildContext', 'step', 'invoke'])
+    assert.equal(combinators[0].branches?.[2].nodes[0].target, 'shipping-service')
+    assert.ok(combinators[0].branches?.every((b) => !b.dynamic && b.nodes.length === 1))
+  })
+
+  it('keeps the children of a child-context member', () => {
+    const order = combinators[0].branches?.[0].nodes[0]
+    assert.deepEqual(order?.children?.map((n) => n.label), ['reserve-stock'])
+  })
+
+  it('reads inline members from an argument list that wraps over several lines', () => {
+    assert.deepEqual(branchNames(combinators[1]), ['charge-card', 'settle-delay', 'bank-approval'])
+    assert.deepEqual(combinators[1].branches?.map((b) => b.nodes[0].kind), ['step', 'wait', 'waitForCallback'])
+    assert.deepEqual(combinators[1].branches?.map((b) => b.nodes[0].sourceLine), [29, 30, 31])
+    assert.equal(combinators[1].sourceLine, 28)
+  })
+
+  it('reads List.of and Arrays.asList of named futures', () => {
+    assert.deepEqual(branchNames(combinators[2]), ['send-email', 'send-sms'])
+    assert.deepEqual(branchNames(combinators[4]), ['send-push', 'send-slack'])
+  })
+
+  it('reads anyOf members', () => {
+    assert.deepEqual(branchNames(combinators[3]), ['primary-carrier', 'backup-carrier'])
+  })
+
+  it('removes members from the sequence and keeps the nodes around them in order', () => {
+    for (const label of ['order', 'inventory', 'shipping', 'charge-card', 'send-email', 'primary-carrier', 'send-push', 'print-label']) {
+      assert.ok(!sequenceLabels.includes(label), `${label} should only be in a branch`)
+    }
+    const order = graph.nodes.map((n) => n.id)
+    const audit = graph.nodes.find((n) => n.label === 'audit-start')
+    const first = combinators[0]
+    assert.ok(order.indexOf(audit!.id) < order.indexOf(first.id))
+    assert.ok(order.indexOf(graph.nodes.find((n) => n.label === 'validate-order')!.id) < order.indexOf(audit!.id))
+  })
+
+  it('reads a stream map, inline or through a variable, as one dynamic branch', () => {
+    assert.deepEqual(combinators[5].branches?.map((b) => [b.name, b.dynamic]), [['price-?', true]])
+    assert.deepEqual(combinators[6].branches?.map((b) => [b.name, b.dynamic]), [['tax-?', true]])
+    assert.ok(!sequenceLabels.includes('price-?'))
+    assert.ok(!sequenceLabels.includes('tax-?'))
+  })
+
+  it('leaves a list filled by a loop as it is', () => {
+    assert.equal(combinators[7].branches, undefined)
+    assert.ok(graph.nodes.some((n) => n.kind === 'loop'))
+    assert.ok(sequenceLabels.includes('score-?'))
+  })
+
+  it('leaves out a member it cannot resolve and keeps the ones it can', () => {
+    assert.deepEqual(branchNames(combinators[8]), ['print-label'])
+  })
+
+  it('reads a statically imported allOf only when the file imports it', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'java-combinators-'))
+    const body = (imports: string) => `${imports}
+public class Notify extends DurableHandler<Order, String> {
+    public String handleRequest(Order order, DurableContext ctx) {
+        var mail = ctx.stepAsync("mail", Void.class, c -> null);
+        var text = ctx.stepAsync("text", Void.class, c -> null);
+        allOf(mail, text);
+        return "ok";
+    }
+}`
+    const withImport = resolve(dir, 'Notify.java')
+    writeFileSync(withImport, body('import static software.amazon.lambda.durable.DurableFuture.allOf;'))
+    const imported = parser.parseFile(withImport).nodes.find((n) => n.kind === 'promiseAll')
+    assert.deepEqual(imported?.branches?.map((b) => b.name), ['mail', 'text'])
+    assert.equal(imported?.label, 'allOf')
+
+    const without = resolve(dir, 'Other.java')
+    writeFileSync(without, body('').replace('Notify', 'Other'))
+    const other = parser.parseFile(without)
+    assert.ok(!other.nodes.some((n) => n.kind === 'promiseAll'))
+    rmSync(dir, { recursive: true })
+  })
+
+  it('turns the futures of OrderProcessorFutures into branches', () => {
+    const futures = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const all = futures.nodes.find((n) => n.kind === 'promiseAll')
+    const race = futures.nodes.find((n) => n.kind === 'promiseRace')
+    assert.deepEqual(all?.branches?.map((b) => b.name), ['async-validate', 'async-fulfillment'])
+    assert.deepEqual(race?.branches?.map((b) => b.name), ['any-fulfillment'])
+    const labels = futures.nodes.map((n) => n.label)
+    assert.ok(!labels.includes('async-validate') && !labels.includes('any-fulfillment'))
   })
 })
