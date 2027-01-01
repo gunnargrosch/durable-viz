@@ -1138,6 +1138,9 @@ function extractNodes(
   // Members of a combinator that were found in an enclosing block.
   const outerUsed: WorkflowNode[] = []
 
+  // Operations started with `.spawn()` and held in a `let` (DV-3), for the ones awaited later.
+  const spawned: Array<{ node: WorkflowNode; variable: string; statement: LetStatement; start: number }> = []
+
   // Closures declared with `let` in this block (`let compensate = || async { ... };`). One that holds
   // durable calls and is called by name is drawn where it is called, so a closure that only an error
   // branch calls sits on that branch. A closure without durable calls (a retry or wait strategy kept
@@ -1490,12 +1493,100 @@ function extractNodes(
     offsetOf.set(node, call.dotIndex)
     nodes.push(node)
 
-    // The chain and its arguments were read above: do not scan them again.
+    // `let handle = ctx.step(..).spawn();` starts the operation here and holds it for a later await.
     const chainEnd = segments[segments.length - 1].end
+    if (!COMBINATOR_KINDS.has(info.kind) && segments[segments.length - 1].name === 'spawn') {
+      const statement = letStatements.find((candidate) => candidate.from < call.dotIndex && call.dotIndex < candidate.to)
+      const initializer = statement && letInitializer(statement)
+      if (
+        statement
+        && initializer
+        && /^\s*[\w.]+\s*$/.test(body.slice(initializer.start, call.dotIndex))
+        && body.slice(chainEnd, statement.to).trim() === ''
+      ) {
+        spawned.push({ node, variable: statement.name, statement, start: call.dotIndex })
+      }
+    }
+
+    // The chain and its arguments were read above: do not scan them again.
     i = Math.max(i, lineIndexAt(chainEnd - 1))
   }
 
+  groupStartedTogether()
   return nodes
+
+  /**
+   * Operations started one after another with `.spawn()` and awaited one at a time run at the same
+   * time (DV-3). Two or more that are all started before the first of them is awaited become the
+   * branches of one `started together` node, placed where the first one starts. Operations between
+   * the starts and the awaits stay in the sequence after it.
+   */
+  function groupStartedTogether(): void {
+    // The body with string and char literals blanked, so a name inside a label is not a use.
+    let masked = ''
+    for (let k = 0; k < body.length; k++) {
+      const literal = literalEnd(body, k)
+      if (literal > k) {
+        masked += body.slice(k, literal).replace(/[^\n]/g, ' ')
+        k = literal - 1
+      } else {
+        masked += body[k]
+      }
+    }
+    const braceDepthAt = (target: number): number => {
+      let depth = 0
+      for (let k = 0; k < target; k++) {
+        if (masked[k] === '{') depth++
+        else if (masked[k] === '}') depth--
+      }
+      return depth
+    }
+
+    const handles: Array<{ node: WorkflowNode; start: number; awaitAt: number }> = []
+    for (const handle of spawned) {
+      if (!nodes.includes(handle.node)) continue
+      // The handle's first use must be `.await` in this block itself, up to the statement that declares the name again (`let quote = quote.await?;` still awaits it).
+      const shadow = letStatements.find((statement) => statement.name === handle.variable && statement.from > handle.statement.to)
+      const searchEnd = shadow ? shadow.to + 1 : masked.length
+      const use = new RegExp(`(?<![\\w.])${handle.variable}\\b`, 'g')
+      use.lastIndex = handle.statement.to + 1
+      let first = use.exec(masked)
+      // The name in a `let` that declares it again is not a use.
+      while (first && /\blet\s+(?:mut\s+)?$/.test(masked.slice(0, first.index))) first = use.exec(masked)
+      if (!first || first.index >= searchEnd) continue
+      if (!/^\s*\.\s*await\b/.test(masked.slice(first.index + handle.variable.length))) continue
+      if (braceDepthAt(first.index) !== 0) continue
+      handles.push({ node: handle.node, start: handle.start, awaitAt: first.index })
+    }
+    handles.sort((a, b) => a.start - b.start)
+
+    const groups: typeof handles[] = []
+    let current: typeof handles = []
+    for (const handle of handles) {
+      if (current.length > 0 && current.some((member) => member.awaitAt < handle.start)) {
+        groups.push(current)
+        current = []
+      }
+      current.push(handle)
+    }
+    groups.push(current)
+
+    for (const group of groups) {
+      if (group.length < 2) continue
+      const together: WorkflowNode = {
+        id: nextId('all'),
+        kind: 'promiseAll',
+        label: 'started together',
+        branches: group.map((member) => ({ name: member.node.label, dynamic: false, nodes: [member.node] })),
+        noOperation: true,
+        startedTogether: true,
+        sourceLine: group[0].node.sourceLine,
+      }
+      offsetOf.set(together, group[0].start)
+      nodes.splice(nodes.indexOf(group[0].node), 1, together)
+      for (const member of group.slice(1)) nodes.splice(nodes.indexOf(member.node), 1)
+    }
+  }
 }
 
 /**

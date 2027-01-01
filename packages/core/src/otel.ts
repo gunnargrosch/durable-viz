@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { WorkflowGraph, WorkflowNode, WorkflowOtel, WorkflowTelemetry } from './graph.js'
 
-const CONTROL_KINDS = new Set<WorkflowNode['kind']>(['start', 'end', 'condition', 'loop'])
+const CONTROL_KINDS = new Set<WorkflowNode['kind']>(['start', 'end', 'condition', 'loop', 'try'])
 
 /** Labels the parsers use when an operation has no explicit name. */
 const FALLBACK_LABELS = new Set([

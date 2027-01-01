@@ -314,6 +314,16 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // open loop subgraph ends so nested loops close in the right order.
   const openLoops: { subId: string; endIndex: number }[] = []
 
+  // A top-level try block is a group labelled "try" with no node of its own (DV-38). Edges into the
+  // try go to its first operation, and its error edges leave from the group.
+  const topLevelTries = new Set(graph.nodes.filter((node) => node.kind === 'try').map((node) => node.id))
+  const tryEntry = new Map<string, string>()
+  for (let i = graph.nodes.length - 1; i >= 0; i--) {
+    const node = graph.nodes[i]
+    const first = graph.nodes[i + 1]
+    if (node.kind === 'try' && first) tryEntry.set(node.id, tryEntry.get(first.id) ?? first.id)
+  }
+
   // A child context or retry block: The container node and its body in one group, with the
   // body's own edges. A body exits to the next node from its last operation.
   const emitContainer = (indent: string, node: WorkflowNode) => {
@@ -336,41 +346,47 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     if (!card) lines.push(subgraphStyle(subId))
   }
 
+  // A parallel, map or combinator: The hub node outside a group, and its branch nodes inside it. A
+  // parallel inside a branch gets a group of its own, nested in this one.
+  const emitBranches = (indent: string, node: WorkflowNode) => {
+    lines.push(`${indent}${node.id}${shape(node)}`)
+    const subId = `sub_${node.id}`
+    lines.push(`${indent}subgraph ${subId}[" "]`)
+    for (const branch of node.branches ?? []) {
+      for (const bNode of branch.nodes) {
+        allNodes.push(bNode)
+        if (hasBranchLayout(bNode)) {
+          emitBranches(`${indent}  `, bNode)
+        } else if (bNode.children?.length) {
+          // A child context in a branch, such as Go's durable.Go or Java's runInChildContextAsync
+          // passed to a combinator: Its body goes in a nested group, and the branch exits from
+          // its last operation, as a top-level child context does.
+          emitContainer(`${indent}  `, bNode)
+          topLevelExits.set(bNode.id, exitIds(bNode))
+        } else {
+          lines.push(`${indent}  ${bNode.id}${shape(bNode)}`)
+        }
+      }
+    }
+    lines.push(`${indent}end`)
+    if (!card) lines.push(`${indent}${subgraphStyle(subId).trimStart()}`)
+  }
+
   // Emit node definitions, using subgraphs for parallel/map branches and loop bodies
   graph.nodes.forEach((node, index) => {
-    allNodes.push(node)
+    if (!tryEntry.has(node.id)) allNodes.push(node)
 
     const hasBranches = hasBranchLayout(node)
     const hasChildren = node.children?.length
 
     if (hasBranches) {
-      // Emit the parallel/map hub node outside the subgraph
-      lines.push(`  ${node.id}${shape(node)}`)
-
-      // Emit branch nodes inside a subgraph
-      const subId = `sub_${node.id}`
-      lines.push(`  subgraph ${subId}[" "]`)
-
-      for (const branch of node.branches ?? []) {
-        for (const bNode of branch.nodes) {
-          allNodes.push(bNode)
-          if (bNode.children?.length) {
-            // A child context in a branch, such as Go's durable.Go or Java's runInChildContextAsync
-            // passed to a combinator: Its body goes in a nested group, and the branch exits from
-            // its last operation, as a top-level child context does.
-            emitContainer('    ', bNode)
-            topLevelExits.set(bNode.id, exitIds(bNode))
-          } else {
-            lines.push(`    ${bNode.id}${shape(bNode)}`)
-          }
-        }
-      }
-
-      lines.push('  end')
-      // Style the subgraph container
-      if (!card) lines.push(subgraphStyle(subId))
+      emitBranches('  ', node)
     } else if (hasChildren) {
       emitContainer('  ', node)
+    } else if (node.kind === 'try' && tryEntry.has(node.id)) {
+      const subId = `sub_${node.id}`
+      lines.push(`  subgraph ${subId}["try"]`)
+      openLoops.push({ subId, endIndex: Math.min(index + Math.max(node.bodyCount ?? 1, 1), graph.nodes.length - 1) })
     } else if (node.kind === 'loop') {
       // The loop header sits outside the subgraph, like a parallel hub
       lines.push(`  ${node.id}${shape(node)}`)
@@ -395,8 +411,15 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // Edges. A container body exits to the next workflow node from its last
   // nested operation, not from the container node itself.
   for (const edge of graph.edges) {
+    const to = tryEntry.get(edge.to) ?? edge.to
+    if (topLevelTries.has(edge.from)) {
+      // The way into the block is drawn by the edges into the try. An error edge leaves the group.
+      if (edge.to === graph.nodes[graph.nodes.findIndex((node) => node.id === edge.from) + 1]?.id && !edge.label) continue
+      pushEdge('', { ...edge, from: `sub_${edge.from}`, to }, edgeKey(edge))
+      continue
+    }
     for (const from of topLevelExits.get(edge.from) ?? [edge.from]) {
-      pushEdge('', { ...edge, from }, edgeKey(edge))
+      pushEdge('', { ...edge, from, to }, edgeKey(edge))
     }
   }
 

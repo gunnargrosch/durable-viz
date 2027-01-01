@@ -26,11 +26,11 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
 import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
-import { addFlowEdge, applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
+import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { basename, dirname, join } from 'node:path'
 
@@ -548,6 +548,8 @@ interface Clause {
   returns: boolean
   /** Absolute source line of the clause header. */
   line: number
+  /** For a catch clause, the caught type as written, or `error` for a bare catch. */
+  errorLabel?: string
   /** The clause ends with a `continue` or `break` of the loop in `scope`. */
   loopJump?: { kind: 'continue' | 'break'; scope: LoopScope }
 }
@@ -638,10 +640,10 @@ function emitClauseChain(chain: Clause[], options: { elseReturns?: boolean } = {
   return out
 }
 
-/** Label for a catch clause: `on PaymentException`, or `on error` for a bare catch. */
+/** Label for a catch clause: `PaymentException`, or `error` for a bare catch. */
 function catchLabel(declaration: string): string {
   const exceptionType = declaration.trim().split(/\s+/)[0]
-  return exceptionType ? `on ${exceptionType}` : 'on error'
+  return exceptionType || 'error'
 }
 
 /**
@@ -804,7 +806,8 @@ function extractNodes(
         }
         if (masked[cursor] !== '{') break
         const catchBody = readClauseBody(cursor)
-        catches.push(makeClause('catch', catchLabel(declaration), keywordPos, catchBody))
+        const errorLabel = catchLabel(declaration)
+        catches.push({ ...makeClause('catch', `on ${errorLabel}`, keywordPos, catchBody), errorLabel })
         end = catchBody.next
         continue
       }
@@ -1534,23 +1537,50 @@ function extractNodes(
     if (!insideConsumed && /^try\b/.test(line)) {
       const statement = readTryStatement(statementStart)
       if (statement) {
-        // A try with no durable work inside has no error to decide on. A catch that holds no
-        // durable work either (a guard that only returns) is not a decision of the workflow.
-        const catches = statement.tryNodes.length === 0
-          ? statement.catches.filter((clause) => clause.nodes.length > 0)
-          : statement.catches
-        const catchNodes = emitClauseChain(catches, { elseReturns: statement.tryEnds && statement.finallyNodes.length === 0 })
-        nodes.push(...statement.tryNodes)
-        if (statement.tryEnds && statement.finallyNodes.length === 0 && statement.tryNodes.length > 0) {
-          // The normal path of the try ends the run, so the catch decision is reached by an error edge.
-          const lastTry = statement.tryNodes[statement.tryNodes.length - 1]
-          const firstCatch = catchNodes[0]
-          if (lastTry.kind === 'condition') lastTry.elseReturns = true
-          else if (lastTry.kind !== 'loop') lastTry.exits = true
-          if (firstCatch && lastTry.kind !== 'loop') addFlowEdge(lastTry, firstCatch, 'error')
-          if (statement.tryJump && loopScope && lastTry.kind !== 'loop') markLoopJump(lastTry, statement.tryJump)
+        const hasFinally = statement.finallyNodes.length > 0
+        if (statement.tryNodes.length === 0) {
+          // A try with no durable work inside has no group to draw. A catch that holds durable work
+          // stays an "on error" decision so its operations are not lost. A catch that holds none (a
+          // guard that only returns) is not a decision of the workflow.
+          const catches = statement.catches.filter((clause) => clause.nodes.length > 0)
+          nodes.push(...emitClauseChain(catches, { elseReturns: statement.tryEnds && !hasFinally }))
+        } else {
+          const blockNodes = statement.tryNodes
+          const lastBlock = blockNodes[blockNodes.length - 1]
+          // With a finally block the run still passes through it, so nothing is marked as leaving.
+          if (statement.tryEnds && !hasFinally) {
+            if (lastBlock.kind === 'condition') lastBlock.elseReturns = true
+            else if (lastBlock.kind !== 'loop') lastBlock.exits = true
+            if (statement.tryJump && loopScope && lastBlock.kind !== 'loop') markLoopJump(lastBlock, statement.tryJump)
+          }
+          const tryCatches: TryCatch[] = statement.catches.map((clause) => {
+            const jump = clause.loopJump?.kind
+            const last = clause.nodes[clause.nodes.length - 1]
+            if (last) {
+              if (clause.returns && !hasFinally) {
+                if (last.kind === 'condition') last.elseReturns = true
+                else if (last.kind !== 'loop') last.exits = true
+                if (jump && last.kind !== 'loop') markLoopJump(last, jump)
+              }
+            }
+            return {
+              label: clause.errorLabel ?? 'error',
+              count: clause.nodes.length,
+              ...(!last && clause.returns && !hasFinally ? (jump ? { loopJump: jump } : { exits: true }) : {}),
+              sourceLine: clause.line,
+            }
+          })
+          nodes.push({
+            id: nextId('try'),
+            kind: 'try',
+            label: 'try',
+            bodyCount: blockNodes.length,
+            catches: tryCatches,
+            sourceLine: absLine,
+          })
+          nodes.push(...blockNodes)
+          for (const clause of statement.catches) nodes.push(...clause.nodes)
         }
-        nodes.push(...catchNodes)
         nodes.push(...statement.finallyNodes)
         i = Math.max(i, lineIndexOf(statement.end - 1))
         continue

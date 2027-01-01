@@ -1266,6 +1266,8 @@ function extractNodes(
   const nodes: WorkflowNode[] = []
   // Futures assigned to a variable (`a := durable.StepAsync(...)`), for combinators that take them by name.
   const futureVars = new Map<string, WorkflowNode>()
+  // The same starts in source order, with where each sits in `body`, for operations awaited one at a time (DV-3).
+  const futureStarts: FutureStart[] = []
   // Blocks that enclose this one, nearest first, for futures started outside it.
   const scopes: OuterScope[] = [{ futureVars, nodes }, ...outer]
   // Parse from a comment-free copy so brackets in comments cannot confuse
@@ -1685,7 +1687,15 @@ function extractNodes(
 
       if (FUTURE_METHODS.has(call.method)) {
         const assigned = maskTrimmed.slice(0, call.index).match(/^(?:var\s+)?(\w+)(?:\s+[^=]+?)?\s*:?=\s*$/)
-        if (assigned) futureVars.set(assigned[1], node)
+        if (assigned) {
+          futureVars.set(assigned[1], node)
+          futureStarts.push({
+            name: assigned[1],
+            node,
+            offset: lineStarts[i] + indent + call.index,
+            end: endLine + 1 < lineStarts.length ? lineStarts[endLine + 1] : body.length,
+          })
+        }
       }
 
       // Skip lines consumed by this (possibly multi-line) call.
@@ -1715,7 +1725,71 @@ function extractNodes(
     }
   }
 
+  groupStartedTogether(nodes, futureStarts, bodyMask)
   return nodes
+}
+
+/** A future assigned to a variable: `offset` is where its call starts in the block, `end` where its statement ends. */
+interface FutureStart {
+  name: string
+  node: WorkflowNode
+  offset: number
+  end: number
+}
+
+/**
+ * DV-3: operations started one after another and awaited only afterwards run at the same time,
+ * so they are drawn like a combinator's branches. A start counts when `f.Result(...)` is the first
+ * use of its variable and sits in this block, not in a branch, a loop or a function literal.
+ * Two or more starts before the first await of any of them make a group, which takes the place
+ * of the first start. Operations between the starts and the awaits stay in the sequence after it.
+ */
+function groupStartedTogether(nodes: WorkflowNode[], starts: FutureStart[], mask: string): void {
+  if (starts.length < 2) return
+  const depth = new Int32Array(mask.length + 1)
+  for (let i = 0; i < mask.length; i++) {
+    depth[i + 1] = depth[i] + (mask[i] === '{' ? 1 : mask[i] === '}' ? -1 : 0)
+  }
+
+  const eligible: Array<{ start: FutureStart; awaitAt: number }> = []
+  for (const start of starts) {
+    // A combinator already took it, or it sits in another block's sequence.
+    if (!nodes.includes(start.node)) continue
+    const reassigned = starts.find((other) => other.name === start.name && other.offset > start.offset)
+    const limit = reassigned ? reassigned.offset : mask.length
+    const use = new RegExp(`(?<![\\w.])${start.name}\\b(\\.Result\\s*\\()?`, 'g')
+    use.lastIndex = start.end
+    const first = use.exec(mask)
+    // The first use must be the await, at the top of this block.
+    if (!first || first.index >= limit || !first[1] || depth[first.index] !== 0) continue
+    eligible.push({ start, awaitAt: first.index })
+  }
+  eligible.sort((a, b) => a.start.offset - b.start.offset)
+
+  for (let from = 0; from < eligible.length; ) {
+    const group = [eligible[from]]
+    let firstAwait = eligible[from].awaitAt
+    for (let next = from + 1; next < eligible.length && eligible[next].start.offset < firstAwait; next++) {
+      group.push(eligible[next])
+      firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+    }
+    from += group.length
+    if (group.length < 2) continue
+
+    const members = group.map((entry) => entry.start.node)
+    const at = nodes.indexOf(members[0])
+    const together: WorkflowNode = {
+      id: nextId('all'),
+      kind: 'promiseAll',
+      label: 'started together',
+      noOperation: true,
+      startedTogether: true,
+      sourceLine: members[0].sourceLine,
+      branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+    }
+    for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+    nodes.splice(at, 0, together)
+  }
 }
 
 /** Strip surrounding quotes from an argument expression. */

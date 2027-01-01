@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { parseFile } from '../parser.js'
 import { TypeScriptParser } from './typescript.js'
-import { buildEdges } from '../graph.js'
+import { buildEdges, type WorkflowEdge, type WorkflowNode } from '../graph.js'
 import { renderMermaid } from '../renderers/mermaid.js'
 
 const parser = new TypeScriptParser()
@@ -475,20 +475,18 @@ describe('TypeScriptParser if/else if/else and try/catch', () => {
   it('emits one condition per clause, in order', () => {
     const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
     assert.deepEqual(conditions, [
-      'on error',
       'order.vip',
       'order.total > 100',
-      'on error',
       'not (order.total < 0)',
     ])
   })
 
   it('sends a catch block that returns to End', () => {
-    assert.ok(edges.includes('on error -> refund [yes]'))
+    assert.ok(edges.includes('try -> refund [error]'))
     assert.ok(edges.includes('refund -> End'))
-    assert.ok(edges.includes('on error -> order.vip [no]'))
-    const catchNode = graph.nodes.find((n) => n.label === 'on error')
-    assert.equal(catchNode?.thenReturns, true)
+    assert.ok(edges.includes('charge -> order.vip'))
+    assert.ok(!edges.includes('refund -> order.vip'))
+    assert.equal(graph.nodes.find((n) => n.label === 'refund')?.exits, true)
   })
 
   it('keeps the else if and else bodies and lets each body rejoin at the next step', () => {
@@ -501,9 +499,9 @@ describe('TypeScriptParser if/else if/else and try/catch', () => {
   })
 
   it('rejoins after a nested try/catch that ends an else if body', () => {
-    assert.ok(edges.includes('notify -> on error'))
-    assert.ok(edges.includes('on error -> log-failure [yes]'))
-    assert.ok(edges.includes('on error -> not (order.total < 0) [no]'))
+    assert.ok(edges.includes('try -> notify'))
+    assert.ok(edges.includes('try -> log-failure [error]'))
+    assert.ok(edges.includes('notify -> not (order.total < 0)'))
     assert.ok(edges.includes('log-failure -> not (order.total < 0)'))
     assert.ok(!edges.includes('log-failure -> standard'))
   })
@@ -863,14 +861,14 @@ describe('TypeScriptParser combinators over members started in an enclosing bloc
     assert.ok(!topLevel().includes('charge') && !topLevel().includes('notify'))
   })
 
-  it('keeps the on error condition edges after the members move', () => {
-    const cond = graph.nodes.find((n) => n.kind === 'condition' && n.label === 'on error')!
-    assert.equal(cond.thenCount, 1)
-    assert.deepEqual(edgeLabels('Start'), ['both'])
+  it('keeps the try node and its error edge after the members move', () => {
+    const tryNode = graph.nodes.find((n) => n.kind === 'try')!
+    assert.equal(tryNode.bodyCount, 1)
+    assert.deepEqual(tryNode.catches?.map((c) => [c.label, c.count]), [['error', 1]])
+    assert.deepEqual(edgeLabels('Start'), ['try'])
+    assert.deepEqual(edgeLabels('try'), ['both', 'compensate(error)'])
     assert.deepEqual(edgeLabels('both'), ['charge', 'notify'])
-    const catchEdges = graph.edges.filter((e) => e.from === cond.id).map((e) => `${e.label}>${labelOf(e.to)}`)
-    assert.deepEqual(catchEdges, ['yes>compensate', 'no>event.id'])
-    assert.ok(graph.edges.some((e) => e.from === byLabel('charge').id && e.to === cond.id))
+    assert.ok(graph.edges.some((e) => e.from === byLabel('charge').id && e.to === byLabel('event.id').id))
     assert.ok(graph.edges.some((e) => e.from === byLabel('compensate').id && e.to === byLabel('event.id').id))
   })
 
@@ -944,31 +942,32 @@ describe('TypeScriptParser control flow from the published samples', () => {
     assert.ok(names.indexOf('compensate-release-inventory') > names.indexOf('process-payment'))
     assert.ok(!lines.includes('reserve-inventory -> compensate-release-inventory'))
     assert.ok(lines.includes('reserve-inventory -> process-payment'))
-    // The catch decision is reached from the payment check, and its "no" path (the try returned) ends the run
-    assert.ok(lines.includes('!paymentResult.paymentApproved -> on error [no]'))
-    assert.ok(lines.includes('on error -> loop: const comp of compensations.reverse() [yes]'))
-    assert.ok(lines.includes('on error -> End [no]'))
+    // The try returns at its end, so the run ends there, and the error edge leaves the try for the compensation loop
+    assert.ok(lines.includes('!paymentResult.paymentApproved -> End [yes]'))
+    assert.ok(lines.includes('!paymentResult.paymentApproved -> End [no]'))
+    assert.ok(lines.includes('try -> reserve-inventory'))
+    assert.ok(lines.includes('try -> loop: const comp of compensations.reverse() [error]'))
     // Each compensation goes round the loop again, and the loop ends the run when it's done (DV-29)
     assert.ok(lines.includes('compensate-release-inventory -> loop: const comp of compensations.reverse() [next]'))
     assert.ok(lines.includes('loop: const comp of compensations.reverse() -> End [done]'))
   })
 
   it('draws the same in a handwritten case', () => {
-    assert.ok(flowEdges.includes('charge -> on error'))
-    assert.ok(flowEdges.includes('on error -> loop: const entry of undo [yes]'))
-    assert.ok(flowEdges.includes('on error -> End [no]'))
+    assert.ok(flowEdges.includes('try -> reserve'))
+    assert.ok(flowEdges.includes('try -> loop: const entry of undo [error]'))
+    assert.ok(flowEdges.includes('charge -> End'))
     assert.ok(flowEdges.includes('loop: const entry of undo -> compensate-release'))
     assert.ok(!flowEdges.includes('reserve -> compensate-release'))
     assert.ok(!flowEdges.includes('charge -> compensate-release'))
   })
 
-  it('skips a try with no durable work (payment-processor sample)', () => {
+  it('draws a try whose catch returns without durable work, and skips the parse try inside it (payment-processor sample)', () => {
     const graph = parser.parseFile(paymentProcessor)
-    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label), ['on error'])
-    const lines = edgeLines(graph)
-    assert.ok(lines.includes('wait-for-payment-approval -> on error'))
-    assert.ok(lines.includes('on error -> End [yes]'))
-    assert.ok(lines.includes('on error -> End [no]'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'try').length, 1)
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'condition'), [])
+    assert.deepEqual(graph.edges.map((e) => `${e.from}>${e.to}${e.label ? `:${e.label}` : ''}`), [
+      'node_start>try_2', 'try_2>callback_1', 'try_2>node_end:error', 'callback_1>node_end',
+    ])
   })
 
   it('skips a try with no durable work in a handwritten case', () => {
@@ -1096,6 +1095,246 @@ await context.step('after', async () => 1)`)
   })
 })
 
+// DV-38
+describe('TypeScriptParser try blocks (DV-38)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'typescript_try_blocks.ts'))
+  // Name each node by its label. A try has no label of its own, so it is named by its catch's line.
+  const names = (nodes: WorkflowNode[]) => new Map(nodes.map((n) => [n.id, n.kind === 'try' ? `try@${n.catches![0].sourceLine}` : n.label]))
+  const drawn = (nodes: WorkflowNode[], edges: WorkflowEdge[]) => {
+    const byId = names(nodes)
+    return edges.map((e) => `${byId.get(e.from)}>${byId.get(e.to)}:${e.label ?? ''}${e.style ? `/${e.style}` : ''}`)
+  }
+  /** The edges that leave the nodes of one case. */
+  const caseEdges = (...labels: string[]) => {
+    const byId = names(graph.nodes)
+    return drawn(graph.nodes, graph.edges.filter((e) => labels.includes(byId.get(e.from)!)))
+  }
+  const tryNode = (line: number) => graph.nodes.find((n) => n.kind === 'try' && n.catches![0].sourceLine === line)!
+  const clauses = (line: number) => tryNode(line).catches!.map((c) => [c.label, c.count, c.exits, c.loopJump])
+
+  it('lists the nodes in order: the try, its block, then its catch', () => {
+    assert.deepEqual(
+      graph.nodes.map((n) => n.label),
+      [
+        'Start',
+        'try', 'charge', 'ship', 'refund',
+        'try', 'reserve', 'release',
+        'try', 'notify',
+        'try', 'audit',
+        'event.quick', 'try', 'quick-path', 'quick-fallback',
+        'try', 'lock', 'unlock-early', 'cleanup',
+        'loop: const item of event.items', 'try', 'process', 'skip-item', 'record',
+        'loop: const page of event.pages', 'try', 'fetch-page',
+        'inner',
+        'try', 'outer-work', 'try', 'inner-try', 'inner-catch', 'outer-catch',
+        'on error', 'default-config',
+        'finish',
+        'End',
+      ],
+    )
+  })
+
+  it('draws a catch with work as an error edge from the try, and both paths rejoin', () => {
+    assert.deepEqual(tryNode(9).bodyCount, 2)
+    assert.deepEqual(clauses(9), [['error', 1, undefined, undefined]])
+    assert.deepEqual(caseEdges('try@9', 'charge', 'ship', 'refund'), [
+      'try@9>charge:',
+      'try@9>refund:error',
+      'charge>ship:',
+      'ship>try@16:',
+      'refund>try@16:',
+    ])
+  })
+
+  it('draws a catch that does work and rethrows: its last node ends the run', () => {
+    assert.deepEqual(clauses(16), [['error', 1, undefined, undefined]])
+    assert.equal(graph.nodes.find((n) => n.label === 'release')?.exits, true)
+    assert.deepEqual(caseEdges('try@16', 'reserve', 'release'), [
+      'try@16>reserve:',
+      'try@16>release:error',
+      'reserve>try@24:',
+      'release>End:',
+    ])
+  })
+
+  it('sends the error edge of an empty catch that rethrows to End', () => {
+    assert.deepEqual(clauses(24), [['error', 0, true, undefined]])
+    assert.deepEqual(caseEdges('try@24', 'notify'), [
+      'try@24>notify:',
+      'try@24>End:error',
+      'notify>try@31:',
+    ])
+  })
+
+  it('sends the error edge of an empty catch that swallows past the try', () => {
+    assert.deepEqual(clauses(31), [['error', 0, undefined, undefined]])
+    assert.deepEqual(caseEdges('try@31', 'audit'), [
+      'try@31>audit:',
+      'try@31>event.quick:error',
+      'audit>event.quick:',
+    ])
+  })
+
+  it('ends the run at a return at the end of the try block, inside a branch', () => {
+    assert.equal(graph.nodes.find((n) => n.label === 'quick-path')?.exits, true)
+    assert.deepEqual(caseEdges('event.quick', 'try@40', 'quick-path', 'quick-fallback'), [
+      'event.quick>try@40:yes',
+      'event.quick>try@48:no',
+      'try@40>quick-path:',
+      'try@40>quick-fallback:error',
+      'quick-path>End:',
+      'quick-fallback>try@48:',
+    ])
+  })
+
+  it('draws finally after both paths', () => {
+    assert.deepEqual(caseEdges('try@48', 'lock', 'unlock-early', 'cleanup'), [
+      'try@48>lock:',
+      'try@48>unlock-early:error',
+      'lock>cleanup:',
+      'unlock-early>cleanup:',
+      'cleanup>loop: const item of event.items:',
+    ])
+  })
+
+  it('sends a catch that continues a loop back to the loop', () => {
+    assert.equal(graph.nodes.find((n) => n.label === 'skip-item')?.loopJump, 'continue')
+    assert.deepEqual(caseEdges('loop: const item of event.items', 'try@58', 'process', 'skip-item', 'record'), [
+      'loop: const item of event.items>try@58:',
+      'loop: const item of event.items>loop: const page of event.pages:done',
+      'try@58>process:',
+      'try@58>skip-item:error',
+      'process>record:',
+      'skip-item>loop: const item of event.items:next/back',
+      'record>loop: const item of event.items:next/back',
+    ])
+  })
+
+  it('sends an empty catch that breaks a loop out of the loop', () => {
+    assert.deepEqual(clauses(69), [['error', 0, undefined, 'break']])
+    assert.deepEqual(caseEdges('loop: const page of event.pages', 'try@69', 'fetch-page'), [
+      'loop: const page of event.pages>try@69:',
+      'loop: const page of event.pages>inner:done',
+      'try@69>fetch-page:',
+      'try@69>inner:error',
+      'fetch-page>loop: const page of event.pages:next/back',
+    ])
+  })
+
+  it('draws a try inside a child context with the same edges', () => {
+    const child = graph.nodes.find((n) => n.label === 'inner')!
+    assert.deepEqual(child.children!.map((n) => n.label), ['try', 'inner-work', 'inner-recover'])
+    assert.deepEqual(drawn(child.children!, buildEdges(child.children!)), [
+      'try@78>inner-work:',
+      'try@78>inner-recover:error',
+    ])
+  })
+
+  it('draws a try inside a try: each error edge leaves its own try', () => {
+    assert.deepEqual(tryNode(91).bodyCount, 4)
+    assert.deepEqual(tryNode(88).bodyCount, 1)
+    assert.deepEqual(caseEdges('try@91', 'outer-work', 'try@88', 'inner-try', 'inner-catch', 'outer-catch'), [
+      'try@91>outer-work:',
+      'try@91>outer-catch:error',
+      'outer-work>try@88:',
+      'try@88>inner-try:',
+      'try@88>inner-catch:error',
+      'inner-try>on error:',
+      'inner-catch>on error:',
+      'outer-catch>on error:',
+    ])
+  })
+
+  it('keeps a catch with work as an on error condition when the try has no durable work', () => {
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'try').length, 10)
+    assert.deepEqual(caseEdges('on error', 'default-config'), [
+      'on error>default-config:yes',
+      'on error>finish:no',
+      'default-config>finish:',
+    ])
+  })
+
+  describe('a catch or block that ends in a guard, and a try with only a finally', () => {
+    const drawnSource = (body: string) => {
+      const dir = mkdtempSync(resolve(tmpdir(), 'dv-try-'))
+      const file = resolve(dir, 'wf.ts')
+      writeFileSync(file, `import { withDurableExecution, type DurableContext } from '@aws/durable-execution-sdk-js'
+export const handler = withDurableExecution(async (event: any, context: DurableContext) => {
+${body}
+})
+`)
+      try {
+        const built = parser.parseFile(file)
+        const byId = new Map(built.nodes.map((n) => [n.id, n.kind === 'try' ? 'try' : n.label]))
+        return built.edges.map((e) => `${byId.get(e.from)}>${byId.get(e.to)}:${e.label ?? ''}`)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+
+    it('ends the run after a guard at the end of a try block that returns', () => {
+      assert.deepEqual(drawnSource(`  try {
+    await context.step('a', async () => 1)
+    if (event.bad) return 1
+    return 2
+  } catch (e) {
+    await context.step('b', async () => 1)
+  }
+  await context.step('d', async () => 1)`), [
+        'Start>try:', 'try>a:', 'try>b:error', 'a>event.bad:', 'event.bad>End:yes', 'event.bad>End:no', 'b>d:', 'd>End:',
+      ])
+    })
+
+    it('draws a try with a finally and no catch as its operations', () => {
+      assert.deepEqual(drawnSource(`  try {
+    await context.step('a', async () => 1)
+  } finally {
+    await context.step('b', async () => 1)
+  }`), ['Start>a:', 'a>b:', 'b>End:'])
+    })
+  })
+
+  it('draws every edge once, from Start to End', () => {
+    const lines = drawn(graph.nodes, graph.edges)
+    assert.equal(new Set(lines).size, lines.length)
+    assert.equal(lines[0], 'Start>try@9:')
+    assert.equal(lines[lines.length - 1], 'finish>End:')
+  })
+})
+
+describe('TypeScriptParser try blocks in published samples (DV-38)', () => {
+  const published = resolve(fixturesDir, 'published/serverless-patterns')
+  const drawn = (file: string) => {
+    const graph = parser.parseFile(resolve(published, file))
+    const byId = new Map(graph.nodes.map((n) => [n.id, n.kind === 'try' ? 'try' : n.label]))
+    return graph.edges.map((e) => `${byId.get(e.from)}>${byId.get(e.to)}:${e.label ?? ''}${e.style ? `/${e.style}` : ''}`)
+  }
+
+  it('draws the saga orchestrator: the try returns, the catch compensates in a loop', () => {
+    assert.deepEqual(drawn('lambda-durable-functions-saga/nodejs/sam/src/orchestrator/index.js'), [
+      'Start>try:',
+      'try>reserveFlight:',
+      'try>loop: let i = completedSteps.length - 1; i >= 0; i--:error',
+      'reserveFlight>reserveHotel:',
+      'reserveHotel>reserveCar:',
+      'reserveCar>End:',
+      'loop: let i = completedSteps.length - 1; i >= 0; i-->cancel_?:',
+      'loop: let i = completedSteps.length - 1; i >= 0; i-->End:done',
+      'cancel_?>loop: let i = completedSteps.length - 1; i >= 0; i--:next/back',
+    ])
+  })
+
+  it('draws the approval workflow: a callback that returns, a catch that returns', () => {
+    assert.deepEqual(drawn('lambda-durable-testing/typescript/sam/src/approval-workflow/index.ts'), [
+      'Start>create-request:',
+      'create-request>try:',
+      'try>approval:',
+      'try>End:error',
+      'approval>End:',
+    ])
+  })
+})
+
 describe('TypeScriptParser branch functions and operation names', () => {
   const nodeLabels = (nodes: { label: string }[]) => nodes.map((n) => n.label)
 
@@ -1127,7 +1366,7 @@ ${body}
     it('chains the operations of each function in its branch', () => {
       const [audio, moderation, summary] = parallel.branches!
       assert.deepEqual(nodeLabels(audio.nodes), ['transcription-result', 'parse-transcript', 'store-transcript'])
-      assert.deepEqual(nodeLabels(moderation.nodes).slice(0, 3), ['publish-toxicity-started', 'detect-toxicity', 'publish-toxicity-finished'])
+      assert.deepEqual(nodeLabels(moderation.nodes).slice(0, 4), ['try', 'publish-toxicity-started', 'detect-toxicity', 'publish-toxicity-finished'])
       assert.deepEqual(nodeLabels(summary.nodes), ['summarize'])
     })
 
@@ -1137,7 +1376,8 @@ ${body}
       assert.ok(lines.includes('transcription-result -> parse-transcript'))
       assert.ok(lines.includes('parse-transcript -> store-transcript'))
       assert.ok(lines.includes('store-transcript -> combine'))
-      assert.ok(lines.includes('parallel -> publish-toxicity-started'))
+      assert.ok(lines.includes('parallel -> try'))
+      assert.ok(lines.includes('try -> publish-toxicity-started'))
       assert.ok(lines.includes('publish-toxicity-started -> detect-toxicity'))
       assert.ok(lines.includes('detect-toxicity -> publish-toxicity-finished'))
       assert.ok(lines.includes('parallel -> summarize'))

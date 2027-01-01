@@ -224,6 +224,7 @@ function genTypeScriptNode(
 
     case 'condition':
     case 'loop':
+    case 'try':
     case 'start':
     case 'end':
       return ''
@@ -947,6 +948,7 @@ function genRustNode(
     case 'agentcore':
     case 'condition':
     case 'loop':
+    case 'try':
     case 'start':
     case 'end':
       return ''
@@ -1158,6 +1160,7 @@ function genGoNode(
     case 'agentcore':
     case 'condition':
     case 'loop':
+    case 'try':
     case 'start':
     case 'end':
       return ''

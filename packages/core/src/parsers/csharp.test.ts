@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CSharpParser } from './csharp.js'
 import { isUnnamed } from '../otel.js'
+import { buildEdges, type WorkflowEdge, type WorkflowNode } from '../graph.js'
 
 const parser = new CSharpParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -413,19 +414,23 @@ describe('CSharpParser if/else if/else and try/catch', () => {
   it('emits one condition per clause, in order', () => {
     const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
     assert.deepEqual(conditions, [
-      'on PaymentException',
       'order.Vip',
       'order.Total > 100',
-      'on NotifyException',
-      'on QueueException',
       'not (order.Items.Count == 0)',
     ])
   })
 
+  it('draws each try as a group with one error edge per catch clause', () => {
+    const tries = graph.nodes.filter((n) => n.kind === 'try')
+    assert.deepEqual(tries.map((n) => n.catches?.map((c) => c.label)), [['PaymentException'], ['NotifyException', 'QueueException']])
+    assert.deepEqual(tries.map((n) => n.bodyCount), [1, 1])
+  })
+
   it('sends a catch block that returns to End', () => {
-    assert.ok(edges.includes('on PaymentException -> refund [yes]'))
+    assert.ok(edges.includes('try -> refund [PaymentException]'))
     assert.ok(edges.includes('refund -> End'))
-    assert.ok(edges.includes('on PaymentException -> order.Vip [no]'))
+    assert.ok(edges.includes('charge -> order.Vip'))
+    assert.ok(!edges.includes('refund -> order.Vip'))
   })
 
   it('lets each if/else if body skip the later branches and rejoin at the next step', () => {
@@ -441,12 +446,12 @@ describe('CSharpParser if/else if/else and try/catch', () => {
 
   it('rejoins correctly from a nested catch chain inside an else if body', () => {
     const join = 'not (order.Items.Count == 0)'
-    assert.ok(edges.includes('notify -> on NotifyException'))
-    assert.ok(edges.includes('on NotifyException -> log-failure [yes]'))
-    assert.ok(edges.includes('on NotifyException -> on QueueException [no]'))
+    assert.ok(edges.includes('discount -> try'))
+    assert.ok(edges.includes('try -> notify'))
+    assert.ok(edges.includes('try -> log-failure [NotifyException]'))
+    assert.ok(edges.includes('try -> log-other [QueueException]'))
+    assert.ok(edges.includes(`notify -> ${join}`))
     assert.ok(edges.includes(`log-failure -> ${join}`))
-    assert.ok(edges.includes('on QueueException -> log-other [yes]'))
-    assert.ok(edges.includes(`on QueueException -> ${join} [no]`))
     assert.ok(edges.includes(`log-other -> ${join}`))
     assert.ok(!edges.includes('log-failure -> log-other'))
     assert.ok(!edges.includes('log-failure -> standard'))
@@ -465,9 +470,9 @@ describe('CSharpParser if/else if/else and try/catch', () => {
 
   it('marks skip counts on conditions followed by later clauses', () => {
     const byLabel = Object.fromEntries(graph.nodes.map((n) => [n.label, n]))
-    assert.equal(byLabel['on PaymentException'].thenReturns, true)
-    assert.equal(byLabel['order.Vip'].thenSkip, 8)
-    assert.equal(byLabel['on NotifyException'].thenSkip, 2)
+    assert.equal(byLabel['order.Vip'].thenSkip, 7)
+    assert.equal(byLabel['order.Total > 100'].thenCount, 5)
+    assert.equal(byLabel['order.Total > 100'].thenSkip, 1)
   })
 
   it('points End at the start of a multi-line return', () => {
@@ -480,8 +485,18 @@ describe('CSharpParser if/else if/else and try/catch', () => {
     const conditionLines = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.sourceLine)
     const lines = readFileSync(fixturePath, 'utf-8').split('\n')
     const headers = conditionLines.map((line) => lines[(line ?? 1) - 1].trim())
-    assert.ok(headers[0].startsWith('catch (PaymentException)'))
-    assert.ok(headers[2].startsWith('else if (order.Total > 100)'))
+    assert.ok(headers[1].startsWith('else if (order.Total > 100)'))
+  })
+
+  it('gives each try the line of its try keyword and each clause the line of its catch', () => {
+    const lines = readFileSync(fixturePath, 'utf-8').split('\n')
+    const text = (line: number | undefined) => lines[(line ?? 1) - 1].trim()
+    const tries = graph.nodes.filter((n) => n.kind === 'try')
+    assert.deepEqual(tries.map((n) => text(n.sourceLine)), ['try', 'try'])
+    assert.deepEqual(
+      tries.flatMap((n) => n.catches ?? []).map((c) => text(c.sourceLine).split(' when')[0]),
+      ['catch (PaymentException)', 'catch (NotifyException)', 'catch (QueueException queueError)'],
+    )
   })
 })
 
@@ -913,15 +928,17 @@ describe('CSharpParser combinator members started in an enclosing block', () => 
     const [combinator] = combinators
     assert.deepEqual(combinator.branches?.map((b) => b.name), ['charge-card', 'notify-customer'])
     assert.ok(!topLabels.includes('charge-card') && !topLabels.includes('notify-customer'))
-    const cond = graph.nodes.find((node) => node.label === 'on Exception')
-    assert.equal(cond?.thenCount, 1)
-    assert.ok(graph.nodes.indexOf(combinator) < graph.nodes.indexOf(cond!))
-    assert.ok(edges.includes('Task.WhenAll -> charge-card'), edges.join('\n'))
+    const group = graph.nodes.find((node) => node.kind === 'try')
+    assert.equal(group?.bodyCount, 1)
+    assert.deepEqual(group?.catches?.map((clause) => [clause.label, clause.count]), [['Exception', 1]])
+    assert.ok(graph.nodes.indexOf(group!) < graph.nodes.indexOf(combinator))
+    assert.ok(graph.nodes.indexOf(combinator) < graph.nodes.findIndex((node) => node.label === 'compensate'))
+    assert.ok(edges.includes('try -> Task.WhenAll'), edges.join('\n'))
+    assert.ok(edges.includes('Task.WhenAll -> charge-card'))
     assert.ok(edges.includes('Task.WhenAll -> notify-customer'))
-    assert.ok(edges.includes('charge-card -> on Exception'))
-    assert.ok(edges.includes('notify-customer -> on Exception'))
-    assert.ok(edges.includes('on Exception -> compensate [yes]'))
-    assert.ok(edges.includes('on Exception -> order.Urgent [no]'))
+    assert.ok(edges.includes('try -> compensate [Exception]'))
+    assert.ok(edges.includes('charge-card -> order.Urgent'))
+    assert.ok(edges.includes('notify-customer -> order.Urgent'))
     assert.ok(edges.includes('compensate -> order.Urgent'))
   })
 
@@ -960,10 +977,10 @@ describe('CSharpParser combinator members started in an enclosing block', () => 
     const combinator = combinators[4]
     assert.deepEqual(combinator.branches?.map((b) => b.name), ['reserve-stock', 'hold-payment'])
     assert.ok(!topLabels.includes('reserve-stock'))
-    assert.ok(edges.includes('reserve-stock -> on Exception'))
-    assert.ok(edges.includes('hold-payment -> on Exception'))
-    assert.ok(edges.includes('on Exception -> release [yes]'))
-    assert.ok(edges.includes('on Exception -> End [no]') || edges.some((line) => line.startsWith('on Exception -> ') && line.endsWith('[no]')))
+    assert.ok(edges.includes('reserve-stock -> End'))
+    assert.ok(edges.includes('hold-payment -> End'))
+    assert.ok(edges.includes('try -> release [Exception]'))
+    assert.ok(edges.includes('release -> End'))
   })
 })
 
@@ -1035,14 +1052,18 @@ describe('CSharpParser try and catch (DV-24)', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTryCatch.cs'))
     const edges = edgeLines(graph)
     assert.deepEqual(graph.nodes.map((node) => node.label), [
-      'Start', 'page-oncall', 'await-ack', 'resolve-incident', 'on StepException', 'escalate', 'close', 'End',
+      'Start', 'page-oncall', 'try', 'await-ack', 'resolve-incident', 'escalate', 'close', 'End',
     ])
-    assert.ok(edges.includes('resolve-incident -> End'), edges.join('\n'))
-    assert.ok(!edges.includes('resolve-incident -> on StepException'))
-    assert.ok(edges.includes('resolve-incident -> on StepException [error]'))
-    assert.ok(edges.includes('on StepException -> escalate [yes]'))
-    assert.ok(edges.includes('on StepException -> End [no]'))
-    assert.ok(edges.includes('escalate -> close'))
+    assert.deepEqual(edges, [
+      'Start -> page-oncall',
+      'page-oncall -> try',
+      'try -> await-ack',
+      'try -> escalate [StepException]',
+      'await-ack -> resolve-incident',
+      'resolve-incident -> End',
+      'escalate -> close',
+      'close -> End',
+    ])
   })
 
   it('draws no decision for a try with no durable work', () => {
@@ -1055,14 +1076,14 @@ describe('CSharpParser try and catch (DV-24)', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'CSharpCatchOnly.cs'))
     const edges = edgeLines(graph)
     assert.deepEqual(graph.nodes.map((node) => node.label), [
-      'Start', 'reserve', 'charge', 'on Exception', 'release-inventory', 'ship', 'End',
+      'Start', 'try', 'reserve', 'charge', 'release-inventory', 'ship', 'End',
     ])
     assert.deepEqual(edges, [
-      'Start -> reserve',
+      'Start -> try',
+      'try -> reserve',
+      'try -> release-inventory [Exception]',
       'reserve -> charge',
-      'charge -> on Exception',
-      'on Exception -> release-inventory [yes]',
-      'on Exception -> ship [no]',
+      'charge -> ship',
       'release-inventory -> End',
       'ship -> End',
     ])
@@ -1134,5 +1155,185 @@ describe('CSharpParser unnamed operations (DV-33) and interpolated names (DV-8)'
 
   it('keeps the function name as the target of an unnamed invoke', () => {
     assert.deepEqual(operations.filter((n) => n.kind === 'invoke').map((n) => n.target), ['fn-arn', 'fn-arn'])
+  })
+})
+
+/** Edges as `from>to:label` strings. A try node is named `try(<its first operation>)`; a back edge ends in `~back`. */
+function groupEdges(nodes: WorkflowNode[], edges: WorkflowEdge[]): string[] {
+  const names = new Map<string, string>()
+  nodes.forEach((node, index) => names.set(node.id, node.kind === 'try' ? `try(${nodes[index + 1].label})` : node.label))
+  return edges.map((edge) => `${names.get(edge.from)}>${names.get(edge.to)}${edge.label ? `:${edge.label}` : ''}${edge.style === 'back' ? '~back' : ''}`)
+}
+
+describe('CSharpParser try blocks (DV-38)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTryBlocks.cs'))
+  const edges = groupEdges(graph.nodes, graph.edges)
+  const tries = graph.nodes.filter((node) => node.kind === 'try')
+  const summary = (node: WorkflowNode) => `${node.bodyCount}:${(node.catches ?? []).map((clause) => `${clause.label}/${clause.count}${clause.exits ? '/exits' : ''}${clause.loopJump ? `/${clause.loopJump}` : ''}`).join(',')}`
+
+  it('emits the try node, its block and its clauses flat, in source order', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start',
+      'try', 'charge', 'capture', 'refund',
+      'try', 'reserve', 'release',
+      'try', 'pack',
+      'try', 'notify',
+      'try', 'sync', 'retry-sync', 'fallback',
+      'try', 'audit', 'flag', 'cleanup',
+      'loop: var item in order.Items',
+      'try', 'process-item',
+      'try', 'price-item', 'quarantine-item',
+      'record-item',
+      'order.Express',
+      'try', 'express', 'standard',
+      'inspect',
+      'try', 'try', 'label', 'relabel', 'manifest', 'cancel',
+      'on FormatException', 'repair-address',
+      'try', 'complete', 'escalate',
+      'End',
+    ])
+    assert.deepEqual(tries.map(summary), [
+      '2:PaymentException/1',
+      '1:StockException/1',
+      '1:PackException/0/exits',
+      '1:NotifyException/0',
+      '1:TimeoutException/1,SyncException/0,error/1',
+      '1:AuditException/1',
+      '1:ItemException/0/continue',
+      '1:PriceException/1',
+      '1:CarrierException/1',
+      '4:ManifestException/1',
+      '1:LabelException/1',
+      '1:CompleteException/1',
+    ])
+  })
+
+  it('draws no try node for a try with no durable work, and keeps a catch with work as a condition', () => {
+    const cond = graph.nodes.find((node) => node.label === 'on FormatException')
+    assert.equal(cond?.kind, 'condition')
+    assert.equal(cond?.thenCount, 1)
+    assert.ok(edges.includes('manifest>on FormatException'))
+    assert.ok(edges.includes('cancel>on FormatException'))
+    assert.ok(edges.includes('on FormatException>repair-address:yes'))
+    assert.ok(edges.includes('on FormatException>try(complete):no'))
+    assert.ok(edges.includes('repair-address>try(complete)'))
+  })
+
+  it('draws one catch with work, carrying on after the try', () => {
+    assert.deepEqual(edges.slice(0, 7), [
+      'Start>try(charge)',
+      'try(charge)>charge',
+      'try(charge)>refund:PaymentException',
+      'charge>capture',
+      'capture>try(reserve)',
+      'refund>try(reserve)',
+      'try(reserve)>reserve',
+    ])
+  })
+
+  it('draws a catch that rethrows after work as an end of the run', () => {
+    assert.ok(edges.includes('try(reserve)>release:StockException'))
+    assert.ok(edges.includes('reserve>try(pack)'))
+    assert.ok(edges.includes('release>End'))
+    assert.ok(!edges.includes('release>try(pack)'))
+    assert.equal(graph.nodes.find((node) => node.label === 'release')?.exits, true)
+  })
+
+  it('sends an empty catch that rethrows to End, and one that swallows past the try', () => {
+    assert.ok(edges.includes('try(pack)>End:PackException'))
+    assert.ok(edges.includes('pack>try(notify)'))
+    assert.ok(edges.includes('try(notify)>try(sync):NotifyException'))
+    assert.ok(edges.includes('notify>try(sync)'))
+  })
+
+  it('draws one error edge per clause, each carrying on past the later ones', () => {
+    assert.deepEqual(edges.filter((edge) => /^(try\(sync\)|sync|retry-sync|fallback)>/.test(edge)), [
+      'try(sync)>sync',
+      'try(sync)>retry-sync:TimeoutException',
+      'try(sync)>try(audit):SyncException',
+      'try(sync)>fallback:error',
+      'sync>try(audit)',
+      'retry-sync>try(audit)',
+      'fallback>try(audit)',
+    ])
+  })
+
+  it('puts the finally nodes after the try, on both paths', () => {
+    assert.deepEqual(edges.filter((edge) => /^(try\(audit\)|audit|flag|cleanup)>/.test(edge)), [
+      'try(audit)>audit',
+      'try(audit)>flag:AuditException',
+      'audit>cleanup',
+      'flag>cleanup',
+      'cleanup>loop: var item in order.Items',
+    ])
+    const marked = ['audit', 'flag', 'cleanup'].map((label) => graph.nodes.find((node) => node.label === label)?.exits)
+    assert.deepEqual(marked, [undefined, undefined, undefined])
+  })
+
+  it('draws a try in a loop, with a catch that continues', () => {
+    const loop = 'loop: var item in order.Items'
+    assert.equal(graph.nodes.find((node) => node.kind === 'loop')?.bodyCount, 6)
+    assert.deepEqual(edges.filter((edge) => /^(loop: var item in order.Items|try\(process-item\)|try\(price-item\)|process-item|price-item|quarantine-item|record-item)>/.test(edge)), [
+      `${loop}>try(process-item)`,
+      `${loop}>order.Express:done`,
+      'try(process-item)>process-item',
+      `try(process-item)>${loop}:ItemException~back`,
+      'process-item>try(price-item)',
+      'try(price-item)>price-item',
+      'try(price-item)>quarantine-item:PriceException',
+      'price-item>record-item',
+      `quarantine-item>${loop}:next~back`,
+      `record-item>${loop}:next~back`,
+    ])
+    const quarantine = graph.nodes.find((node) => node.label === 'quarantine-item')
+    assert.equal(quarantine?.exits, true)
+    assert.equal(quarantine?.loopJump, 'continue')
+  })
+
+  it('draws a try in a branch that carries on past the branch', () => {
+    assert.equal(graph.nodes.find((node) => node.label === 'order.Express')?.thenCount, 3)
+    assert.deepEqual(edges.filter((edge) => /^(order.Express|try\(express\)|express|standard)>/.test(edge)), [
+      'order.Express>try(express):yes',
+      'order.Express>inspect:no',
+      'try(express)>express',
+      'try(express)>standard:CarrierException',
+      'express>inspect',
+      'standard>inspect',
+    ])
+  })
+
+  it('draws a try in a child context', () => {
+    const child = graph.nodes.find((node) => node.kind === 'runInChildContext')
+    assert.deepEqual(child?.children?.map((node) => node.label), ['try', 'scan', 'rescan'])
+    assert.equal(child?.children?.[0].bodyCount, 1)
+    assert.deepEqual(groupEdges(child!.children!, buildEdges(child!.children!)), [
+      'try(scan)>scan',
+      'try(scan)>rescan:ScanException',
+    ])
+    assert.ok(edges.includes('inspect>try(try)'))
+  })
+
+  it('draws a nested try, carried past the outer catch', () => {
+    assert.deepEqual(edges.filter((edge) => /^(try\(try\)|try\(label\)|label|relabel|manifest|cancel)>/.test(edge)), [
+      'try(try)>try(label)',
+      'try(try)>cancel:ManifestException',
+      'try(label)>label',
+      'try(label)>relabel:LabelException',
+      'label>manifest',
+      'relabel>manifest',
+      'manifest>on FormatException',
+      'cancel>on FormatException',
+    ])
+  })
+
+  it('ends the run at a return at the end of the try block', () => {
+    assert.deepEqual(edges.slice(-4), [
+      'try(complete)>complete',
+      'try(complete)>escalate:CompleteException',
+      'complete>End',
+      'escalate>End',
+    ])
+    assert.equal(graph.nodes.find((node) => node.label === 'complete')?.exits, true)
+    assert.equal(graph.nodes.find((node) => node.label === 'escalate')?.exits, undefined)
   })
 })

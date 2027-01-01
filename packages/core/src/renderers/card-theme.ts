@@ -64,6 +64,8 @@ export function cardGroupForKind(kind: NodeKind): CardGroup {
       return 'condition'
     case 'loop':
       return 'loop'
+    case 'try':
+      return 'condition'
     case 'microvm':
       return 'microvm'
     case 'agentcore':
@@ -92,6 +94,7 @@ export const CARD_KIND_LABEL: Record<NodeKind, string> = {
   promiseAllSettled: 'All settled',
   condition: 'Condition',
   loop: 'Loop',
+  try: 'Try',
   microvm: 'MicroVM',
   agentcore: 'AgentCore',
 }
@@ -108,6 +111,7 @@ export function cardKindLabel(node: WorkflowNode): string {
     if (node.subType === 'AgentcoreSessionJob') return 'AgentCore job'
     return 'AgentCore'
   }
+  if (node.startedTogether) return 'Started together'
   return CARD_KIND_LABEL[node.kind]
 }
 

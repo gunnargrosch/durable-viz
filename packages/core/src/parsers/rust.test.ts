@@ -597,7 +597,7 @@ describe('RustParser combinators', () => {
 
   it('sets noOperation only on join!', () => {
     const flagged = graph.nodes.filter((n) => n.noOperation).map((n) => n.label)
-    assert.deepEqual(flagged, ['join!'])
+    assert.deepEqual(flagged, ['join!', 'started together'])
   })
 
   it('keeps a combinator without branches when its list is filled by a loop', () => {
@@ -611,10 +611,13 @@ describe('RustParser combinators', () => {
     assert.deepEqual(branchLabels('wrap-up'), ['archive-order'])
   })
 
-  it('leaves spawned handles awaited one by one as plain steps', () => {
+  it('draws spawned handles awaited one by one as started together (DV-3)', () => {
     const labels = graph.nodes.map((n) => n.label)
-    assert.ok(labels.includes('tally-a'))
-    assert.ok(labels.includes('tally-b'))
+    assert.ok(!labels.includes('tally-a'))
+    assert.ok(!labels.includes('tally-b'))
+    const together = combinator('started together')
+    assert.equal(together.startedTogether, true)
+    assert.deepEqual(branchLabels('started together'), ['tally-a', 'tally-b'])
   })
 
   it('never drops an operation: every step in the fixture appears once', () => {
@@ -817,5 +820,122 @@ describe('RustParser an operation in an if or match expression (DV-27)', () => {
     assert.ok(edges.includes('event.tier.as_str() is not "gold" | "silver" -> price-default [yes]'))
     assert.ok(edges.includes('event.tier.as_str() is not "gold" | "silver" -> ship [no]'))
     assert.ok(edges.includes('price-gold -> ship'))
+  })
+})
+
+describe('RustParser operations started together (DV-3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_started_together.rs'))
+  const groups = graph.nodes.filter((n) => n.startedTogether)
+  const branchNames = (node: { branches?: { name: string }[] }) => (node.branches ?? []).map((b) => b.name)
+  const edgePairs = (g: typeof graph) => g.edges.map((e) => `${e.from}>${e.to}`)
+  const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label
+
+  it('draws two child contexts started one after another as one started together node', () => {
+    const node = groups[0]
+    assert.equal(node.kind, 'promiseAll')
+    assert.equal(node.label, 'started together')
+    assert.equal(node.noOperation, true)
+    assert.equal(node.startedTogether, true)
+    assert.deepEqual(branchNames(node), ['payment-workflow', 'inventory-workflow'])
+    assert.ok((node.branches ?? []).every((b) => !b.dynamic && b.nodes.length === 1 && b.nodes[0].kind === 'runInChildContext'))
+    assert.deepEqual(node.branches?.[0].nodes[0].children?.map((c) => c.label), ['charge-card'])
+    assert.equal(node.sourceLine, 13)
+  })
+
+  it('puts the node where the first one starts and takes the operations out of the sequence', () => {
+    const top = graph.nodes.map((n) => n.label)
+    assert.deepEqual(top.slice(0, 5), ['Start', 'prepare', 'started together', 'started together', 'audit'])
+    for (const member of ['payment-workflow', 'inventory-workflow', 'fetch-quote', 'cool-down', 'score-risk', 'ship', 'notify']) {
+      assert.ok(!top.includes(member), `${member} should only be in a branch`)
+    }
+  })
+
+  it('groups a step, a wait and an invoke', () => {
+    const node = groups[1]
+    assert.deepEqual(branchNames(node), ['fetch-quote', 'cool-down', 'score-risk'])
+    assert.deepEqual((node.branches ?? []).map((b) => b.nodes[0].kind), ['step', 'wait', 'invoke'])
+    assert.equal(node.branches?.[2].nodes[0].target, 'risk-scorer')
+  })
+
+  it('keeps one operation started early and awaited late alone as a plain node', () => {
+    const audit = graph.nodes.find((n) => n.label === 'audit')
+    assert.equal(audit?.kind, 'step')
+    assert.ok(graph.nodes.some((n) => n.label === 'record'))
+    assert.ok(!groups.some((g) => branchNames(g).includes('audit')))
+  })
+
+  it('does not draw an operation twice when a combinator takes it', () => {
+    const joined = graph.nodes.find((n) => n.label === 'join!')
+    assert.deepEqual(branchNames(joined ?? {}), ['left', 'right'])
+    assert.equal(joined?.startedTogether, undefined)
+    assert.ok(!groups.some((g) => branchNames(g).some((name) => ['left', 'right', 'extra'].includes(name))))
+    assert.equal(graph.nodes.filter((n) => n.label === 'extra').length, 1)
+  })
+
+  it('draws an operation between the starts and the awaits in sequence after the group', () => {
+    const node = groups[2]
+    assert.deepEqual(branchNames(node), ['ship', 'notify'])
+    const top = graph.nodes.map((n) => n.id)
+    assert.equal(labelOf(top[top.indexOf(node.id) + 1]), 'meanwhile')
+  })
+
+  it('draws a started together group inside a child context', () => {
+    const fulfil = graph.nodes.find((n) => n.label === 'fulfil')
+    assert.equal(fulfil?.children?.length, 1)
+    const inner = fulfil?.children?.[0]
+    assert.equal(inner?.startedTogether, true)
+    assert.deepEqual(branchNames(inner ?? {}), ['inner-a', 'inner-b'])
+  })
+
+  it('leaves an operation that is awaited inside a branch as it is', () => {
+    const top = graph.nodes.map((n) => n.label)
+    assert.ok(top.includes('maybe-a') && top.includes('maybe-b'))
+    assert.equal(groups.length, 3)
+  })
+
+  it('wires the edges through each group', () => {
+    const all: { id: string; label: string }[] = []
+    const collect = (list: typeof graph.nodes): void => {
+      for (const n of list) {
+        all.push(n)
+        collect(n.children ?? [])
+        for (const b of n.branches ?? []) collect(b.nodes)
+      }
+    }
+    collect(graph.nodes)
+    const id = (label: string) => all.find((n) => n.label === label)?.id ?? `missing ${label}`
+    const first = groups[0].id
+    const second = groups[1].id
+    const third = groups[2].id
+    assert.deepEqual(edgePairs(graph), [
+      `node_start>${id('prepare')}`,
+      `${id('prepare')}>${first}`,
+      `${first}>${id('payment-workflow')}`,
+      `${id('payment-workflow')}>${second}`,
+      `${first}>${id('inventory-workflow')}`,
+      `${id('inventory-workflow')}>${second}`,
+      `${second}>${id('fetch-quote')}`,
+      `${id('fetch-quote')}>${id('audit')}`,
+      `${second}>${id('cool-down')}`,
+      `${id('cool-down')}>${id('audit')}`,
+      `${second}>${id('score-risk')}`,
+      `${id('score-risk')}>${id('audit')}`,
+      `${id('audit')}>${id('record')}`,
+      `${id('record')}>${id('extra')}`,
+      `${id('extra')}>${id('join!')}`,
+      `${id('join!')}>${id('left')}`,
+      `${id('left')}>${third}`,
+      `${id('join!')}>${id('right')}`,
+      `${id('right')}>${third}`,
+      `${third}>${id('ship')}`,
+      `${id('ship')}>${id('meanwhile')}`,
+      `${third}>${id('notify')}`,
+      `${id('notify')}>${id('meanwhile')}`,
+      `${id('meanwhile')}>${id('fulfil')}`,
+      `${id('fulfil')}>${id('maybe-a')}`,
+      `${id('maybe-a')}>${id('maybe-b')}`,
+      `${id('maybe-b')}>${id('finish')}`,
+      `${id('finish')}>node_end`,
+    ])
   })
 })

@@ -54,28 +54,31 @@ describe('Java try-with-resources', () => {
     assert.ok(sourceLines[(parallel?.sourceLine ?? 1) - 1].includes('ctx.parallel('))
   })
 
-  it('keeps the catch as a condition that goes to End, and the steps around it', () => {
-    const labels = new Map(graph.nodes.map((node) => [node.id, node.label]))
+  it('draws the try as a group whose error edge goes to the catch, and the steps around it (DV-38)', () => {
+    const labels = new Map(graph.nodes.map((node) => [node.id, node.kind === 'try' ? 'try' : node.label]))
     const edges = graph.edges.map((e) => `${labels.get(e.from)} -> ${labels.get(e.to)}${e.label ? ` [${e.label}]` : ''}`)
     assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['load', 'recover', 'finish'])
-    assert.ok(edges.includes('on Exception -> recover [yes]'))
+    assert.ok(!graph.nodes.some((n) => n.kind === 'condition'))
+    assert.ok(edges.includes('load -> try'))
+    assert.ok(edges.includes('try -> analyze'))
+    assert.ok(edges.includes('try -> recover [Exception]'))
     assert.ok(edges.includes('recover -> End'))
-    assert.ok(edges.includes('on Exception -> finish [no]'))
+    assert.equal(edges.filter((edge) => edge.endsWith('-> finish')).length, 2)
   })
 })
 
-describe('a condition whose then-branch ends with a loop', () => {
+describe('a try whose catch clause ends with a loop', () => {
   const graph = parseFile(resolve(fixturesDir, 'python_except_loop.py'))
   const labels = new Map(graph.nodes.map((node) => [node.id, node.label]))
   const edges = graph.edges.map((e) => `${labels.get(e.from)} -> ${labels.get(e.to)}${e.label ? ` [${e.label}]` : ''}`)
 
-  it('sends the no path past the loop to End, not into the loop', () => {
-    assert.ok(edges.includes('on Exception -> End [no]'), edges.join('\n'))
-    assert.ok(!edges.some((edge) => edge.startsWith('on Exception -> loop') && edge.endsWith('[no]')))
+  it('sends the normal path past the loop to End, not into the loop', () => {
+    assert.ok(edges.includes('work -> End'), edges.join('\n'))
+    assert.ok(!edges.some((edge) => edge.startsWith('work -> loop')))
   })
 
-  it('still enters the loop on yes and leaves it to End', () => {
-    assert.ok(edges.some((edge) => edge.startsWith('on Exception -> loop') && edge.endsWith('[yes]')))
+  it('enters the loop on the error edge and leaves it to End', () => {
+    assert.ok(edges.some((edge) => edge.startsWith('try -> loop') && edge.endsWith('[Exception]')))
     assert.ok(edges.some((edge) => edge.startsWith('loop') && edge.endsWith('-> End [done]')))
   })
 })

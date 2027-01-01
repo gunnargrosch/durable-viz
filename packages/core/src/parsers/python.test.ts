@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { parseFile } from '../parser.js'
 import { PythonParser } from './python.js'
 import { isUnnamed } from '../otel.js'
+import { buildEdges, type WorkflowEdge, type WorkflowNode } from '../graph.js'
 
 const parser = new PythonParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -380,19 +381,13 @@ describe('PythonParser if/elif/else and try/except', () => {
 
   it('emits one condition per clause, in order', () => {
     const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
-    assert.deepEqual(conditions, [
-      'on PaymentError',
-      'order["vip"]',
-      'order["total"] > 100',
-      'on NotifyError',
-      'on QueueError, TimeoutError',
-    ])
+    assert.deepEqual(conditions, ['order["vip"]', 'order["total"] > 100'])
   })
 
   it('sends an except block that returns to End', () => {
-    assert.ok(edges.includes('on PaymentError -> refund [yes]'))
+    assert.ok(edges.includes('try -> refund [PaymentError]'))
     assert.ok(edges.includes('refund -> End'))
-    assert.ok(edges.includes('on PaymentError -> order["vip"] [no]'))
+    assert.ok(edges.includes('charge -> order["vip"]'))
   })
 
   it('lets each if/elif body skip the later branches and rejoin at the next step', () => {
@@ -405,12 +400,13 @@ describe('PythonParser if/elif/else and try/except', () => {
   })
 
   it('rejoins after a nested except chain that ends an elif body', () => {
-    assert.ok(edges.includes('notify -> on NotifyError'))
-    assert.ok(edges.includes('on NotifyError -> log-failure [yes]'))
-    assert.ok(edges.includes('on NotifyError -> on QueueError, TimeoutError [no]'))
+    assert.ok(edges.includes('discount -> try'))
+    assert.ok(edges.includes('try -> notify'))
+    assert.ok(edges.includes('try -> log-failure [NotifyError]'))
+    assert.ok(edges.includes('try -> log-other [QueueError, TimeoutError]'))
+    assert.ok(edges.includes('notify -> finish'))
     assert.ok(edges.includes('log-failure -> finish'))
     assert.ok(edges.includes('log-other -> finish'))
-    assert.ok(edges.includes('on QueueError, TimeoutError -> finish [no]'))
     assert.ok(!edges.includes('log-failure -> standard'))
   })
 
@@ -661,7 +657,7 @@ function flowEdges(graph: ReturnType<PythonParser['parseFile']>): string[] {
 }
 
 const operationLabels = (graph: ReturnType<PythonParser['parseFile']>) =>
-  graph.nodes.filter((n) => !['start', 'end', 'condition', 'loop'].includes(n.kind)).map((n) => n.label)
+  graph.nodes.filter((n) => !['start', 'end', 'condition', 'loop', 'try'].includes(n.kind)).map((n) => n.label)
 
 describe('PythonParser decorators around @durable_execution (DV-19)', () => {
   it('finds a handler with decorators above and below it, with multi-line arguments', () => {
@@ -850,26 +846,26 @@ describe('PythonParser try and except paths (DV-24)', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_try_returns.py'))
     const edges = flowEdges(graph)
     assert.deepEqual(operationLabels(graph), ['wait-for-ack', 'notify', 'resolve-acknowledged', 'resolve-timeout'])
-    assert.ok(edges.includes('notify -> no CallbackError'))
-    assert.ok(edges.includes('no CallbackError -> resolve-acknowledged [yes]'))
-    assert.ok(edges.includes('no CallbackError -> resolve-timeout [no]'))
+    assert.ok(edges.includes('notify -> try'))
+    assert.ok(edges.includes('try -> resolve-acknowledged'))
+    assert.ok(edges.includes('try -> resolve-timeout [CallbackError]'))
     assert.ok(edges.includes('resolve-acknowledged -> End'))
     assert.ok(!edges.includes('resolve-acknowledged -> resolve-timeout'))
   })
 
   it('leaves out the try around json.loads, which has no durable work', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_try_returns.py'))
-    assert.ok(!graph.nodes.some((n) => n.label === 'on ValueError'))
+    assert.ok(!graph.nodes.some((n) => n.label === 'on ValueError' || n.kind === 'try' && n.catches?.some((c) => c.label === 'ValueError')))
     const plain = parser.parseFile(resolve(fixturesDir, 'python_try_no_durable_work.py'))
     assert.deepEqual(plain.nodes.map((n) => n.label), ['Start', 'work', 'End'])
   })
 
-  it('connects the except decision when every path in the try ends the run', () => {
+  it('draws the error edge of a try whose every path ends the run', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_try_all_paths_end.py'))
     const edges = flowEdges(graph)
-    assert.ok(edges.includes('Start -> no Exception'))
-    assert.ok(edges.includes('no Exception -> start [yes]'))
-    assert.ok(edges.includes('no Exception -> End [no]'))
+    assert.ok(edges.includes('Start -> try'))
+    assert.ok(edges.includes('try -> start'))
+    assert.ok(edges.includes('try -> End [Exception]'))
     const reached = new Set(graph.edges.map((e) => e.to))
     for (const node of graph.nodes) {
       if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
@@ -887,19 +883,19 @@ describe('PythonParser try and except paths (DV-24)', () => {
   it('draws resolve-incident on the acknowledged path in the investigation sample', () => {
     const graph = parser.parseFile(fromPatterns('lambda-durable-investigation-escalation/python/sam/src/lambda_function.py'))
     const edges = flowEdges(graph)
-    assert.ok(edges.includes('notify-oncall -> no CallbackError'))
-    assert.ok(edges.includes('no CallbackError -> resolve-incident [yes]'))
-    assert.ok(edges.includes('no CallbackError -> resolve-unacknowledged [no]'))
+    assert.ok(edges.includes('notify-oncall -> try'))
+    assert.ok(edges.includes('try -> resolve-incident'))
+    assert.ok(edges.includes('try -> resolve-unacknowledged [CallbackError]'))
     assert.ok(edges.includes('resolve-incident -> End'))
   })
 
-  it('connects the on Exception decision of the ecs sync handler', () => {
+  it('connects the error edge of the ecs sync handler', () => {
     const graph = parser.parseFile(fromPatterns('lambda-durable-functions-ecs/python/sam/src/sync_handler.py'))
     const reached = new Set(graph.edges.map((e) => e.to))
     for (const node of graph.nodes) {
       if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
     }
-    assert.ok(flowEdges(graph).includes('no Exception -> End [no]'))
+    assert.ok(flowEdges(graph).includes('try -> End [Exception]'))
   })
 
   it('draws the callback error decision of the GitHub runners orchestrator', () => {
@@ -916,8 +912,9 @@ describe('PythonParser saga orchestrator loop (DV-29)', () => {
 
   it('puts the compensation steps in the loop body, in order', () => {
     const loopIndex = graph.nodes.findIndex((n) => n.kind === 'loop')
-    assert.equal(graph.nodes[loopIndex].bodyCount, 4)
-    assert.deepEqual(graph.nodes.slice(loopIndex + 1, loopIndex + 5).map((n) => n.label), [
+    assert.equal(graph.nodes[loopIndex].bodyCount, 5)
+    assert.deepEqual(graph.nodes.slice(loopIndex + 1, loopIndex + 6).map((n) => n.label), [
+      'try',
       'step_name == "payment"',
       'compensate_payment',
       'step_name == "inventory"',
@@ -1160,5 +1157,259 @@ describe('PythonParser unnamed operations (DV-33)', () => {
       'process_item -> wait',
       'wait -> End',
     ])
+  })
+})
+
+/** Edges as `from>to:label~back`, with try nodes named try1, try2 and so on in the order of `nodes`. */
+function tryEdges(nodes: WorkflowNode[], edges: WorkflowEdge[]): string[] {
+  const names = new Map<string, string>()
+  let tries = 0
+  for (const node of nodes) names.set(node.id, node.kind === 'try' ? `try${++tries}` : node.label)
+  return edges.map((edge) => `${names.get(edge.from)}>${names.get(edge.to)}${edge.label ? `:${edge.label}` : ''}${edge.style === 'back' ? '~back' : ''}`)
+}
+
+describe('PythonParser try blocks (DV-38)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_try_blocks.py'))
+  const edges = tryEdges(graph.nodes, graph.edges)
+  const tries = graph.nodes.filter((n) => n.kind === 'try')
+  const describeTry = (index: number) => {
+    const node = tries[index]
+    const start = graph.nodes.indexOf(node)
+    return { body: node.bodyCount, catches: node.catches?.map((c) => [c.label, c.count, c.exits, c.loopJump]), next: graph.nodes[start + 1].label }
+  }
+
+  it('emits the try, its block and each clause as flat nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), [
+      'Start', 'load',
+      'try', 'charge', 'ship', 'refund',
+      'try', 'reserve', 'release',
+      'try', 'audit',
+      'try', 'notify',
+      'try', 'sync', 'log-timeout', 'log-invalid',
+      'try', 'lock', 'confirm-lock', 'back-off', 'unlock',
+      'order["express"]', 'try', 'dispatch', 'reroute',
+      'settle',
+      'loop: item in event["items"]', 'try', 'process', 'stamp', 'quarantine', 'publish',
+      'try', 'open-account', 'try', 'welcome', 'fallback-mail', 'close-account',
+      'on QuoteError', 'default-quote',
+      'finish', 'End',
+    ])
+    assert.equal(tries.length, 10)
+  })
+
+  it('draws one catch with work: an error edge from the try, and every block step before it', () => {
+    assert.deepEqual(describeTry(0), { body: 2, catches: [['PaymentError', 1, undefined, undefined]], next: 'charge' })
+    assert.deepEqual(edges.slice(edges.indexOf('load>try1'), edges.indexOf('try2>reserve')), [
+      'load>try1', 'try1>charge', 'try1>refund:PaymentError', 'charge>ship', 'ship>try2', 'refund>try2',
+    ])
+  })
+
+  it('sends a catch that rethrows after work to End', () => {
+    assert.ok(edges.includes('try2>release:StockError'))
+    assert.ok(edges.includes('release>End'))
+    assert.ok(edges.includes('reserve>try3'))
+    assert.equal(graph.nodes.find((n) => n.label === 'release')?.exits, true)
+  })
+
+  it('sends an empty catch that rethrows to End, and one that swallows past the try', () => {
+    assert.deepEqual(describeTry(2), { body: 1, catches: [['Exception', 0, true, undefined]], next: 'audit' })
+    assert.ok(edges.includes('try3>End:Exception'))
+    assert.deepEqual(describeTry(3), { body: 1, catches: [['Exception', 0, undefined, undefined]], next: 'notify' })
+    assert.ok(edges.includes('try4>try5:Exception'))
+    assert.ok(edges.includes('notify>try5'))
+  })
+
+  it('draws one error edge for each typed clause, with a bare except as error', () => {
+    assert.deepEqual(describeTry(4).catches, [
+      ['TimeoutError, CallbackError', 1, undefined, undefined],
+      ['ValidationError', 1, undefined, undefined],
+      ['error', 0, true, undefined],
+    ])
+    assert.deepEqual(edges.slice(edges.indexOf('try5>sync'), edges.indexOf('try6>lock')), [
+      'try5>sync',
+      'try5>log-timeout:TimeoutError, CallbackError',
+      'try5>log-invalid:ValidationError',
+      'try5>End:error',
+      'sync>try6',
+      'log-timeout>try6',
+      'log-invalid>try6',
+    ])
+  })
+
+  it('puts the else block at the end of the try block and draws finally on both paths', () => {
+    assert.deepEqual(describeTry(5), { body: 2, catches: [['LockError', 1, undefined, undefined]], next: 'lock' })
+    assert.deepEqual(edges.slice(edges.indexOf('try6>lock'), edges.indexOf('unlock>order["express"]')), [
+      'try6>lock', 'try6>back-off:LockError', 'lock>confirm-lock', 'confirm-lock>unlock', 'back-off>unlock',
+    ])
+    assert.ok(edges.includes('unlock>order["express"]'))
+  })
+
+  it('ends the run at a return at the end of the try block, and draws the catch in a branch', () => {
+    assert.equal(graph.nodes.find((n) => n.label === 'dispatch')?.exits, true)
+    assert.deepEqual(describeTry(6), { body: 1, catches: [['DispatchError', 1, undefined, undefined]], next: 'dispatch' })
+    assert.deepEqual(edges.slice(edges.indexOf('order["express"]>try7:yes'), edges.indexOf('settle>loop: item in event["items"]')), [
+      'order["express"]>try7:yes',
+      'order["express"]>settle:no',
+      'try7>dispatch',
+      'try7>reroute:DispatchError',
+      'dispatch>End',
+      'reroute>settle',
+    ])
+  })
+
+  it('draws a try inside a child context', () => {
+    const child = graph.nodes.find((n) => n.label === 'settle')
+    assert.ok(child?.children)
+    assert.deepEqual(child.children.map((n) => n.label), ['try', 'capture', 'record', 'void'])
+    const end: WorkflowNode = { id: 'end', kind: 'end', label: 'End' }
+    const childEdges = tryEdges([...child.children, end], buildEdges([...child.children, end]))
+    assert.deepEqual(childEdges, ['try1>capture', 'try1>void:PaymentError', 'capture>record', 'record>End', 'void>End'])
+  })
+
+  it('goes back to the loop from a catch that continues, and from the end of the loop body', () => {
+    assert.deepEqual(describeTry(7), { body: 2, catches: [['ItemError', 1, undefined, undefined]], next: 'process' })
+    assert.equal(graph.nodes.find((n) => n.label === 'quarantine')?.loopJump, 'continue')
+    const loop = 'loop: item in event["items"]'
+    assert.deepEqual(edges.slice(edges.indexOf(`settle>${loop}`), edges.indexOf('try9>open-account')), [
+      `settle>${loop}`,
+      `${loop}>try8`,
+      `${loop}>try9:done`,
+      'try8>process',
+      'try8>quarantine:ItemError',
+      'process>stamp',
+      'stamp>publish',
+      `quarantine>${loop}:next~back`,
+      `publish>${loop}:next~back`,
+    ])
+  })
+
+  it('counts a nested try in the outer block and carries it past the outer clause', () => {
+    assert.deepEqual(describeTry(8), { body: 4, catches: [['AccountError', 1, undefined, undefined]], next: 'open-account' })
+    assert.deepEqual(describeTry(9), { body: 1, catches: [['MailError', 1, undefined, undefined]], next: 'welcome' })
+    assert.deepEqual(edges.slice(edges.indexOf('try9>open-account'), edges.indexOf('on QuoteError>default-quote:yes')), [
+      'try9>open-account',
+      'try9>close-account:AccountError',
+      'open-account>try10',
+      'try10>welcome',
+      'try10>fallback-mail:MailError',
+      'welcome>on QuoteError',
+      'fallback-mail>on QuoteError',
+      'close-account>on QuoteError',
+    ])
+  })
+
+  it('draws a catch with work as an on-error condition when the try has no durable work', () => {
+    assert.equal(graph.nodes.filter((n) => n.label === 'on QuoteError').length, 1)
+    assert.ok(edges.includes('on QuoteError>default-quote:yes'))
+    assert.ok(edges.includes('on QuoteError>finish:no'))
+    assert.ok(edges.includes('default-quote>finish'))
+  })
+
+  it('draws exactly these edges', () => {
+    assert.deepEqual(edges, [
+      'Start>load',
+      'load>try1',
+      'try1>charge',
+      'try1>refund:PaymentError',
+      'charge>ship',
+      'ship>try2',
+      'refund>try2',
+      'try2>reserve',
+      'try2>release:StockError',
+      'reserve>try3',
+      'release>End',
+      'try3>audit',
+      'try3>End:Exception',
+      'audit>try4',
+      'try4>notify',
+      'try4>try5:Exception',
+      'notify>try5',
+      'try5>sync',
+      'try5>log-timeout:TimeoutError, CallbackError',
+      'try5>log-invalid:ValidationError',
+      'try5>End:error',
+      'sync>try6',
+      'log-timeout>try6',
+      'log-invalid>try6',
+      'try6>lock',
+      'try6>back-off:LockError',
+      'lock>confirm-lock',
+      'confirm-lock>unlock',
+      'back-off>unlock',
+      'unlock>order["express"]',
+      'order["express"]>try7:yes',
+      'order["express"]>settle:no',
+      'try7>dispatch',
+      'try7>reroute:DispatchError',
+      'dispatch>End',
+      'reroute>settle',
+      'settle>loop: item in event["items"]',
+      'loop: item in event["items"]>try8',
+      'loop: item in event["items"]>try9:done',
+      'try8>process',
+      'try8>quarantine:ItemError',
+      'process>stamp',
+      'stamp>publish',
+      'quarantine>loop: item in event["items"]:next~back',
+      'publish>loop: item in event["items"]:next~back',
+      'try9>open-account',
+      'try9>close-account:AccountError',
+      'open-account>try10',
+      'try10>welcome',
+      'try10>fallback-mail:MailError',
+      'welcome>on QuoteError',
+      'fallback-mail>on QuoteError',
+      'close-account>on QuoteError',
+      'on QuoteError>default-quote:yes',
+      'on QuoteError>finish:no',
+      'default-quote>finish',
+      'finish>End',
+    ])
+  })
+
+  it('reaches every node', () => {
+    const reached = new Set(graph.edges.map((e) => e.to))
+    for (const node of graph.nodes) {
+      if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
+    }
+  })
+})
+
+describe('PythonParser try blocks in published samples (DV-38)', () => {
+  const edgesOf = (file: string) => {
+    const sample = parser.parseFile(file)
+    return tryEdges(sample.nodes, sample.edges)
+  }
+
+  it('draws the saga orchestrator: the forward steps in one try, the compensation in a loop', () => {
+    const edges = edgesOf(fromPatterns('lambda-durable-saga-python-sam/src/orchestrator.py'))
+    const loop = 'loop: step_name, step_data in reversed(completed_steps)'
+    assert.deepEqual(edges, [
+      'Start>try1',
+      'try1>reserve_inventory',
+      `try1>${loop}:Exception`,
+      'reserve_inventory>process_payment',
+      'process_payment>confirm_order',
+      'confirm_order>End',
+      `${loop}>try2`,
+      `${loop}>End:done`,
+      'try2>step_name == "payment"',
+      `try2>${loop}:Exception~back`,
+      'step_name == "payment">compensate_payment:yes',
+      'step_name == "payment">step_name == "inventory":no',
+      `compensate_payment>${loop}:next~back`,
+      'step_name == "inventory">compensate_inventory:yes',
+      `step_name == "inventory">${loop}:no~back`,
+      `compensate_inventory>${loop}:next~back`,
+    ])
+  })
+
+  it('draws the callback wait of the batch orchestrator inside the try, with the catch ending the run', () => {
+    const edges = edgesOf(fromSamples('Industry Solutions/Software/BedrockBatchInference/batch_orchestrator.py'))
+    assert.ok(edges.includes('submit-job>try1'))
+    assert.ok(edges.includes('try1>wait-for-bedrock'))
+    assert.ok(edges.includes('try1>End:CallbackError'))
+    assert.ok(edges.includes('wait-for-bedrock>read-output'))
+    assert.ok(!edges.some((edge) => edge.includes('on CallbackError')))
   })
 })

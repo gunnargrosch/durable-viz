@@ -17,7 +17,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
 import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
@@ -756,13 +756,14 @@ function extractNodes(
       .map((type) => type.trim())
       .filter(Boolean)
       .join(', ')
-    return types ? `on ${types}` : 'on error'
+    return types || 'error'
   }
 
   /** Read a try block with its catch clauses and optional finally block, starting on line `start`. */
   const readTryChain = (start: number): {
     tryNodes: WorkflowNode[]
     tryReturns: boolean
+    tryJump?: 'continue' | 'break'
     catches: Clause[]
     finallyNodes: WorkflowNode[]
     endOffset: number
@@ -820,7 +821,8 @@ function extractNodes(
       }
       break
     }
-    return { tryNodes, tryReturns: endsWithJump(tryBlock.text), catches, finallyNodes, endOffset }
+    const tryJump = loopJumpOf(tryBlock.text, cursor)
+    return { tryNodes, tryReturns: endsWithJump(tryBlock.text), ...(tryJump ? { tryJump } : {}), catches, finallyNodes, endOffset }
   }
 
   /**
@@ -1224,22 +1226,59 @@ function extractNodes(
       }
     }
 
-    // try / catch / finally: the try body runs inline, each catch becomes a condition
+    // try / catch / finally: a try with durable work is a try node holding the block, with one error
+    // edge per catch clause (DV-38). `finally` follows the whole try.
     if (/^try\s*[({]/.test(line)) {
       const chain = readTryChain(i)
       if (chain) {
-        // A try with no durable work in it has no error path to draw: a catch that only handles
-        // the error (or returns) is not a decision in the workflow.
-        const catches = chain.tryNodes.length === 0
-          ? chain.catches.filter((clause) => clause.nodes.length > 0)
-          : chain.catches
-        const catchNodes = emitClauseChain(catches)
-        // A try block that returns ends that path: only an error reaches the code after it.
-        if (chain.tryNodes.length > 0 && chain.tryReturns) {
-          const lastCondition = [...catchNodes].reverse().find((node) => node.kind === 'condition')
-          if (lastCondition) lastCondition.elseReturns = true
+        if (chain.tryNodes.length === 0) {
+          // A try with no durable work has no error path to draw. A catch that does durable work
+          // still is a decision, so it stays an "on <types>" condition.
+          const withWork = chain.catches
+            .filter((clause) => clause.nodes.length > 0)
+            .map((clause) => ({ ...clause, condition: `on ${clause.condition}` }))
+          nodes.push(...emitClauseChain(withWork), ...chain.finallyNodes)
+        } else if (chain.catches.length === 0) {
+          // A try-with-resources or try/finally with no catch has no error edge to draw.
+          nodes.push(...chain.tryNodes, ...chain.finallyNodes)
+        } else {
+          const blockEnd = chain.tryNodes[chain.tryNodes.length - 1]
+          // The block ends the run (or the loop's turn) when its last statement is a jump.
+          if (chain.tryReturns || chain.tryJump) {
+            if (blockEnd.kind !== 'condition') blockEnd.exits = true
+            if (chain.tryJump && blockEnd.kind !== 'loop') markLoopJump(blockEnd, chain.tryJump)
+          }
+          const catchNodes: WorkflowNode[] = []
+          const clauses: TryCatch[] = chain.catches.map((clause) => {
+            const last = clause.nodes[clause.nodes.length - 1]
+            const entry: TryCatch = { label: clause.condition ?? 'error', count: clause.nodes.length, sourceLine: clause.line }
+            if (clause.loopJump) {
+              if (last) {
+                if (last.kind !== 'loop') markLoopJump(last, clause.loopJump)
+                if (last.kind !== 'condition') last.exits = true
+              } else entry.loopJump = clause.loopJump
+            } else if (clause.returns) {
+              if (last) {
+                if (last.kind !== 'condition') last.exits = true
+              } else entry.exits = true
+            }
+            catchNodes.push(...clause.nodes)
+            return entry
+          })
+          nodes.push(
+            {
+              id: nextId('try'),
+              kind: 'try',
+              label: 'try',
+              bodyCount: chain.tryNodes.length,
+              catches: clauses,
+              sourceLine: absLine,
+            },
+            ...chain.tryNodes,
+            ...catchNodes,
+            ...chain.finallyNodes,
+          )
         }
-        nodes.push(...chain.tryNodes, ...catchNodes, ...chain.finallyNodes)
         i = lineIdxAt(chain.endOffset)
         continue
       }

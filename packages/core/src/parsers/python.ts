@@ -16,8 +16,8 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { HandlerDefaults, WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import type { HandlerDefaults, TryCatch, WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, catchCount, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -489,51 +489,6 @@ function maskPython(source: string): string {
   return out.join('')
 }
 
-/**
- * Whether a block of code always ends the run (`return` or `raise`) when it reaches its end:
- * its last statement is one of those, or an if/elif/else chain whose every clause ends the run.
- * `block` has its comments blanked.
- */
-function blockTerminates(block: string): boolean {
-  const lines = block.split('\n')
-  const indentOf = (line: string) => line.length - line.trimStart().length
-  const isCode = (line: string) => line.trim() !== '' && !/^\s*[)\]}]/.test(line)
-  const first = lines.find((line) => line.trim() !== '')
-  if (first === undefined) return false
-  const base = indentOf(first)
-  // Lines where a statement starts at the block's own indent, with the clause keywords that continue one.
-  const starts: number[] = []
-  lines.forEach((line, index) => {
-    if (isCode(line) && indentOf(line) === base) starts.push(index)
-  })
-  const isClause = (index: number) => /^(?:elif\b|else\b|except\b|finally\b)/.test(lines[index].trim())
-  // The last statement begins at the last start that is not a clause continuing an earlier one.
-  let lastStatement = starts.length - 1
-  while (lastStatement > 0 && isClause(starts[lastStatement])) lastStatement--
-  if (lastStatement < 0) return false
-  const text = lines[starts[lastStatement]].trim()
-  if (/^(?:return|raise)\b/.test(text)) return true
-  if (!/^if\b/.test(text)) return false
-
-  // An if chain ends the run when it has an else and every clause does.
-  const chainStarts = starts.slice(lastStatement)
-  let hasElse = false
-  for (let c = 0; c < chainStarts.length; c++) {
-    const header = lines[chainStarts[c]].trim()
-    if (/^else\b/.test(header)) hasElse = true
-    const inline = header.match(/^(?:if|elif)\b.*?:\s*(\S.*)$/) ?? header.match(/^else\s*:\s*(\S.*)$/)
-    if (inline) {
-      if (!/^(?:return|raise)\b/.test(inline[1])) return false
-      continue
-    }
-    const end = c + 1 < chainStarts.length ? chainStarts[c + 1] : lines.length
-    if (!blockTerminates(lines.slice(chainStarts[c] + 1, end).join('\n'))) return false
-  }
-  return hasElse
-}
-
-
-
 /** The source with every # comment replaced by spaces, so offsets stay the same. */
 function blankComments(source: string): string {
   return source
@@ -830,10 +785,12 @@ function extractNodes(
     line: number
     /** Index in `lines` of the last line of the clause body. */
     endIdx: number
+    /** The last statement of the body, when it spans lines. */
+    lastStatement?: string
   }
 
   const exceptLabel = (raw: string): string => {
-    const types = raw.replace(/\s+as\s+\w+\s*$/, '').replace(/^\(\s*|\s*\)$/g, '').replace(/\s+/g, ' ').trim()
+    const types = raw.replace(/\s+as\s+\w+\s*$/, '').replace(/^\(\s*|\s*\)$/g, '').replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').trim()
     return types ? `on ${types}` : 'on error'
   }
 
@@ -909,6 +866,7 @@ function extractNodes(
         jump: /^(continue|break)\b/.exec(lastCode)?.[1] as 'continue' | 'break' | undefined,
         line: baseLineOffset + index,
         endIdx,
+        lastStatement: lastCode,
       })
       if (header.kind === 'else') break
 
@@ -1000,17 +958,53 @@ function extractNodes(
   /** Names that hold a callback, so `name.result()` in a try is a durable wait. */
   const callbackNames = new Set([...source.matchAll(/(\w+)\s*=\s*\w+\.create_callback\s*\(/g)].map((match) => match[1]))
 
+  /** The last statement of a block, at the block's own indent ('' when it has none). */
+  const lastStatementOf = (block: string): string => {
+    const codeLines = block.split('\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('#'))
+    const bodyIndent = codeLines.length > 0 ? codeLines[0].length - codeLines[0].trimStart().length : 0
+    return [...codeLines].reverse().find((l) => l.length - l.trimStart().length === bodyIndent && !/^\s*[)\]}]/.test(l))?.trim() ?? ''
+  }
+
+  /**
+   * The last node of a flat node list when it is a plain operation at the top level of the list:
+   * not inside a loop body, a branch or a try, and not a condition. A `return` after one of those
+   * cannot be put on a single node.
+   */
+  const lastPlainNode = (list: WorkflowNode[]): WorkflowNode | undefined => {
+    let last: WorkflowNode | undefined
+    let index = 0
+    while (index < list.length) {
+      const node = list[index]
+      let span = 1
+      if (node.kind === 'condition') span = node.thenExits ? 1 : 1 + (node.thenCount ?? 1) + (node.thenSkip ?? 0)
+      else if (node.kind === 'loop') span = 1 + Math.max(node.bodyCount ?? 1, 1)
+      else if (node.kind === 'try') span = 1 + Math.max(node.bodyCount ?? 1, 1) + catchCount(node)
+      last = span === 1 ? node : undefined
+      index += span
+    }
+    return last
+  }
+
+  /** Mark the last operation of `list` as ending the run, or as a `continue` or `break` of the loop around the try. */
+  const markEnd = (list: WorkflowNode[], end: 'exit' | 'continue' | 'break' | undefined): void => {
+    const last = end ? lastPlainNode(list) : undefined
+    if (!last) return
+    last.exits = true
+    if (end !== 'exit') markLoopJump(last, end as 'continue' | 'break')
+  }
+
   /**
    * Read a try block and the except clauses after it that start at line `start`. Returns the nodes
    * to draw for it, or undefined to leave it to the line-by-line scan.
    *
+   * - A try with operations: a try node, the block, then the nodes of each except clause (DV-38).
+   *   Any operation in the block can fail into a clause, so `buildEdges` draws one error edge per
+   *   clause from the try node. The nodes of an `else` clause go at the end of the block.
    * - A try with no durable work and except clauses with none: drawn as nothing.
+   * - A try with no durable work and except clauses with some: left to the line-by-line scan, which
+   *   draws each clause as an "on error" condition.
    * - A try that only waits on a callback, with except clauses that neither do durable work nor
    *   return: a decision on the error, with both paths going on.
-   * - A try that always ends the run, with except clauses that do no durable work: a decision
-   *   before it. "yes" (no error) runs the try's operations and ends the run, "no" (an error)
-   *   goes to what follows, or to End when the except clauses return. Without this the error
-   *   decision would sit after a path that has already ended.
    */
   const readTry = (start: number): { nodes: WorkflowNode[]; endIdx: number } | undefined => {
     const indent = indentOf(start)
@@ -1026,7 +1020,7 @@ function extractNodes(
       nodeCounter = savedCounter
       return undefined
     }
-    const tryNodes = extractNodes(tryBody, contextNames, helpers, new Set(visited), source, baseLineOffset + firstBodyLine, microvm, microvmHandles, flat)
+    const tryNodes = extractNodes(tryBody, contextNames, helpers, new Set(visited), source, baseLineOffset + firstBodyLine, microvm, microvmHandles, flat, loopScope)
     const chain = readClauseChain(next)
     if (!chain) return giveUp()
     const endIdx = chain[chain.length - 1].endIdx
@@ -1048,22 +1042,39 @@ function extractNodes(
       }
     }
 
-    if (tryNodes.length > 0 && !handlerHasNodes && blockTerminates(tryBody)) {
-      const label = `no ${errorTypes}`
-      const cond: WorkflowNode = {
-        id: nextId('cond'),
-        kind: 'condition',
-        label,
-        condition: label,
-        thenCount: tryNodes.length,
-        thenReturns: true,
-        sourceLine: baseLineOffset + start,
-      }
-      if (handlers.every((clause) => clause.returns)) cond.elseReturns = true
-      return { nodes: [cond, ...tryNodes], endIdx }
-    }
+    if (tryNodes.length === 0) return giveUp()
 
-    return giveUp()
+    // The block ends the run when its last statement is a return, and continues or breaks a loop
+    // when it is one of those. A raise is caught by the clauses, so it ends nothing.
+    const elseClause = chain.find((clause) => clause.kind === 'else')
+    const blockNodes = [...tryNodes, ...(elseClause?.nodes ?? [])]
+    const tail = elseClause && elseClause.nodes.length > 0 ? elseClause.lastStatement ?? '' : lastStatementOf(tryBody)
+    markEnd(blockNodes, /^return\b/.test(tail) ? 'exit' : (/^(continue|break)\b/.exec(tail)?.[1] as 'continue' | 'break' | undefined))
+
+    const catches: TryCatch[] = []
+    const clauseNodes: WorkflowNode[] = []
+    for (const clause of handlers) {
+      const label = (clause.condition ?? 'on error').replace(/^on /, '')
+      const catchEnd = clause.jump ?? (clause.returns ? 'exit' : undefined)
+      markEnd(clause.nodes, catchEnd)
+      catches.push({
+        label,
+        count: clause.nodes.length,
+        ...(clause.nodes.length === 0 && catchEnd === 'exit' ? { exits: true } : {}),
+        ...(clause.nodes.length === 0 && clause.jump ? { loopJump: clause.jump } : {}),
+        sourceLine: clause.line,
+      })
+      clauseNodes.push(...clause.nodes)
+    }
+    const tryNode: WorkflowNode = {
+      id: nextId('try'),
+      kind: 'try',
+      label: 'try',
+      bodyCount: blockNodes.length,
+      catches,
+      sourceLine: baseLineOffset + start,
+    }
+    return { nodes: [tryNode, ...blockNodes, ...clauseNodes], endIdx }
   }
 
   /** Build one branch from a parallel/map branch expression: a call, a function name, a lambda or ParallelBranch(...). */

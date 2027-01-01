@@ -29,8 +29,8 @@ import {
   type MethodDeclaration,
   type TryStatement,
 } from 'ts-morph'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
+import { applyHandlerDefaults, catchCount, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -1110,6 +1110,39 @@ function endsRun(body: Node): boolean {
   return last?.getKind() === SyntaxKind.ReturnStatement || last?.getKind() === SyntaxKind.ThrowStatement
 }
 
+/** The last statement of a block or single statement. */
+function lastStatement(body: Node): Node | undefined {
+  const statements = getChildStatements(body)
+  return statements[statements.length - 1]
+}
+
+/**
+ * Mark the last node of a try block or catch clause that ends the run (or jumps a loop), the way a
+ * then-branch that returns is marked. A last node inside a condition's branch, a loop body or a
+ * nested try is left alone: the run does not end there for every path.
+ */
+function markEnd(nodes: WorkflowNode[], jump?: 'continue' | 'break'): void {
+  const spanOf = (node: WorkflowNode): number => {
+    if (node.kind === 'condition' && !node.thenExits) return (node.thenCount ?? 1) + (node.thenSkip ?? 0)
+    if (node.kind === 'loop') return node.bodyCount ?? 0
+    if (node.kind === 'try') return (node.bodyCount ?? 1) + catchCount(node)
+    return 0
+  }
+  // The last top-level unit: a node and the nodes its branch, loop body or try holds.
+  let start = 0
+  for (let i = 0; i < nodes.length; i += 1 + spanOf(nodes[i])) start = i
+  const unit = nodes[start]
+  if (unit.kind === 'condition') {
+    // A guard at the end: carrying on past it ends the run too. An if with work at the end is left
+    // alone: marking its branch as returning would make the block's own jump land on a terminal.
+    if (unit.thenExits && !jump) unit.elseReturns = true
+    return
+  }
+  if (start !== nodes.length - 1) return
+  unit.exits = true
+  if (jump) unit.loopJump = jump
+}
+
 /** Condition text for a label: comments removed, whitespace collapsed. */
 function conditionLabel(expression: Node): string {
   return codeText(expression).replace(/\s+/g, ' ').trim()
@@ -1444,28 +1477,49 @@ function extractFromBlock(
       deferredClosures = new Set([...(outerDeferred ?? []), ...deferred.values()])
       const tryNodes = extractClause(tryStmt.getTryBlock()).nodes
       deferredClosures = outerDeferred
-      nodes.push(...tryNodes)
 
+      let catchNodes: WorkflowNode[] = []
       if (catchClause && catchBlock) {
         calledClosures = deferred.size > 0 ? new Map([...(outerCalled ?? []), ...deferred]) : outerCalled
-        const catchNodes = extractClause(catchBlock).nodes
+        catchNodes = extractClause(catchBlock).nodes
         calledClosures = outerCalled
-        // A try with no durable work and a catch with none has nothing to draw.
-        if (tryNodes.length > 0 || catchNodes.length > 0) {
-          const chain = emitClauseChain([{
-            kind: 'catch',
-            condition: 'on error',
-            nodes: catchNodes,
-            returns: endsRun(catchBlock),
-            line: lineOf(catchClause),
-          }])
-          // A return at the end of the try block ends the run when nothing throws.
-          if (endsRun(tryStmt.getTryBlock())) {
-            const condition = chain.find((node) => node.kind === 'condition')
-            if (condition) condition.elseReturns = true
+      }
+
+      if (tryNodes.length > 0 && catchClause && catchBlock) {
+        // Any operation in the try block can fail into the catch (DV-38): a try node groups the block.
+        const blockEnds = endsRun(tryStmt.getTryBlock())
+        if (blockEnds) markEnd(tryNodes, loopJumpOf(lastStatement(tryStmt.getTryBlock())))
+        const clause: TryCatch = { label: 'error', count: catchNodes.length, sourceLine: lineOf(catchClause) }
+        if (endsRun(catchBlock)) {
+          if (catchNodes.length > 0) markEnd(catchNodes)
+          else clause.exits = true
+        } else {
+          const jump = loopJumpOf(lastStatement(catchBlock))
+          if (jump) {
+            if (catchNodes.length > 0) markEnd(catchNodes, jump)
+            else clause.loopJump = jump
           }
-          nodes.push(...chain)
         }
+        nodes.push({
+          id: nextId('try'),
+          kind: 'try',
+          label: 'try',
+          bodyCount: tryNodes.length,
+          catches: [clause],
+          sourceLine: lineOf(tryStmt),
+        }, ...tryNodes, ...catchNodes)
+      } else if (tryNodes.length > 0) {
+        // try/finally with no catch: nothing catches the error, so nothing to draw but the operations.
+        nodes.push(...tryNodes)
+      } else if (catchClause && catchBlock && catchNodes.length > 0) {
+        // A try with no durable work but a catch with work: the catch stays a branch, so its operations are drawn.
+        nodes.push(...emitClauseChain([{
+          kind: 'catch',
+          condition: 'on error',
+          nodes: catchNodes,
+          returns: endsRun(catchBlock),
+          line: lineOf(catchClause),
+        }]))
       }
       const finallyBlock = tryStmt.getFinallyBlock()
       if (finallyBlock) nodes.push(...extractClause(finallyBlock).nodes)

@@ -390,19 +390,16 @@ describe('JavaParser if / else if / else and try / catch', () => {
   it('emits one condition per clause, in order', () => {
     const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
     assert.deepEqual(conditions, [
-      'on PaymentException',
       'basket.isVip()',
       'basket.getTotal() > 100',
-      'on NotifyException',
-      'on QueueException, TimeoutException',
       'not (basket.isGift())',
     ])
   })
 
   it('sends a catch block that returns to End', () => {
-    assert.ok(edges.includes('on PaymentException -> refund [yes]'))
+    assert.ok(edges.includes('try -> refund [PaymentException]'))
     assert.ok(edges.includes('refund -> End'))
-    assert.ok(edges.includes('on PaymentException -> basket.isVip() [no]'))
+    assert.ok(edges.includes('charge -> basket.isVip()'))
   })
 
   it('lets each if and else if body rejoin at the step after the chain', () => {
@@ -415,12 +412,12 @@ describe('JavaParser if / else if / else and try / catch', () => {
   })
 
   it('rejoins after a nested catch chain that ends an else if body', () => {
-    assert.ok(edges.includes('notify -> on NotifyException'))
-    assert.ok(edges.includes('on NotifyException -> log-failure [yes]'))
-    assert.ok(edges.includes('on NotifyException -> on QueueException, TimeoutException [no]'))
+    assert.ok(edges.includes('try -> notify'))
+    assert.ok(edges.includes('try -> log-failure [NotifyException]'))
+    assert.ok(edges.includes('try -> log-other [QueueException, TimeoutException]'))
+    assert.ok(edges.includes('notify -> not (basket.isGift())'))
     assert.ok(edges.includes('log-failure -> not (basket.isGift())'))
     assert.ok(edges.includes('log-other -> not (basket.isGift())'))
-    assert.ok(edges.includes('on QueueException, TimeoutException -> not (basket.isGift()) [no]'))
     assert.ok(!edges.includes('log-failure -> standard'))
   })
 
@@ -656,15 +653,17 @@ describe('JavaParser combinator members from enclosing blocks', () => {
     const sequence = graph.nodes.filter((n) => n.id !== 'node_start' && n.id !== 'node_end')
     assert.deepEqual(
       sequence.slice(0, 5).map((n) => n.label),
-      ['start', 'allOf', 'on RuntimeException', 'compensate', 'input.isEmpty()'],
+      ['start', 'try', 'allOf', 'compensate', 'input.isEmpty()'],
     )
-    const cond = sequence[2]
-    assert.equal(cond.thenCount, 1)
+    const tryNode = sequence[1]
+    assert.equal(tryNode.kind, 'try')
+    assert.equal(tryNode.bodyCount, 1)
+    assert.deepEqual(tryNode.catches?.map((c) => [c.label, c.count]), [['RuntimeException', 1]])
     const [charge, notify] = combinators[0].branches!.map((b) => b.nodes[0].id)
+    assert.ok(edge(tryNode.id, combinators[0].id))
     assert.ok(edge(combinators[0].id, charge) && edge(combinators[0].id, notify))
-    assert.ok(edge(charge, cond.id) && edge(notify, cond.id))
-    assert.equal(edge(cond.id, byLabel('compensate').id)?.label, 'yes')
-    assert.equal(edge(cond.id, sequence[4].id)?.label, 'no')
+    assert.ok(edge(charge, sequence[4].id) && edge(notify, sequence[4].id))
+    assert.equal(edge(tryNode.id, byLabel('compensate').id)?.label, 'RuntimeException')
     assert.ok(edge(byLabel('compensate').id, sequence[4].id))
   })
 
@@ -690,15 +689,19 @@ describe('JavaParser combinator members from enclosing blocks', () => {
     const loop = graph.nodes.find((n) => n.kind === 'loop')!
     assert.equal(loop.bodyCount, 1)
     assert.ok(graph.nodes.some((n) => n.label === 'in-loop'))
-    assert.ok(edge(loop.id, unresolved.id))
+    const tryNode = graph.nodes[graph.nodes.indexOf(unresolved) - 1]
+    assert.equal(tryNode.kind, 'try')
+    assert.ok(edge(loop.id, tryNode.id))
+    assert.ok(edge(tryNode.id, unresolved.id))
   })
 
   it('mixes an outer member with an inline one', () => {
     assert.deepEqual(branchNames(combinators[5]), ['outer-one', 'inline-one'])
-    const cond = graph.nodes.find((n) => n.label === 'on RuntimeException' && (n.sourceLine ?? 0) > (combinators[5].sourceLine ?? 0))!
-    assert.equal(cond.thenCount, 1)
-    assert.equal(edge(cond.id, byLabel('finish').id)?.label, 'no')
-    assert.equal(edge(cond.id, byLabel('mixed-failed').id)?.label, 'yes')
+    const tryNode = graph.nodes.find((n) => n.kind === 'try' && (n.sourceLine ?? 0) < (combinators[5].sourceLine ?? 0) && graph.nodes.indexOf(n) + 1 === graph.nodes.indexOf(combinators[5]))!
+    assert.equal(tryNode.bodyCount, 1)
+    assert.equal(edge(tryNode.id, combinators[5].id)?.label, undefined)
+    assert.equal(edge(tryNode.id, byLabel('mixed-failed').id)?.label, 'RuntimeException')
+    assert.ok(edge(byLabel('mixed-failed').id, byLabel('finish').id))
   })
 
 })
@@ -783,9 +786,10 @@ describe('JavaParser published samples (aws-samples/serverless-patterns)', () =>
 
     const payment = parser.parseFile(resolve(published, 'errorhandling/ResilientPaymentHandler.java'))
     assert.deepEqual(
-      payment.nodes.filter((n) => n.kind === 'condition').map((n) => n.label),
-      ['on StepInterruptedException', 'on StepFailedException, PaymentGatewayException', 'on StepFailedException, InventoryUnavailableException'],
+      payment.nodes.filter((n) => n.kind === 'try').flatMap((n) => n.catches?.map((c) => c.label) ?? []),
+      ['StepInterruptedException', 'StepFailedException, PaymentGatewayException', 'StepFailedException, InventoryUnavailableException'],
     )
+    assert.ok(!payment.nodes.some((n) => n.kind === 'condition'))
     assert.deepEqual(
       payment.nodes.filter((n) => n.kind === 'step').map((n) => n.label),
       ['validate-payment', 'charge-payment', 'check-payment-status', 'reserve-inventory', 'refund-payment'],
@@ -868,24 +872,20 @@ describe('JavaParser try blocks that return', () => {
   it('sends the try path to End and the error path into the catch', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryReturns.java'))
     const find = (label: string) => graph.nodes.find((n) => n.label === label)!
-    const cond = find('on CallbackException')
+    const tryNode = graph.nodes.find((n) => n.kind === 'try')!
     const end = graph.nodes.find((n) => n.kind === 'end')!
-    assert.ok(graph.edges.find((e) => e.from === find('resolve-incident').id && e.to === cond.id))
-    assert.equal(graph.edges.find((e) => e.from === cond.id && e.to === find('resolve-unacknowledged').id)?.label, 'yes')
-    assert.equal(graph.edges.find((e) => e.from === cond.id && e.to === end.id)?.label, 'no')
+    assert.ok(graph.edges.find((e) => e.from === find('resolve-incident').id && e.to === end.id))
+    assert.equal(graph.edges.find((e) => e.from === tryNode.id && e.to === find('resolve-unacknowledged').id)?.label, 'CallbackException')
     // The operation that only runs from the catch has no edge from the try's operation.
     assert.equal(graph.edges.find((e) => e.from === find('resolve-incident').id && e.to === find('resolve-unacknowledged').id), undefined)
   })
 
   it('connects a catch that only returns to the flow', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryReturnsGuard.java'))
-    const cond = graph.nodes.find((n) => n.kind === 'condition')!
-    const charge = graph.nodes.find((n) => n.label === 'charge')!
-    assert.ok(graph.edges.find((e) => e.from === charge.id && e.to === cond.id))
-    assert.deepEqual(
-      graph.edges.filter((e) => e.from === cond.id).map((e) => e.label).sort(),
-      ['no', 'yes'],
-    )
+    const tryNode = graph.nodes.find((n) => n.kind === 'try')!
+    const end = graph.nodes.find((n) => n.kind === 'end')!
+    assert.equal(graph.edges.find((e) => e.from === tryNode.id && e.to === end.id)?.label, 'StepFailedException')
+    assert.ok(!graph.nodes.some((n) => n.kind === 'condition'))
   })
 
   it('draws no decision for a try with no durable work inside', () => {
@@ -946,5 +946,188 @@ describe('JavaParser continue and break in loops', () => {
 
   it('keeps the steps after the loops', () => {
     assert.ok(find('finish'))
+  })
+})
+
+describe('JavaParser try blocks (DV-38)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaTryBlocks.java'))
+  // A try node is named after the first operation in its block.
+  const nameOf = (nodes: typeof graph.nodes) => new Map(nodes.map((n, i) => [
+    n.id, n.kind === 'try' ? `try:${nodes[i + 1].label}` : n.kind === 'start' ? 'Start' : n.kind === 'end' ? 'End' : n.label,
+  ]))
+  const edgeStrings = (nodes: typeof graph.nodes, edges: typeof graph.edges) => {
+    const names = nameOf(nodes)
+    return edges.map((e) => `${names.get(e.from)}>${names.get(e.to)}${e.label ? `:${e.label}` : ''}`)
+  }
+  const tryOf = (first: string) => graph.nodes.find((n) => n.kind === 'try' && graph.nodes[graph.nodes.indexOf(n) + 1].label === first)!
+  const catchesOf = (first: string) => tryOf(first).catches!.map((c) => [c.label, c.count, c.exits ?? false, c.loopJump ?? null])
+  const node = (label: string) => graph.nodes.find((n) => n.label === label)!
+
+  it('draws every edge of the fixture', () => {
+    assert.deepEqual(edgeStrings(graph.nodes, graph.edges), [
+      'Start>try:load',
+      'try:load>load',
+      'try:load>reject:ValidationException',
+      'load>validate',
+      'validate>try:charge',
+      'reject>try:charge',
+      'try:charge>charge',
+      'try:charge>refund:PaymentException',
+      'charge>try:reserve',
+      'refund>End',
+      'try:reserve>reserve',
+      'try:reserve>End:IllegalStateException',
+      'reserve>try:notify',
+      'try:notify>notify',
+      'try:notify>try:sync:Exception',
+      'notify>try:sync',
+      'try:sync>sync',
+      'try:sync>fallback:TimeoutException, CallbackException',
+      'try:sync>order.isDryRun():RuntimeException',
+      'sync>order.isDryRun()',
+      'fallback>order.isDryRun()',
+      'order.isDryRun()>try:simulate:yes',
+      'order.isDryRun()>try:ship:no',
+      'try:simulate>simulate',
+      'try:simulate>simulate-failed:SimulationException',
+      'simulate>End',
+      'simulate-failed>try:ship',
+      'try:ship>ship',
+      'try:ship>reroute:ShippingException',
+      'ship>release',
+      'reroute>release',
+      'release>loop: Item item : order.getItems()',
+      'loop: Item item : order.getItems()>try:pack',
+      'loop: Item item : order.getItems()>audit:done',
+      'try:pack>pack',
+      'try:pack>flag-item:PackingException',
+      'pack>label',
+      'flag-item>loop: Item item : order.getItems():next',
+      'label>loop: Item item : order.getItems():next',
+      'audit>try:outer',
+      'try:outer>outer',
+      'try:outer>outer-fix:OuterException',
+      'outer>try:inner',
+      'try:inner>inner',
+      'try:inner>inner-fix:InnerException',
+      'inner>on AuditException',
+      'inner-fix>on AuditException',
+      'outer-fix>on AuditException',
+      'on AuditException>audit-fallback:yes',
+      'on AuditException>End:no',
+      'audit-fallback>End',
+    ])
+  })
+
+  it('draws one catch with work as an error edge from the try', () => {
+    assert.equal(tryOf('load').bodyCount, 2)
+    assert.deepEqual(catchesOf('load'), [['ValidationException', 1, false, null]])
+    assert.equal(graph.edges.find((e) => e.from === tryOf('load').id && e.to === node('reject').id)?.label, 'ValidationException')
+  })
+
+  it('ends the run after a catch that works and rethrows', () => {
+    assert.equal(node('refund').exits, true)
+    assert.deepEqual(catchesOf('charge'), [['PaymentException', 1, false, null]])
+  })
+
+  it('sends an empty catch that rethrows to End, and one that swallows past the try', () => {
+    assert.deepEqual(catchesOf('reserve'), [['IllegalStateException', 0, true, null]])
+    assert.deepEqual(catchesOf('notify'), [['Exception', 0, false, null]])
+  })
+
+  it('joins the types of a multi-catch and keeps one clause per catch', () => {
+    assert.deepEqual(catchesOf('sync'), [['TimeoutException, CallbackException', 1, false, null], ['RuntimeException', 0, false, null]])
+  })
+
+  it('marks the last node of a try block that returns', () => {
+    assert.equal(node('simulate').exits, true)
+    assert.equal(node('simulate-failed').exits, undefined)
+  })
+
+  it('follows a try with the finally nodes, unmarked', () => {
+    assert.equal(tryOf('ship').bodyCount, 1)
+    assert.equal(node('release').exits, undefined)
+    assert.ok(graph.edges.some((e) => e.from === node('ship').id && e.to === node('release').id))
+    assert.ok(graph.edges.some((e) => e.from === node('reroute').id && e.to === node('release').id))
+  })
+
+  it('draws a continue in a catch back to the loop', () => {
+    const loop = graph.nodes.find((n) => n.kind === 'loop')!
+    assert.equal(loop.bodyCount, 4)
+    assert.equal(node('flag-item').loopJump, 'continue')
+    assert.equal(node('flag-item').exits, true)
+  })
+
+  it('draws a try inside a child context', () => {
+    const child = graph.nodes.find((n) => n.kind === 'runInChildContext')!
+    assert.deepEqual(child.children!.map((n) => n.kind === 'try' ? `try:${n.bodyCount}:${n.catches![0].label}` : n.label), [
+      'try:1:AuditException', 'audit-write', 'audit-retry',
+    ])
+    assert.deepEqual(edgeStrings(child.children!, buildEdges(child.children!)), [
+      'try:audit-write>audit-write',
+      'try:audit-write>audit-retry:AuditException',
+    ])
+  })
+
+  it('counts a nested try in the bodyCount of the try around it', () => {
+    assert.equal(tryOf('outer').bodyCount, 4)
+    assert.deepEqual(catchesOf('outer'), [['OuterException', 1, false, null]])
+    assert.deepEqual(catchesOf('inner'), [['InnerException', 1, false, null]])
+  })
+
+  it('keeps a catch with work as an "on" condition when the try has no durable work', () => {
+    const cond = graph.nodes.find((n) => n.label === 'on AuditException')!
+    assert.equal(cond.kind, 'condition')
+    assert.equal(cond.thenCount, 1)
+    assert.equal(graph.nodes.filter((n) => n.kind === 'try').length, 10)
+  })
+
+  it('draws the published ResilientPaymentHandler with error edges from the try', () => {
+    const published = parser.parseFile(resolve(
+      fixturesDir,
+      'published/serverless-patterns/lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/errorhandling/ResilientPaymentHandler.java',
+    ))
+    assert.deepEqual(edgeStrings(published.nodes, published.edges), [
+      'Start>validate-payment',
+      'validate-payment>try:charge-payment',
+      'try:charge-payment>charge-payment',
+      'try:charge-payment>check-payment-status:StepInterruptedException',
+      'try:charge-payment>End:StepFailedException, PaymentGatewayException',
+      'charge-payment>try:reserve-inventory',
+      'check-payment-status>End',
+      'try:reserve-inventory>reserve-inventory',
+      'try:reserve-inventory>refund-payment:StepFailedException, InventoryUnavailableException',
+      'reserve-inventory>End',
+      'refund-payment>End',
+    ])
+  })
+
+  it('draws a try-with-resources as a try', () => {
+    const resources = parser.parseFile(resolve(fixturesDir, 'JavaTryWithResources.java'))
+    const tryNode = resources.nodes.find((n) => n.kind === 'try')!
+    assert.ok(tryNode.bodyCount! >= 1)
+    assert.deepEqual(tryNode.catches?.map((c) => [c.label, c.count]), [['Exception', 1]])
+    assert.ok(!resources.nodes.some((n) => n.kind === 'condition'))
+  })
+
+  it('draws no try node for a try with no catch', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'java-try-'))
+    try {
+      const file = resolve(dir, 'Closing.java')
+      writeFileSync(file, `public class Closing extends DurableHandler<Order, String> {
+    public String handleRequest(Order order, DurableContext ctx) {
+        try (var resource = open()) {
+            ctx.step("use", String.class, c -> "a");
+        } finally {
+            ctx.step("close", String.class, c -> "b");
+        }
+        return "ok";
+    }
+}`)
+      const closing = parser.parseFile(file)
+      assert.deepEqual(closing.nodes.map((n) => n.label), ['Start', 'use', 'close', 'End'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

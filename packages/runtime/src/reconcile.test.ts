@@ -343,3 +343,42 @@ describe('reconcile drift', () => {
     assert.ok(!Object.values(overlay.nodes).some((node) => node.status === 'notRun'))
   })
 })
+
+describe('reconcile a try block (DV-38)', () => {
+  const node = (id: string, extra: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, kind: 'step', label: id, ...extra })
+  const nodes: WorkflowNode[] = [
+    node('start', { kind: 'start', label: 'Start' }),
+    node('try', { kind: 'try', label: 'try', bodyCount: 2, catches: [{ label: 'CallbackError', count: 1 }, { label: 'error', count: 0, exits: true }] }),
+    node('a'),
+    node('b'),
+    node('c'),
+    node('after'),
+    node('end', { kind: 'end', label: 'End' }),
+  ]
+  const graph: WorkflowGraph = { name: 'try', nodes, edges: [] }
+  const step = (id: number, name: string, outcome: 'StepSucceeded' | 'StepFailed' | undefined): HistoryEvent[] => [
+    { EventId: id * 2, EventType: 'StepStarted', Id: name, Name: name, SubType: 'Step' },
+    ...(outcome ? [{ EventId: id * 2 + 1, EventType: outcome, Id: name, Name: name, SubType: 'Step' } as HistoryEvent] : []),
+  ]
+  const taken = (events: HistoryEvent[], status: string) => reconcile(graph, foldHistory(events, { Status: status } as ExecutionSummary)).takenEdges.sort()
+
+  it('should take the block and not the error edges when nothing fails', () => {
+    const events = [...step(1, 'a', 'StepSucceeded'), ...step(2, 'b', 'StepSucceeded'), ...step(3, 'after', 'StepSucceeded')]
+    assert.deepEqual(taken(events, 'SUCCEEDED'), ['a->b', 'after->end', 'b->after', 'start->try', 'try->a'])
+  })
+
+  it('should take the error edge into the catch that ran, and not the way on from the operation that failed', () => {
+    const events = [...step(1, 'a', 'StepSucceeded'), ...step(2, 'b', 'StepFailed'), ...step(3, 'c', 'StepSucceeded'), ...step(4, 'after', 'StepSucceeded')]
+    assert.deepEqual(taken(events, 'SUCCEEDED'), ['a->b', 'after->end', 'c->after', 'start->try', 'try->a', 'try->c'])
+  })
+
+  it('should take the error edge of a catch with no durable work when an operation in the block failed', () => {
+    const events = [...step(1, 'a', 'StepFailed')]
+    assert.deepEqual(taken(events, 'FAILED'), ['start->try', 'try->a', 'try->end'])
+  })
+
+  it('should take no error edge while the block is still running', () => {
+    const events = [...step(1, 'a', undefined)]
+    assert.deepEqual(taken(events, 'RUNNING'), ['start->try', 'try->a'])
+  })
+})

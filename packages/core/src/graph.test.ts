@@ -248,3 +248,55 @@ describe('buildEdges loop jumps', () => {
     assert.doesNotMatch(mermaid, /cond_g -->[^\n]*node_end/)
   })
 })
+
+describe('buildEdges with try blocks (DV-38)', () => {
+  const tryNode = (id: string, bodyCount: number, catches: WorkflowNode['catches']) => makeNode(id, 'try', { label: 'try', bodyCount, catches })
+  const sorted = (nodes: WorkflowNode[]) => describeEdges(buildEdges(nodes)).sort()
+
+  it('should send the try block past the catch and every catch clause in by an error edge from the try', () => {
+    const nodes = [start, tryNode('try', 2, [{ label: 'error', count: 1 }]), makeNode('a'), makeNode('b'), makeNode('c'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>b', 'after>end', 'b>after', 'c>after', 'start>try', 'try>a', 'try>c:error'].sort())
+  })
+
+  it('should end the run from a catch that rethrows after its work', () => {
+    const nodes = [start, tryNode('try', 1, [{ label: 'error', count: 1 }]), makeNode('a'), makeNode('c', 'step', { exits: true }), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>after', 'after>end', 'c>end', 'start>try', 'try>a', 'try>c:error'].sort())
+  })
+
+  it('should send a catch with no durable work to End when it rethrows, or past the try when it handles the error', () => {
+    const rethrows = [start, tryNode('try', 1, [{ label: 'error', count: 0, exits: true }]), makeNode('a'), makeNode('after'), end]
+    assert.deepEqual(sorted(rethrows), ['a>after', 'after>end', 'start>try', 'try>a', 'try>end:error'].sort())
+    const handles = [start, tryNode('try', 1, [{ label: 'error', count: 0 }]), makeNode('a'), makeNode('after'), end]
+    assert.deepEqual(sorted(handles), ['a>after', 'after>end', 'start>try', 'try>a', 'try>after:error'].sort())
+  })
+
+  it('should draw one error edge per catch clause, each carrying on past the later ones', () => {
+    const nodes = [start, tryNode('try', 1, [{ label: 'CallbackError', count: 1 }, { label: 'error', count: 2 }]), makeNode('a'), makeNode('c1'), makeNode('c2'), makeNode('c3'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>after', 'after>end', 'c1>after', 'c2>c3', 'c3>after', 'start>try', 'try>a', 'try>c1:CallbackError', 'try>c2:error'].sort())
+  })
+
+  it('should go back to the loop from a try at the end of a loop body', () => {
+    const nodes = [start, loopNode('loop', 3), tryNode('try', 1, [{ label: 'error', count: 1 }]), makeNode('a'), makeNode('c'), end]
+    assert.deepEqual(sorted(nodes), ['a>loop:next~back', 'c>loop:next~back', 'loop>end:done', 'loop>try', 'start>loop', 'try>a', 'try>c:error'].sort())
+  })
+
+  it('should send a catch with no durable work that continues back to the loop', () => {
+    const nodes = [start, loopNode('loop', 3), tryNode('try', 1, [{ label: 'error', count: 0, loopJump: 'continue' }]), makeNode('a'), makeNode('b'), end]
+    assert.deepEqual(sorted(nodes), ['a>b', 'b>loop:next~back', 'loop>end:done', 'loop>try', 'start>loop', 'try>a', 'try>loop:error~back'].sort())
+  })
+
+  it('should end the run from both paths of a try that ends a then-branch that returns', () => {
+    const nodes = [start, makeNode('cond', 'condition', { thenCount: 3, thenReturns: true }), tryNode('try', 1, [{ label: 'error', count: 1 }]), makeNode('a'), makeNode('c'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>end', 'after>end', 'c>end', 'cond>after:no', 'cond>try:yes', 'start>cond', 'try>a', 'try>c:error'].sort())
+  })
+
+  it('should go round a loop at the end of a try block before skipping the catch', () => {
+    const nodes = [start, tryNode('try', 2, [{ label: 'error', count: 1 }]), loopNode('loop', 1), makeNode('a'), makeNode('c'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>loop:next~back', 'after>end', 'c>after', 'loop>a', 'loop>after:done', 'start>try', 'try>c:error', 'try>loop'].sort())
+  })
+
+  it('should carry a nested try past the outer catch', () => {
+    const nodes = [start, tryNode('outer', 3, [{ label: 'error', count: 1 }]), tryNode('inner', 1, [{ label: 'TimeoutError', count: 1 }]), makeNode('a'), makeNode('ic'), makeNode('oc'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>after', 'after>end', 'ic>after', 'inner>a', 'inner>ic:TimeoutError', 'oc>after', 'outer>inner', 'outer>oc:error', 'start>outer'].sort())
+  })
+})

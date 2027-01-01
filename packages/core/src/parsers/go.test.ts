@@ -974,3 +974,151 @@ describe('GoParser if with an initializer (DV-24)', () => {
     ])
   })
 })
+
+describe('GoParser operations started together (DV-3)', () => {
+  const graphOf = (entry: string) => parseEntry('go_started_together.go', entry)
+  const top = (graph: ReturnType<typeof graphOf>) => graph.nodes.map((node) => node.label)
+  const group = (graph: ReturnType<typeof graphOf>) => graph.nodes.find((node) => node.startedTogether)!
+  const members = (node: WorkflowNode) => node.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((n) => n.label) }))
+
+  it('draws two child contexts started and then awaited one at a time as one fan-out', () => {
+    const graph = graphOf('twoChildren')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'ship', 'End'])
+    const node = group(graph)
+    assert.equal(node.kind, 'promiseAll')
+    assert.equal(node.noOperation, true)
+    assert.equal(node.label, 'started together')
+    assert.equal(node.sourceLine, 20)
+    assert.deepEqual(members(node), [
+      { name: 'payment', dynamic: false, nodes: ['payment'] },
+      { name: 'inventory', dynamic: false, nodes: ['inventory'] },
+    ])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['runInChildContext', 'runInChildContext'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> payment',
+      'payment -> ship',
+      'started together -> inventory',
+      'inventory -> ship',
+      'ship -> End',
+    ])
+  })
+
+  it('draws a step, a wait, an invoke and a Go branch together, where the first was started', () => {
+    const graph = graphOf('mixedKinds')
+    assert.deepEqual(top(graph), ['Start', 'validate', 'started together', 'End'])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'charge', dynamic: false, nodes: ['charge'] },
+      { name: 'cool-down', dynamic: false, nodes: ['cool-down'] },
+      { name: 'score', dynamic: false, nodes: ['score'] },
+      { name: 'audit', dynamic: false, nodes: ['audit'] },
+    ])
+    assert.deepEqual(group(graph).branches!.map((branch) => branch.nodes[0].kind), ['step', 'wait', 'invoke', 'runInChildContext'])
+    assert.equal(group(graph).branches![2].nodes[0].target, 'scorer')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> validate',
+      'validate -> started together',
+      'started together -> charge',
+      'charge -> End',
+      'started together -> cool-down',
+      'cool-down -> End',
+      'started together -> score',
+      'score -> End',
+      'started together -> audit',
+      'audit -> End',
+    ])
+  })
+
+  it('keeps one operation started early and awaited late as a plain node', () => {
+    const graph = graphOf('startedAlone')
+    assert.deepEqual(top(graph), ['Start', 'slow', 'prepare', 'End'])
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(edgeLines(graph), ['Start -> slow', 'slow -> prepare', 'prepare -> End'])
+  })
+
+  it('closes the group at the first await among the starts and leaves a later start plain', () => {
+    const graph = graphOf('awaitBetween')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'three', 'End'])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'one', dynamic: false, nodes: ['one'] },
+      { name: 'two', dynamic: false, nodes: ['two'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> one',
+      'one -> three',
+      'started together -> two',
+      'two -> three',
+      'three -> End',
+    ])
+  })
+
+  it('leaves operations passed to a combinator to the combinator', () => {
+    const graph = graphOf('withCombinator')
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(top(graph), ['Start', 'c', 'ab', 'End'])
+    assert.deepEqual(graph.nodes[2].branches!.map((branch) => branch.name), ['a', 'b'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> c',
+      'c -> ab',
+      'ab -> a',
+      'a -> End',
+      'ab -> b',
+      'b -> End',
+    ])
+  })
+
+  it('draws an operation between the starts and the awaits in sequence after the group', () => {
+    const graph = graphOf('inBetween')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'meanwhile', 'End'])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'left', dynamic: false, nodes: ['left'] },
+      { name: 'right', dynamic: false, nodes: ['right'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> left',
+      'left -> meanwhile',
+      'started together -> right',
+      'right -> meanwhile',
+      'meanwhile -> End',
+    ])
+  })
+
+  it('draws a group inside a child context and another inside an if branch', () => {
+    const graph = graphOf('nested')
+    assert.deepEqual(top(graph), ['Start', 'outer', 'order.Mode == "fast"', 'started together', 'End'])
+    const outer = graph.nodes.find((node) => node.label === 'outer')!
+    assert.deepEqual(outer.children!.map((node) => node.label), ['started together'])
+    assert.deepEqual(members(outer.children![0]), [
+      { name: 'x', dynamic: false, nodes: ['x'] },
+      { name: 'y', dynamic: false, nodes: ['y'] },
+    ])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'p', dynamic: false, nodes: ['p'] },
+      { name: 'q', dynamic: false, nodes: ['q'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> outer',
+      'outer -> order.Mode == "fast"',
+      'order.Mode == "fast" -> started together [yes]',
+      'order.Mode == "fast" -> End [no]',
+      'started together -> p',
+      'p -> End',
+      'started together -> q',
+      'q -> End',
+    ])
+  })
+
+  it('leaves operations awaited only in a branch or a loop, or never, as they are', () => {
+    const graph = graphOf('notAwaitedTogether')
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(top(graph), ['Start', 'in-branch', 'in-loop', 'forgotten', 'End'])
+  })
+
+  it('leaves operations started in a loop into a list as they are', () => {
+    const graph = graphOf('loopStarted')
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(top(graph), ['Start', 'loop: range order.IDs', 'each', 'End'])
+  })
+})
