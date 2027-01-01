@@ -88,9 +88,15 @@ jobs:
           fi
         working-directory: packages/cli
 
+  # Trusted Publishing: the job exchanges a GitHub OIDC token for a short-lived Marketplace
+  # credential, so no PAT is stored. It needs a Trusted Publishing policy on the gunnargrosch
+  # publisher for this repository and release.yml, and @vscode/vsce 4 or later (Node.js 22).
   publish-vscode:
     needs: build-and-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v4
@@ -111,8 +117,32 @@ jobs:
         run: pnpm build
 
       - name: Publish to VS Code Marketplace
-        run: npx @vscode/vsce publish --pat ${{ secrets.VSCE_PAT }} --no-dependencies --skip-duplicate
+        run: npx @vscode/vsce@^4 publish --oidc --no-dependencies --skip-duplicate
         working-directory: packages/vscode
+
+  # Its own job, so a Marketplace failure doesn't stop the Open VSX release, or the other way round.
+  # Open VSX uses an Eclipse Foundation token, which the Azure DevOps PAT retirement doesn't affect.
+  publish-openvsx:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build
+        run: pnpm build
 
       - name: Publish to Open VSX Registry
         run: npx ovsx publish -p ${{ secrets.OVSX_PAT }} --no-dependencies --skip-duplicate
