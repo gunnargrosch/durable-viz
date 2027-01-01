@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
-import { browserArgsFromEnv, browserFailureMessage, decodeEntities, exportImage, extractExport, findBrowser, imageFormatFor, parseImageOptions, themeFlag, type ImageOptions } from './image.js'
+import { NoImageError, browserArgsFromEnv, browserFailureMessage, decodeEntities, exportImage, extractExport, findBrowser, imageFormatFor, parseImageOptions, themeFlag, type ImageOptions } from './image.js'
 import { UsageError } from './platform.js'
 import { FAKE_IMAGE_BYTES, writeFakeBrowser } from './test-helpers.js'
 
@@ -43,8 +43,10 @@ describe('extractExport', () => {
     assert.throws(() => extractExport(dom), (err: Error) => err.message === 'Can\'t draw "a" <b> & c')
   })
 
-  it('throws when the page produced nothing', () => {
+  it('throws when the page produced nothing, as an error that can be tried again', () => {
+    assert.throws(() => extractExport('<html><body></body></html>'), NoImageError)
     assert.throws(() => extractExport('<html><body></body></html>'), /did not produce an image/)
+    assert.throws(() => extractExport('<pre id="durable-viz-export" data-error="x"></pre>'), (err: Error) => !(err instanceof NoImageError))
   })
 })
 
@@ -122,7 +124,10 @@ describe('exportImage', { skip: onWindows }, () => {
   after(() => rmSync(fake.dir, { recursive: true, force: true }))
   let out: string
   let logged: string[]
+  let warned: string[]
   const originalLog = console.log
+  const originalError = console.error
+  const calls = () => (existsSync(fake.callsFile) ? readFileSync(fake.callsFile, 'utf-8').trim().split('\n').length : 0)
 
   // The profile directory the browser was given lives inside the work directory the CLI created.
   const workDirOfLastRun = () => {
@@ -136,11 +141,15 @@ describe('exportImage', { skip: onWindows }, () => {
     delete process.env.FAKE_MODE
     out = mkdtempSync(resolve(tmpdir(), 'dv-out-'))
     logged = []
+    warned = []
+    rmSync(fake.callsFile, { force: true })
     console.log = (...args: unknown[]) => { logged.push(args.join(' ')) }
+    console.error = (...args: unknown[]) => { warned.push(args.join(' ')) }
   })
 
   afterEach(() => {
     console.log = originalLog
+    console.error = originalError
     if (saved.browser === undefined) delete process.env.DURABLE_VIZ_BROWSER
     else process.env.DURABLE_VIZ_BROWSER = saved.browser
     if (saved.mode === undefined) delete process.env.FAKE_MODE
@@ -186,6 +195,35 @@ describe('exportImage', { skip: onWindows }, () => {
     const target = resolve(out, 'd.png')
     await assert.rejects(exportImage('<html></html>', target, PNG), /The diagram did not render\./)
     assert.equal(existsSync(target), false)
+  })
+
+  it('tries once more when the page produced no image, and keeps stdout to the Wrote line', async () => {
+    process.env.FAKE_MODE = 'missing-once'
+    const target = resolve(out, 'd.png')
+    await exportImage('<html>page</html>', target, PNG)
+    assert.equal(calls(), 2)
+    assert.deepEqual(readFileSync(target), FAKE_IMAGE_BYTES)
+    assert.deepEqual(logged, [`Wrote PNG: ${target}`])
+    assert.deepEqual(warned, ['The browser produced no image. Trying once more.'])
+    assert.ok(readFileSync(fake.argsFile, 'utf-8').includes('profile-2'), 'the second try gets a fresh browser profile')
+  })
+
+  it('gives up after the second try when the page never produces an image', async () => {
+    process.env.FAKE_MODE = 'missing'
+    const target = resolve(out, 'd.png')
+    await assert.rejects(exportImage('<html></html>', target, PNG), /did not produce an image/)
+    assert.equal(calls(), 2)
+    assert.equal(existsSync(target), false)
+  })
+
+  it('does not try again after a page error or a browser crash, which would fail the same way', async () => {
+    for (const mode of ['error', 'crash']) {
+      rmSync(fake.callsFile, { force: true })
+      process.env.FAKE_MODE = mode
+      await assert.rejects(exportImage('<html></html>', resolve(out, 'd.png'), PNG))
+      assert.equal(calls(), 1, mode)
+    }
+    assert.deepEqual(warned, [])
   })
 
   it('reports a page that produced nothing', async () => {

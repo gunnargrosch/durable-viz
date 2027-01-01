@@ -76,7 +76,7 @@ durable-viz handler.ts
 durable-viz handler.ts --open
 ```
 
-**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
+**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
 
 ```shell
 durable-viz handler.ts --image diagram.png

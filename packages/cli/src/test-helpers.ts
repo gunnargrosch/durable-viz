@@ -4,28 +4,32 @@ import { resolve } from 'node:path'
 
 /**
  * A stand-in for Chrome: a shell script that records its arguments, copies the page it was
- * given, and prints a DOM. FAKE_MODE picks what the DOM holds: ok (default), error, missing, crash or sandbox.
+ * given, and prints a DOM. FAKE_MODE picks what the DOM holds: ok (default), error, missing, missing-once (nothing on the first call), crash or sandbox. Each call adds a line to callsFile.
  */
-export function writeFakeBrowser(): { dir: string; path: string; argsFile: string; pageCopy: string } {
+export function writeFakeBrowser(): { dir: string; path: string; argsFile: string; pageCopy: string; callsFile: string } {
   const dir = mkdtempSync(resolve(tmpdir(), 'dv-fake-browser-'))
   const path = resolve(dir, 'fake-browser')
   const argsFile = resolve(dir, 'args.txt')
+  const callsFile = resolve(dir, 'calls.txt')
   const pageCopy = resolve(dir, 'page-copy.html')
   const payload = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0xff]).toString('base64')
   writeFileSync(path, `#!/bin/sh
 printf '%s\\n' "$@" > '${argsFile}'
+echo call >> '${callsFile}'
+calls=$(wc -l < '${callsFile}')
 for a; do last="$a"; done
 cp "\${last#file://}" '${pageCopy}'
 case "\${FAKE_MODE:-ok}" in
   ok) echo '<html><body><pre id="durable-viz-export">${payload}</pre></body></html>' ;;
   error) echo '<html><body><pre id="durable-viz-export" data-error="The diagram did not render."></pre></body></html>' ;;
   missing) echo '<html><body></body></html>' ;;
+  missing-once) if [ "$calls" -eq 1 ]; then echo '<html><body></body></html>'; else echo '<html><body><pre id="durable-viz-export">${payload}</pre></body></html>'; fi ;;
   crash) echo 'Fatal: no display' >&2; exit 1 ;;
   sandbox) echo '[1:1:0101/000000.000000:ERROR:zygote_host_impl_linux.cc(90)] Running as root without --no-sandbox is not supported.' >&2; echo 'second line' >&2; exit 1 ;;
 esac
 `)
   chmodSync(path, 0o755)
-  return { dir, path, argsFile, pageCopy }
+  return { dir, path, argsFile, pageCopy, callsFile }
 }
 
 /** The bytes the fake browser returns in ok mode. */

@@ -140,9 +140,15 @@ export function decodeEntities(text: string): string {
 }
 
 /** Read the image the page put in the dumped DOM. Throws the page's own error when the export failed. */
+/**
+ * The page never ran its export. That happens when the Mermaid module from the CDN doesn't load,
+ * which is often a one-off network failure, so exportImage tries once more.
+ */
+export class NoImageError extends Error {}
+
 export function extractExport(dom: string): Buffer {
   const match = /<pre id="durable-viz-export"([^>]*)>([^<]*)<\/pre>/.exec(dom)
-  if (!match) throw new Error('The browser did not produce an image. Check that it can reach cdn.jsdelivr.net, which serves Mermaid.')
+  if (!match) throw new NoImageError('The browser did not produce an image. Check that it can reach cdn.jsdelivr.net, which serves Mermaid.')
   const errorAttr = /data-error="([^"]*)"/.exec(match[1])
   if (errorAttr) throw new Error(decodeEntities(errorAttr[1]))
   return Buffer.from(match[2].trim(), 'base64')
@@ -163,7 +169,7 @@ export async function exportImage(html: string, outPath: string, image: ImageOpt
     const toBrowserPath = (p: string) => (windowsBrowser && isWSL() ? execSync(`wslpath -w ${JSON.stringify(p)}`).toString().trim() : p)
     // Encode the path, so a temp directory with a space, # or % in it still loads.
     const pageUrl = windowsBrowser && isWSL() ? `file:///${encodeURI(toBrowserPath(pagePath).replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F')}` : pathToFileURL(pagePath).href
-    const stdout = await new Promise<string>((done, fail) => {
+    const render = (attempt: number) => new Promise<string>((done, fail) => {
       execFile(
         browser,
         [
@@ -171,7 +177,7 @@ export async function exportImage(html: string, outPath: string, image: ImageOpt
           '--disable-gpu',
           '--hide-scrollbars',
           '--no-first-run',
-          `--user-data-dir=${toBrowserPath(resolve(workDir, 'profile'))}`,
+          `--user-data-dir=${toBrowserPath(resolve(workDir, `profile-${attempt}`))}`,
           '--virtual-time-budget=30000',
           ...extraArgs,
           // After the extra flags: Chrome keeps the last --blink-settings, so --theme always wins.
@@ -187,7 +193,16 @@ export async function exportImage(html: string, outPath: string, image: ImageOpt
         },
       )
     })
-    const data = extractExport(stdout)
+    let data: Buffer
+    try {
+      data = extractExport(await render(1))
+    } catch (error) {
+      // Only a page that produced nothing is tried again. A page error, a crash and the
+      // timeout would fail the same way a second time.
+      if (!(error instanceof NoImageError)) throw error
+      console.error('The browser produced no image. Trying once more.')
+      data = extractExport(await render(2))
+    }
     mkdirSync(dirname(resolve(outPath)), { recursive: true })
     writeFileSync(outPath, data)
     console.log(`Wrote ${image.format.toUpperCase()}: ${resolve(outPath)}`)
