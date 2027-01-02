@@ -197,6 +197,7 @@ Options:
   -n, --name <name>             Override the workflow name
   --json                        Output the raw workflow graph as JSON
   -o, --open                    Open the diagram in your browser
+  --live                        With --open and a deployed run, keep the page up to date while the run goes
   -i, --image <file>            Write the diagram to a .png or .svg file with headless Chrome, Edge or Chromium
   --theme <theme>               Colors for --image, light or dark (default: light)
   --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
@@ -321,6 +322,17 @@ npx durable-viz --function orders --list-executions --status FAILED --limit 5 --
 ```
 
 `--function` takes a name or a function ARN. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. Pick an ARN from the list and pass it to `--durable-execution-arn`.
+
+To watch a run that's still going, add `--live` to `--open`. The CLI starts a small web server on `127.0.0.1` (a random free port, reachable only from your machine), opens the page from it, and keeps running:
+
+```shell
+npx durable-viz src/handler.ts --durable-execution-arn <arn> --open --live
+npx durable-viz src/handler.ts --function orders --open --live
+```
+
+The banner shows **Live**. The page asks the CLI for the run every 5 seconds, slowing to every 30 seconds while nothing changes, and redraws in place, so your zoom and an open details panel stay. It stops when the run finishes, shows that it did, and the CLI exits with code 0. Press Ctrl-C to stop earlier. With `--function`, it follows the execution it picked at the start, not newer ones. A run that's already finished is drawn once, as without `--live`. If a read fails, for example because an SSO session expired, the page shows the message and tries again every 30 seconds.
+
+`--live` only works with `--open` and a deployed run, not with `--history` (a saved file), `--json` or `--image`. It reads the run with the same calls as the page without it (`lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and `lambda:GetFunctionConfiguration`), so it needs no new permissions and changes nothing in your account. The server answers only `GET /` and `GET /update`, and only for requests addressed to `127.0.0.1` or `localhost`.
 
 Credentials come from the same chain as the AWS CLI: `--profile`, then `AWS_PROFILE`, environment variables, SSO and assume-role profiles. The region comes from the execution or function ARN. For a function name, it comes from `--region`, `AWS_REGION` or the profile. If you pass `--region` and it doesn't match the ARN, the command stops with an error.
 

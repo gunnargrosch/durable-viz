@@ -28,6 +28,7 @@ Options:
   -n, --name <name>             Override the workflow name
   --json                        Output the raw workflow graph as JSON
   -o, --open                    Open the diagram in your browser
+  --live                        With --open and a deployed run, keep the page up to date while the run goes
   -i, --image <file>            Write the diagram to a .png or .svg file with headless Chrome, Edge or Chromium
   --theme <theme>               Colors for --image, light or dark (default: light)
   --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
@@ -56,11 +57,12 @@ durable-viz handler.ts --durable-execution-arn <arn> --open
 durable-viz --durable-execution-arn <arn> --open        # the run on its own
 durable-viz handler.ts --history history.json --open    # from a saved history
 durable-viz handler.ts --function orders --open         # the newest run of a function
+durable-viz handler.ts --durable-execution-arn <arn> --open --live   # follow a running execution
 durable-viz handler.ts --function orders --status FAILED --image failed-run.png
 durable-viz --function orders --list-executions         # the newest runs, with their ARNs
 ```
 
-In the browser, click a node to see each run of it, its attempts and errors, or click Start, End or **Details** for the execution itself. Without `--open` or `--json` you get a text summary. Credentials and region work like the AWS CLI. `--function` takes a name or a function ARN, draws the newest execution, and says on stderr which one it picked. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. The views are read-only and need `lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and, for the deploy time, `lambda:GetFunctionConfiguration`. `--function` and `--list-executions` also need `lambda:ListDurableExecutionsByFunction`. See the [main README](https://github.com/gunnargrosch/durable-viz#deployed-executions) for details.
+In the browser, click a node to see each run of it, its attempts and errors, or click Start, End or **Details** for the execution itself. Without `--open` or `--json` you get a text summary. Credentials and region work like the AWS CLI. `--function` takes a name or a function ARN, draws the newest execution, and says on stderr which one it picked. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. `--open --live` serves the page on `127.0.0.1` and keeps it up to date while the run goes (every 5 to 30 seconds), until the run finishes or you press Ctrl-C. It needs a deployed run, not `--history`. The views are read-only and need `lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and, for the deploy time, `lambda:GetFunctionConfiguration`. `--function` and `--list-executions` also need `lambda:ListDurableExecutionsByFunction`. See the [main README](https://github.com/gunnargrosch/durable-viz#deployed-executions) for details.
 
 ## Output Formats
 

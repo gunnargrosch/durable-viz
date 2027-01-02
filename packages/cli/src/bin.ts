@@ -7,6 +7,7 @@ import { version } from '../package.json'
 import { UsageError, getTempDir } from './platform.js'
 import { DEFAULT_PNG_SCALE, exportImage, parseImageOptions, type ImageOptions } from './image.js'
 import { openInBrowser } from './open.js'
+import { checkLiveOptions, hashSignature, startLiveServer, type LiveFrame } from './live.js'
 import { SKILL_TEXT, SKILL_VERSION } from './skill.js'
 import { describeChosenExecution, describeNoExecutions, formatExecutionList, functionArnRegion, parseExecutionRequest, type ExecutionRequest } from './executions.js'
 
@@ -22,7 +23,15 @@ interface RunPage {
 
 type DateFormat = 'locale' | 'iso'
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry): string {
+/** A page that follows its run: The run's signature as the page has it, and the delay before its first read. */
+interface LivePage {
+  since: string
+  delayMs: number
+  /** How long the page waits before it tries again after a failed read. */
+  retryMs: number
+}
+
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -190,6 +199,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
     </div>
   </header>
   ${run?.banner ?? ''}
+  ${live ? '<div class="run-live-error" id="live-error" hidden></div>' : ''}
   <div class="diagram-container" id="container">
     <div class="diagram-wrapper" id="wrapper">
       <pre class="mermaid">
@@ -470,7 +480,7 @@ ${run.panelScript}
     }` : ''}
 
     function getMermaidSource() { return classicRaw; }
-    const jsonSource = document.getElementById('graph-json').textContent;
+    let jsonSource = document.getElementById('graph-json').textContent;
     const otelSource = ${JSON.stringify(otelTree ?? '')};
     const sourcePanel = document.getElementById('source-panel');
     const sourceContent = document.getElementById('source-content');
@@ -492,6 +502,64 @@ ${run.panelScript}
       if (visible) sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
     };
 
+    ${live ? `// Live following: The CLI serves this page and answers /update with the newest drawing. It is swapped in
+    // off screen, so pan, zoom and an open details panel stay, as in the VS Code panel.
+    let liveSince = ${JSON.stringify(live.since)};
+    let liveDelay = ${live.delayMs};
+    let liveRenders = 0;
+    const liveError = document.getElementById('live-error');
+    function showLiveError(message) {
+      liveError.textContent = message ? 'Could not read the run: ' + message + '. Trying again.' : '';
+      liveError.hidden = !message;
+    }
+    async function applyUpdate(update) {
+      const banner = document.querySelector('.run-banner');
+      if (banner) {
+        banner.outerHTML = update.banner;
+        const details = document.getElementById('execution-details');
+        if (details) details.onclick = () => window.durableVizDetails.show('__execution');
+        window.durableVizDetails.formatTimes();
+      }
+      // Keep the direction the page shows, in case the toggle and the update crossed.
+      const direction = mermaidRaw.startsWith('graph LR') ? 'graph LR' : 'graph TD';
+      mermaidRaw = update.mermaid.replace(/^graph (TD|LR)/, direction);
+      classicRaw = update.classicMermaid.replace(/^graph (TD|LR)/, direction);
+      jsonSource = update.graphJson;
+      if (sourcePanel.classList.contains('visible')) {
+        sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
+      }
+      try {
+        const { svg, bindFunctions } = await mermaid.render('dv-live-' + (++liveRenders), mermaidRaw);
+        const mermaidEl = wrapper.querySelector('.mermaid');
+        mermaidEl.innerHTML = svg;
+        mermaidEl.setAttribute('data-processed', 'true');
+        if (bindFunctions) bindFunctions(mermaidEl);
+      } catch (error) {
+        console.error('durable-viz: live update failed to render', error);
+      }
+      window.durableVizDetails.update(update.details);
+    }
+    async function livePoll() {
+      let next = ${live.retryMs};
+      try {
+        const response = await fetch('/update?since=' + encodeURIComponent(liveSince) + '&delay=' + liveDelay, { cache: 'no-store' });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || 'HTTP ' + response.status);
+        showLiveError('');
+        if (body.changed && body.update) await applyUpdate(body.update);
+        liveSince = body.signature;
+        liveDelay = body.nextDelayMs;
+        next = body.nextDelayMs;
+        // Polling stops with the run. The server has sent the final state, and the CLI ends.
+        if (!body.active) { document.body.dataset.live = 'finished'; return; }
+      } catch (error) {
+        showLiveError(error && error.message || String(error));
+      }
+      setTimeout(livePoll, next);
+    }
+    document.body.dataset.live = 'following';
+    setTimeout(livePoll, liveDelay);` : ''}
+
     setTimeout(() => {
       fitToView();
       wrapper.classList.add('ready');
@@ -507,6 +575,7 @@ interface CliOptions {
   name?: string
   json?: boolean
   open?: boolean
+  live?: boolean
   image?: string
   theme?: string
   scale?: string
@@ -637,6 +706,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
   }
   if (file === '') throw new UsageError('The handler file path is an empty string.')
   const request = parseExecutionRequest(options, file)
+  checkLiveOptions(options)
   const wantsRun = Boolean(options.durableExecutionArn || options.history || request.kind === 'newest')
 
   const image = parseImageOptions(options)
@@ -671,48 +741,153 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
   }
 
   const runtime = await import('@durable-viz/runtime')
-  const { tree, deployed } = await loadRunForCli(options, request)
+  const loaded = await loadRunForCli(options, request)
+  const { tree, deployed } = loaded
 
-  let graph: WorkflowGraph
-  let overlay: RunOverlay
-  let drift: SourceDrift | undefined
-  let title: string
-  if (file) {
-    const filePath = resolve(file)
-    graph = parseFile(filePath, { name: options.name })
-    overlay = runtime.reconcile(graph, tree)
-    drift = runtime.checkSourceDrift(filePath, deployed)
-    title = options.name ?? basename(filePath)
-  } else {
-    ({ graph, overlay } = runtime.runTreeToGraph(tree))
-    title = options.name ?? tree.name ?? 'execution'
+  // The handler is read once. A followed run is drawn over it again on every read.
+  const filePath = file ? resolve(file) : undefined
+  const fileGraph = filePath ? parseFile(filePath, { name: options.name }) : undefined
+
+  /** The graph, overlay and drift of one read of the run. */
+  const drawRun = (run: LoadedRun) => {
+    let graph: WorkflowGraph
+    let overlay: RunOverlay
+    let drift: SourceDrift | undefined
+    let title: string
+    if (filePath && fileGraph) {
+      graph = fileGraph
+      overlay = runtime.reconcile(graph, run.tree)
+      drift = runtime.checkSourceDrift(filePath, run.deployed)
+      title = options.name ?? basename(filePath)
+    } else {
+      ({ graph, overlay } = runtime.runTreeToGraph(run.tree))
+      title = options.name ?? run.tree.name ?? 'execution'
+    }
+    return { graph, overlay, drift, title }
   }
 
   if (options.json) {
+    const { graph, overlay, drift } = drawRun(loaded)
     console.log(JSON.stringify({ graph, overlay, run: tree, deployed, drift }, null, 2))
     return
   }
   if (options.open || options.image) {
-    const cardMermaid = renderMermaid(graph, { direction, style: 'card', overlay })
-    const classic = renderMermaid(graph, { direction })
-    const runPage: RunPage = {
-      banner: runtime.runBannerHtml(tree, {
-        deployed,
-        drift,
-        unmatched: overlay.unmatched.length,
-        actions: '<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>',
-      }),
-      css: runtime.runBannerCss() + runtime.detailsPanelCss(),
-      panelHtml: runtime.detailsPanelHtml(),
-      panelScript: runtime.detailsPanelScript(),
-      detailsJson: runtime.detailsJson(runtime.overlayDetails(graph, overlay, tree)),
-      dateFormat,
+    /** Everything the page shows of one read of the run. `following` says whether the banner offers Live. */
+    const viewOf = (run: LoadedRun, following: boolean) => {
+      const { graph, overlay, drift, title } = drawRun(run)
+      const status = following
+        ? '<span class="run-live-badge" title="This page reads the run again while it goes, and stops when it finishes">Live</span>'
+        : options.live ? '<span class="run-live-done">Finished, no longer updating</span>' : ''
+      const details = runtime.overlayDetails(graph, overlay, run.tree)
+      const runPage: RunPage = {
+        banner: runtime.runBannerHtml(run.tree, {
+          deployed: run.deployed,
+          drift,
+          unmatched: overlay.unmatched.length,
+          actions: `${status}<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>`,
+        }),
+        css: runtime.runBannerCss() + runtime.detailsPanelCss() + (options.live ? LIVE_CSS : ''),
+        panelHtml: runtime.detailsPanelHtml(),
+        panelScript: runtime.detailsPanelScript(),
+        detailsJson: runtime.detailsJson(details),
+        dateFormat,
+      }
+      return {
+        graph,
+        title,
+        runPage,
+        details,
+        cardMermaid: renderMermaid(graph, { direction, style: 'card', overlay }),
+        classic: renderMermaid(graph, { direction }),
+        graphJson: JSON.stringify({ graph, overlay }, null, 2),
+      }
     }
-    await deliver((imageOptions) => buildHtml(cardMermaid, classic, title, JSON.stringify({ graph, overlay }, null, 2), graph.otel, renderOtelTree(graph), runPage, imageOptions, graph.telemetry), image, options)
+    const pageOf = (view: ReturnType<typeof viewOf>, imageOptions?: ImageOptions, live?: LivePage) =>
+      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live)
+
+    if (options.live && runtime.isExecutionActive(tree.status)) {
+      await followRun(options, loaded, runtime, (run, following) => {
+        const view = viewOf(run, following)
+        const signature = hashSignature(runtime.runSignature(run.tree))
+        return {
+          signature,
+          active: following,
+          status: run.tree.status,
+          page: pageOf(view, undefined, { since: signature, delayMs: runtime.LIVE_MIN_DELAY_MS, retryMs: runtime.LIVE_MAX_DELAY_MS }),
+          update: { banner: view.runPage.banner, mermaid: view.cardMermaid, classicMermaid: view.classic, graphJson: view.graphJson, details: view.details },
+        }
+      })
+      return
+    }
+    if (options.live) console.error(`The run is ${tree.status}, so there is nothing to follow. Drawn once.`)
+    const view = viewOf(loaded, false)
+    await deliver((imageOptions) => pageOf(view, imageOptions), image, options)
     return
   }
-  console.log(runtime.formatRunText(tree, file ? { overlay, graph } : {}))
+  const { graph, overlay, drift } = drawRun(loaded)
+  console.log(runtime.formatRunText(tree, filePath ? { overlay, graph } : {}))
   if (drift?.message) console.log(`\nNote: ${drift.message}`)
+}
+
+const LIVE_CSS = `
+.run-live-badge { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; color: var(--dv-fg); font-weight: 600; }
+.run-live-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #1f6feb; animation: dv-live-pulse 1.6s ease-in-out infinite; }
+.run-live-done { margin-right: 6px; color: var(--dv-muted); }
+.run-live-error { padding: 4px 16px; font-size: 12px; color: #d29922; border-bottom: 1px solid var(--dv-border); flex-shrink: 0; }
+.run-live-error[hidden] { display: none; }
+@keyframes dv-live-pulse { 50% { opacity: 0.25; } }
+`
+
+/**
+ * --open --live: Serve the page of a running execution on 127.0.0.1, open it, and keep it current until the
+ * run finishes or Ctrl-C. Returns when that happens. `frameOf` draws one read of the run.
+ */
+async function followRun(
+  options: CliOptions,
+  first: LoadedRun,
+  runtime: typeof import('@durable-viz/runtime'),
+  frameOf: (run: LoadedRun, following: boolean) => LiveFrame,
+): Promise<void> {
+  const executionArn = first.tree.executionArn
+  const profile = runtime.resolveProfile(options.profile)
+  const region = await runtime.resolveRegion({ region: options.region, profile, executionArn })
+  const client = runtime.createLambdaClient({ profile, region })
+
+  let finish: (outcome: 'finished' | 'stopped') => void = () => {}
+  const outcome = new Promise<'finished' | 'stopped'>((done) => { finish = done })
+  let lastError = ''
+  const server = await startLiveServer({
+    first: frameOf(first, true),
+    refresh: async () => {
+      try {
+        const run = await runtime.loadRun(client, executionArn, { profile })
+        return frameOf(run, runtime.isExecutionActive(run.tree.status))
+      } catch (error) {
+        throw runtime.describeAwsError(error, 'lambda:GetDurableExecution', profile)
+      }
+    },
+    onError: (error) => {
+      // Once per message: the page asks again every 30 seconds.
+      const message = error instanceof Error ? error.message : String(error)
+      if (message !== lastError) console.error(`Warning: could not read the run: ${message}`)
+      lastError = message
+    },
+    onFinished: (frame) => {
+      console.log(`The run finished: ${frame.status}.`)
+      finish('finished')
+    },
+  })
+  process.once('SIGINT', () => finish('stopped'))
+  process.once('SIGTERM', () => finish('stopped'))
+
+  console.log(`Following ${first.tree.name ?? executionArn} at ${server.url}`)
+  console.log('The page updates while the run goes. Press Ctrl-C to stop.')
+  openInBrowser(server.url, (reason) => {
+    console.error(`Warning: could not open a browser (${reason}). Open ${server.url} yourself.`)
+  })
+  const result = await outcome
+  await server.close()
+  if (result === 'stopped') console.log('Stopped following.')
 }
 
 const program = new Command()
@@ -724,6 +899,7 @@ const program = new Command()
   .option('-n, --name <name>', 'Override the workflow name')
   .option('--json', 'Output the raw workflow graph as JSON instead of Mermaid')
   .option('-o, --open', 'Open the diagram in your browser')
+  .option('--live', 'With --open and a deployed run, serve the page on 127.0.0.1 and keep it up to date while the run goes, until it finishes or you press Ctrl-C')
   .option('-i, --image <file>', 'Write the diagram to a .png or .svg file using headless Chrome, Edge or Chromium (set DURABLE_VIZ_BROWSER to pick one)')
   .option('--theme <theme>', 'Colors for --image, light or dark (default: light)')
   .option('--scale <n>', 'Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)')

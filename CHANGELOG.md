@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`--open --live` follows a running execution.** With a deployed run (`--durable-execution-arn`, or `--function`, which picks one execution at the start), the CLI serves the page on `127.0.0.1` and a random free port, opens it, and keeps running. The banner shows **Live**. The page asks for the run every 5 seconds, slowing to every 30 seconds while nothing changes, and redraws in place, so zoom and an open details panel stay, as in the VS Code panel. It stops when the run finishes, says so, and the CLI exits with code 0 (Ctrl-C also exits 0). A run that has already finished is drawn once. `--live` without `--open`, or with `--history`, `--json` or `--image`, exits with an error. It only reads the run with the calls the CLI already makes, so it needs no new permissions, and the server answers only `GET /` and `GET /update` for requests addressed to `127.0.0.1` or `localhost`. The run signature and the back-off delays are now in the runtime package, as `runSignature`, `nextLiveDelay`, `LIVE_MIN_DELAY_MS` and `LIVE_MAX_DELAY_MS`.
+
 ### Fixed
 
 - **A running run stops at what it's waiting on.** A run waiting on a callback, a wait or a running step drew the edge out of it, and the next condition, as taken, as if it had got past it. The path now stops there.

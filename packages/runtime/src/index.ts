@@ -20,3 +20,4 @@ export { runTreeToGraph, formatRunText, countByStatus, runBannerHtml, runBannerC
 export { checkSourceDrift, type SourceDrift } from './drift.js'
 export { overlayDetails, extractPayloads, EXECUTION_DETAIL_KEY, type ExecutionDetail, type NodeDetail, type RunOperationDetail, type OperationPayloads, type ErrorPayload } from './details.js'
 export { detailsPanelHtml, detailsPanelCss, detailsPanelScript, detailsJson } from './details-panel.js'
+export { LIVE_MIN_DELAY_MS, LIVE_MAX_DELAY_MS, nextLiveDelay, runSignature } from './live.js'
