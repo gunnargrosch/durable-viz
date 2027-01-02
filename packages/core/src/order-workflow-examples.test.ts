@@ -47,3 +47,40 @@ describe('order-workflow examples (DV-70)', () => {
     })
   }
 })
+
+const parallelFiles = [
+  'order-parallel.ts',
+  'order_parallel.py',
+  'OrderParallel.java',
+  'OrderParallel.cs',
+  'order_parallel.go',
+  'order_parallel.rs',
+]
+
+describe('order-parallel examples (DV-70)', () => {
+  for (const fileName of parallelFiles) {
+    describe(fileName, () => {
+      const graph = parseFile(resolve(examplesDir, fileName))
+      const parallel = graph.nodes.find((n) => n.kind === 'parallel')!
+
+      it('should draw a step, the parallel and a step in order', () => {
+        assert.deepEqual(
+          graph.nodes.map((n) => `${n.kind}:${n.label}`),
+          ['start:Start', 'step:validate-order', 'parallel:run-checks', 'step:confirm-order', 'end:End'],
+        )
+      })
+
+      it('should invoke the four functions from the four named branches', () => {
+        assert.deepEqual(
+          parallel.branches!.map((branch) => ({ name: branch.name, nodes: branch.nodes.map((n) => [n.kind, n.label, n.target]) })),
+          [
+            { name: 'check-inventory', nodes: [['invoke', 'check-inventory', 'InventoryFunction']] },
+            { name: 'reserve-payment', nodes: [['invoke', 'reserve-payment', 'PaymentFunction']] },
+            { name: 'screen-fraud', nodes: [['invoke', 'screen-fraud', 'FraudFunction']] },
+            { name: 'quote-shipping', nodes: [['invoke', 'quote-shipping', 'ShippingFunction']] },
+          ],
+        )
+      })
+    })
+  }
+})

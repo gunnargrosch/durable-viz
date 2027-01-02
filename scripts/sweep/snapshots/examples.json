@@ -65,6 +65,106 @@
     "waitForCallback:manager-approval > step:charge-order"
    ]
   },
+  "OrderParallel.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
+   ]
+  },
+  "OrderParallel.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
+   ]
+  },
   "OrderProcessor.cs": {
    "nodes": [
     "start:Start",
@@ -905,6 +1005,156 @@
     "step:validate-order > condition:order.total > 10000",
     "wait:wait-for-settlement > step:check-settlement",
     "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "order_parallel.go": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
+   ]
+  },
+  "order_parallel.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
+   ]
+  },
+  "order_parallel.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
    ]
   },
   "order_parallel_mixed.go": {

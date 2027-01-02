@@ -258,6 +258,12 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    file: 'order_parallel.py',
+    runtime: 'python',
+    resource: 'PyOrderParallel',
+    cases: [{ name: 'standard', input: order }],
+  },
+  {
     file: 'order_batch_loop.py',
     runtime: 'python',
     resource: 'PyOrderBatchLoop',
@@ -308,6 +314,12 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    file: 'order_parallel.go',
+    runtime: 'go',
+    resource: 'GoOrderParallel',
+    cases: [{ name: 'standard', input: order }],
+  },
+  {
     file: 'order_batch_loop.go',
     runtime: 'go',
     resource: 'GoOrderBatchLoop',
@@ -347,6 +359,13 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    file: 'OrderParallel.cs',
+    runtime: 'csharp',
+    resource: 'CsOrderParallel',
+    handler: 'OrderParallel::OrderParallel.Function::Handler',
+    cases: [{ name: 'standard', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 120 } }],
+  },
+  {
     file: 'OrderBatchLoop.cs',
     runtime: 'csharp',
     resource: 'CsOrderBatchLoop',
@@ -373,6 +392,13 @@ export const EXAMPLES: Example[] = [
       { name: 'standard', input: { id: 'ord-1001', total: 120 } },
       { name: 'approved', input: { id: 'ord-1002', total: 15000 } },
     ],
+  },
+  {
+    file: 'OrderParallel.java',
+    runtime: 'java',
+    resource: 'JavaOrderParallel',
+    handler: 'com.example.orders.OrderParallel',
+    cases: [{ name: 'standard', input: order }],
   },
   {
     file: 'OrderBatchLoop.java',
@@ -404,6 +430,12 @@ export const EXAMPLES: Example[] = [
       { name: 'approved', input: { ...order, total: 7200 } },
       { name: 'rejected', input: { ...order, total: 7200 }, callbacks: 'reject' },
     ],
+  },
+  {
+    file: 'order_parallel.rs',
+    runtime: 'rust',
+    resource: 'RsOrderParallel',
+    cases: [{ name: 'standard', input: order }],
   },
   {
     file: 'order_batch_loop.rs',
