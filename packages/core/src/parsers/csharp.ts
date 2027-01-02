@@ -467,7 +467,10 @@ function parseCallArguments(body: string, masked: string, openIdx: number, close
     const ch = masked[i]
     if (ch === '(' || ch === '[' || ch === '{') depth++
     else if (ch === ')' || ch === ']' || ch === '}') depth--
-    else if (ch === ',' && depth === 0) {
+    else if (ch === '<' && /\w/.test(masked[i - 1] ?? '') && /^<[\w.,\s<>?[\]]*>\s*\(/.test(masked.slice(i, closeIdx))) {
+      // A generic argument list (`InvokeAsync<In, Out>(`): its commas don't separate arguments.
+      i = skipGenerics(masked, i) - 1
+    } else if (ch === ',' && depth === 0) {
       pushSegment(i)
       segmentStart = i + 1
     }

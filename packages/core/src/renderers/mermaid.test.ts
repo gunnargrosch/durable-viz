@@ -6,6 +6,7 @@ import { formatDuration, renderMermaid } from './mermaid.js'
 import { buildEdges, loopLabel, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '../graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
+const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('renderMermaid', () => {
   it('produces valid Mermaid syntax for TypeScript', () => {
@@ -102,7 +103,7 @@ describe('renderMermaid', () => {
   })
 
   it('includes Rust primitives and max_concurrency annotation', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('validate-order'), 'Should include the Rust step label')

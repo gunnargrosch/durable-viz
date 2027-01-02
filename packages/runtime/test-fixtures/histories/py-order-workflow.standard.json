@@ -1,0 +1,273 @@
+{
+  "example": "order_workflow.py",
+  "runtime": "python",
+  "case": "standard",
+  "input": {
+    "orderId": "ord-1001",
+    "items": [
+      "book",
+      "lamp"
+    ],
+    "total": 120
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-py-order-workflow:1/durable-execution/standard-1798885007399/e390829b-ecb8-3a4f-b7d2-06d9e6d7efab",
+    "DurableExecutionName": "standard-1798885007399",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T10:16:47.603Z",
+    "EndTimestamp": "2027-01-02T10:16:49.768Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "e390829b-ecb8-3a4f-b7d2-06d9e6d7efab",
+      "Name": "standard-1798885007399",
+      "EventTimestamp": "2027-01-02T10:16:47.603Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-02T10:16:49.321Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "1ced8f5be2db23a6513eba4d819c73806424748a7bc6fa0d792cc1c7d1775a97",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-02T10:16:49.321Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Parallel",
+      "EventId": 4,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-02T10:16:49.370Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 5,
+      "Id": "604a8a71e7f4a225452b337e1a92cb84c18e15a7df93335ef291797ffd4bf543",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-02T10:16:49.370Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 7,
+      "Id": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-02T10:16:49.370Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 6,
+      "Id": "0fc57e080e06ff515cc55e524f84788c2726fe245cd5465b99fd5e25ce998f23",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-02T10:16:49.370Z",
+      "ParentId": "604a8a71e7f4a225452b337e1a92cb84c18e15a7df93335ef291797ffd4bf543",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "InventoryFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 8,
+      "Id": "ec3d4d804a9c821cd71ea7db4d0002ce721e6eb106f4f1562d2af0b169a68324",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-02T10:16:49.370Z",
+      "ParentId": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "PaymentFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 9,
+      "Id": "ec3d4d804a9c821cd71ea7db4d0002ce721e6eb106f4f1562d2af0b169a68324",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-02T10:16:49.422Z",
+      "ParentId": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 10,
+      "Id": "0fc57e080e06ff515cc55e524f84788c2726fe245cd5465b99fd5e25ce998f23",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-02T10:16:49.434Z",
+      "ParentId": "604a8a71e7f4a225452b337e1a92cb84c18e15a7df93335ef291797ffd4bf543",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 11,
+      "EventTimestamp": "2027-01-02T10:16:49.490Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T10:16:47.649Z",
+        "EndTimestamp": "2027-01-02T10:16:49.486Z",
+        "RequestId": "b1a02faf-fa4c-48cb-a88b-40471793a74c"
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 12,
+      "Id": "604a8a71e7f4a225452b337e1a92cb84c18e15a7df93335ef291797ffd4bf543",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-02T10:16:49.557Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 13,
+      "Id": "9b9a566e6a3acb025bf1e7f9316f877f4def1a4320ddf2c8674e0fa6ceea6d64",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-02T10:16:49.557Z",
+      "ParentId": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Parallel",
+      "EventId": 14,
+      "Id": "c5faca15ac2f93578b39ef4b6bbb871bdedce4ddd584fd31f0bb66fade3947e6",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-02T10:16:49.582Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 15,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "review-results",
+      "EventTimestamp": "2027-01-02T10:16:49.618Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 16,
+      "Id": "6f760b9e9eac89f07ab0223b0f4acb04d1e355d893a1b86a83f4d4b405adee99",
+      "Name": "review-results",
+      "EventTimestamp": "2027-01-02T10:16:49.618Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 17,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "fulfill-order",
+      "EventTimestamp": "2027-01-02T10:16:49.650Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 18,
+      "Id": "e8e70dc170e14333627b32c20ac6051fb9b6bd369c036afbaca2d9cd7ac3de65",
+      "Name": "fulfill-order",
+      "EventTimestamp": "2027-01-02T10:16:49.650Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 19,
+      "EventTimestamp": "2027-01-02T10:16:49.768Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T10:16:49.524Z",
+        "EndTimestamp": "2027-01-02T10:16:49.764Z",
+        "RequestId": "a8cd88a0-aadc-4a99-8ce1-cdaebcfe3bf8"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 20,
+      "Id": "e390829b-ecb8-3a4f-b7d2-06d9e6d7efab",
+      "Name": "standard-1798885007399",
+      "EventTimestamp": "2027-01-02T10:16:49.768Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

@@ -264,6 +264,16 @@ export const EXAMPLES: Example[] = [
     cases: [{ name: 'standard', input: batch }],
   },
   {
+    file: 'order_workflow.py',
+    runtime: 'python',
+    resource: 'PyOrderWorkflow',
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'approved', input: { ...order, total: 7200 } },
+      { name: 'rejected', input: { ...order, total: 7200 }, callbacks: 'reject' },
+    ],
+  },
+  {
     file: 'order_processor.py',
     runtime: 'python',
     resource: 'PyOrderProcessor',
@@ -292,8 +302,9 @@ export const EXAMPLES: Example[] = [
     runtime: 'go',
     resource: 'GoOrderWorkflow',
     cases: [
-      { name: 'standard', input: { orderId: 'ord-1001', customerId: 'c-1', amount: 120, items: ['book'] } },
-      { name: 'approved', input: { orderId: 'ord-1002', customerId: 'c-1', amount: 9000, items: ['tv'], requireApproval: true } },
+      { name: 'standard', input: order },
+      { name: 'approved', input: { ...order, total: 7200 } },
+      { name: 'rejected', input: { ...order, total: 7200 }, callbacks: 'reject' },
     ],
   },
   {
@@ -318,9 +329,11 @@ export const EXAMPLES: Example[] = [
     file: 'OrderWorkflow.cs',
     runtime: 'csharp',
     resource: 'CsOrderWorkflow',
+    handler: 'OrderWorkflow::OrderWorkflow.Function::Handler',
     cases: [
-      { name: 'standard', input: { OrderId: 'ord-1001', Items: ['book'], Total: 120 } },
-      { name: 'approved', input: { OrderId: 'ord-1002', Items: ['tv'], Total: 7200 } },
+      { name: 'standard', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 120 } },
+      { name: 'approved', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 7200 } },
+      { name: 'rejected', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 7200 }, callbacks: 'reject' },
     ],
   },
   {
@@ -339,6 +352,17 @@ export const EXAMPLES: Example[] = [
     resource: 'CsOrderBatchLoop',
     handler: 'OrderBatchLoop::OrderBatch.Function::Handler',
     cases: [{ name: 'standard', input: { Orders: [{ Id: 'ord-1', Total: 80 }, { Id: 'ord-2', Total: 12500 }, { Id: 'ord-3', Total: 40 }] } }],
+  },
+  {
+    file: 'OrderWorkflow.java',
+    runtime: 'java',
+    resource: 'JavaOrderWorkflow',
+    handler: 'com.example.orders.OrderWorkflow',
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'approved', input: { ...order, total: 7200 } },
+      { name: 'rejected', input: { ...order, total: 7200 }, callbacks: 'reject' },
+    ],
   },
   {
     file: 'OrderProcessor.java',
@@ -376,8 +400,9 @@ export const EXAMPLES: Example[] = [
     runtime: 'rust',
     resource: 'RsOrderWorkflow',
     cases: [
-      { name: 'standard', input: { orderId: 'ord-1001' }, callbackResult: 'approved' },
-      { name: 'no-order-id', input: {}, callbackResult: 'approved' },
+      { name: 'standard', input: order },
+      { name: 'approved', input: { ...order, total: 7200 } },
+      { name: 'rejected', input: { ...order, total: 7200 }, callbacks: 'reject' },
     ],
   },
   {

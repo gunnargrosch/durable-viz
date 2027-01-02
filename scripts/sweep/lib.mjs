@@ -43,7 +43,7 @@ export function indexNodes(graph) {
 
 /** The handler a recorded history was taken from. */
 export function sourceFor(fixture) {
-  return [resolve(repo, 'recording/extra', fixture.example), resolve(repo, 'examples', fixture.example)].find(existsSync)
+  return [resolve(repo, 'recording/extra', fixture.example), resolve(repo, 'examples', fixture.example), resolve(repo, 'packages/core/test-fixtures', fixture.example)].find(existsSync)
 }
 
 export function historyFiles() {

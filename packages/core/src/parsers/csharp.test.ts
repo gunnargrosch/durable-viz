@@ -14,9 +14,9 @@ const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/t
 
 describe('CSharpParser', () => {
   it('parses the OrderWorkflow example (executable model)', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
-    assert.equal(graph.name, 'OrderWorkflow')
+    assert.equal(graph.name, 'CSharpOrderWorkflowOld')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -45,7 +45,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts step names from named arguments', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const stepLabels = graph.nodes
       .filter((n) => n.kind === 'step')
@@ -56,7 +56,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts parallel branch names', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -70,7 +70,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts wait name', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const wait = graph.nodes.find((n) => n.kind === 'wait')
     assert.ok(wait)
@@ -78,7 +78,7 @@ describe('CSharpParser', () => {
   })
 
   it('detects condition nodes', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition)
@@ -87,7 +87,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts waitForCallback name', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const callback = graph.nodes.find((n) => n.kind === 'waitForCallback')
     assert.ok(callback)
@@ -243,7 +243,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts custom SubType labels from step and callback config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate-order')
     assert.equal(step?.subType, 'OrderValidation')
@@ -394,7 +394,7 @@ describe('CSharpParser parallel and map branches', () => {
   })
 
   it('gives inline lambda branches in the shipped examples a source line', () => {
-    const example = parser.parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const example = parser.parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
     const exampleParallel = example.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(exampleParallel?.branches?.map((b) => b.nodes[0].label), ['check-inventory', 'reserve-payment'])
     for (const branch of exampleParallel?.branches ?? []) assert.ok(branch.nodes[0].sourceLine)
@@ -2821,5 +2821,22 @@ describe('CSharpParser one start and the work before its await (DV-68)', () => {
       'order.Rush -> End [no]',
       'after-if -> End',
     ])
+  })
+})
+
+describe('CSharpParser a branch written as an expression that calls a generic method (DV-72)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpGenericBranches.cs'))
+
+  it('reads the call in each branch, whatever its body looks like', () => {
+    const parallel = graph.nodes.find((node) => node.kind === 'parallel')!
+    assert.deepEqual(
+      parallel.branches!.map((branch) => ({ name: branch.name, nodes: branch.nodes.map((n) => [n.kind, n.label, n.target]) })),
+      [
+        { name: 'step-expression', nodes: [['step', 's1', undefined]] },
+        { name: 'invoke-expression', nodes: [['invoke', 'i2', 'F']] },
+        { name: 'invoke-block', nodes: [['invoke', 'i3', 'F']] },
+        { name: 'invoke-plain', nodes: [['invoke', 'i4', 'F']] },
+      ],
+    )
   })
 })

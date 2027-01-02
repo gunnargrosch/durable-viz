@@ -879,6 +879,52 @@
     "try:try > step:void [ChargeException]"
    ]
   },
+  "CSharpGenericBranches.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:p",
+     "branches": [
+      {
+       "branch": "step-expression",
+       "nodes": [
+        "step:s1"
+       ]
+      },
+      {
+       "branch": "invoke-expression",
+       "nodes": [
+        "invoke:i2"
+       ]
+      },
+      {
+       "branch": "invoke-block",
+       "nodes": [
+        "invoke:i3"
+       ]
+      },
+      {
+       "branch": "invoke-plain",
+       "nodes": [
+        "invoke:i4"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:i2 > end:End",
+    "invoke:i3 > end:End",
+    "invoke:i4 > end:End",
+    "parallel:p > invoke:i2 [invoke-expression]",
+    "parallel:p > invoke:i3 [invoke-block]",
+    "parallel:p > invoke:i4 [invoke-plain]",
+    "parallel:p > step:s1 [step-expression]",
+    "start:Start > parallel:p",
+    "step:s1 > end:End"
+   ]
+  },
   "CSharpGuardClause.cs": {
    "nodes": [
     "start:Start",
@@ -1191,6 +1237,50 @@
     "parallel:p > parallel:q",
     "parallel:q > end:End",
     "start:Start > parallel:p"
+   ]
+  },
+  "CSharpOrderWorkflowOld.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "step:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "wait:warehouse-processing",
+    "condition:order.Total > 5000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.Approved",
+    "step:fulfill-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.Approved > end:End [yes]",
+    "condition:!approval.Approved > step:fulfill-order [no]",
+    "condition:order.Total > 5000 > step:fulfill-order [no]",
+    "condition:order.Total > 5000 > waitForCallback:manager-approval [yes]",
+    "parallel:prepare-order > step:check-inventory",
+    "parallel:prepare-order > step:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:check-inventory > wait:warehouse-processing",
+    "step:fulfill-order > end:End",
+    "step:reserve-payment > wait:warehouse-processing",
+    "step:validate-order > parallel:prepare-order",
+    "wait:warehouse-processing > condition:order.Total > 5000",
+    "waitForCallback:manager-approval > condition:!approval.Approved"
    ]
   },
   "CSharpParallelFor.cs": {
@@ -6778,6 +6868,45 @@
   "go_no_entry.go": {
    "error": "No durable.Start() entry point found in <file>"
   },
+  "go_order_workflow_old.go": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-shipment",
+     "branches": [
+      {
+       "branch": "generate-label",
+       "nodes": [
+        "step:label"
+       ]
+      },
+      {
+       "branch": "generate-tracking",
+       "nodes": [
+        "step:tracking"
+       ]
+      }
+     ]
+    },
+    "wait:cooling-off",
+    "condition:event.RequireApproval",
+    "waitForCallback:manager-approval",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.RequireApproval > end:End [no]",
+    "condition:event.RequireApproval > waitForCallback:manager-approval [yes]",
+    "parallel:prepare-shipment > step:label [generate-label]",
+    "parallel:prepare-shipment > step:tracking [generate-tracking]",
+    "start:Start > step:validate-order",
+    "step:label > wait:cooling-off",
+    "step:tracking > wait:cooling-off",
+    "step:validate-order > parallel:prepare-shipment",
+    "wait:cooling-off > condition:event.RequireApproval",
+    "waitForCallback:manager-approval > end:End"
+   ]
+  },
   "go_pause_default.go": {
    "nodes": [
     "start:Start",
@@ -11325,6 +11454,47 @@
     "step:record > end:End",
     "step:reserve-units > step:confirm-units",
     "step:score-risk > step:record"
+   ]
+  },
+  "rust_order_workflow_old.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "step:payment"
+       ]
+      }
+     ]
+    },
+    "wait:warehouse-processing",
+    "waitForCallback:manager-approval",
+    "condition:validated.is_some()",
+    "step:ship-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:validated.is_some() > end:End [no]",
+    "condition:validated.is_some() > step:ship-order [yes]",
+    "parallel:prepare-order > step:inventory [check-inventory]",
+    "parallel:prepare-order > step:payment [reserve-payment]",
+    "start:Start > step:validate-order",
+    "step:inventory > wait:warehouse-processing",
+    "step:payment > wait:warehouse-processing",
+    "step:ship-order > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "wait:warehouse-processing > waitForCallback:manager-approval",
+    "waitForCallback:manager-approval > condition:validated.is_some()"
    ]
   },
   "rust_parallel_nested_pause.rs": {

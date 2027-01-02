@@ -19,7 +19,10 @@ interface Fixture {
 
 function sourceFor(example: string): string {
   const extra = resolve(repoDir, 'recording', 'extra', example)
-  return existsSync(extra) ? extra : resolve(repoDir, 'examples', example)
+  if (existsSync(extra)) return extra
+  // Histories recorded from an example that moved to the core test fixtures.
+  const fixture = resolve(repoDir, 'packages', 'core', 'test-fixtures', example)
+  return existsSync(fixture) ? fixture : resolve(repoDir, 'examples', example)
 }
 
 function overlayFor(file: string): { graph: WorkflowGraph; overlay: RunOverlay } {
@@ -313,7 +316,7 @@ describe('reconcile containers', () => {
   })
 
   it('should match a C# parallel branch with no durable calls to its placeholder node', () => {
-    assert.equal(statusOf('cs-order-workflow.standard.json', 'check-inventory'), 'succeeded')
+    assert.equal(statusOf('cs-order-workflow-old.standard.json', 'check-inventory'), 'succeeded')
   })
 
   it('should mark everything after a failed invoke as not run', () => {

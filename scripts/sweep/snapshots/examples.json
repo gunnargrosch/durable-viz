@@ -279,18 +279,18 @@
       {
        "branch": "check-inventory",
        "nodes": [
-        "step:check-inventory"
+        "invoke:check-inventory"
        ]
       },
       {
        "branch": "reserve-payment",
        "nodes": [
-        "step:reserve-payment"
+        "invoke:reserve-payment"
        ]
       }
      ]
     },
-    "wait:warehouse-processing",
+    "step:review-results",
     "condition:order.Total > 5000",
     "waitForCallback:manager-approval",
     "condition:!approval.Approved",
@@ -302,15 +302,59 @@
     "condition:!approval.Approved > step:fulfill-order [no]",
     "condition:order.Total > 5000 > step:fulfill-order [no]",
     "condition:order.Total > 5000 > waitForCallback:manager-approval [yes]",
-    "parallel:prepare-order > step:check-inventory",
-    "parallel:prepare-order > step:reserve-payment",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
     "start:Start > step:validate-order",
-    "step:check-inventory > wait:warehouse-processing",
     "step:fulfill-order > end:End",
-    "step:reserve-payment > wait:warehouse-processing",
+    "step:review-results > condition:order.Total > 5000",
     "step:validate-order > parallel:prepare-order",
-    "wait:warehouse-processing > condition:order.Total > 5000",
     "waitForCallback:manager-approval > condition:!approval.Approved"
+   ]
+  },
+  "OrderWorkflow.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "step:review-results",
+    "condition:event.getTotal() > 5000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.isApproved()",
+    "step:fulfill-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.isApproved() > end:End [yes]",
+    "condition:!approval.isApproved() > step:fulfill-order [no]",
+    "condition:event.getTotal() > 5000 > step:fulfill-order [no]",
+    "condition:event.getTotal() > 5000 > waitForCallback:manager-approval [yes]",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:fulfill-order > end:End",
+    "step:review-results > condition:event.getTotal() > 5000",
+    "step:validate-order > parallel:prepare-order",
+    "waitForCallback:manager-approval > condition:!approval.isApproved()"
    ]
   },
   "StartedTogether.cs": {
@@ -1040,38 +1084,87 @@
     "start:Start",
     "step:validate-order",
     {
-     "node": "parallel:prepare-shipment",
+     "node": "parallel:prepare-order",
      "branches": [
       {
-       "branch": "generate-label",
+       "branch": "check-inventory",
        "nodes": [
-        "step:label"
+        "invoke:check-inventory"
        ]
       },
       {
-       "branch": "generate-tracking",
+       "branch": "reserve-payment",
        "nodes": [
-        "step:tracking"
+        "invoke:reserve-payment"
        ]
       }
      ]
     },
-    "wait:cooling-off",
-    "condition:event.RequireApproval",
+    "step:review-results",
+    "condition:event.Total > 5000",
     "waitForCallback:manager-approval",
+    "condition:!approval.Approved",
+    "step:fulfill-order",
     "end:End"
    ],
    "edges": [
-    "condition:event.RequireApproval > end:End [no]",
-    "condition:event.RequireApproval > waitForCallback:manager-approval [yes]",
-    "parallel:prepare-shipment > step:label [generate-label]",
-    "parallel:prepare-shipment > step:tracking [generate-tracking]",
+    "condition:!approval.Approved > end:End [yes]",
+    "condition:!approval.Approved > step:fulfill-order [no]",
+    "condition:event.Total > 5000 > step:fulfill-order [no]",
+    "condition:event.Total > 5000 > waitForCallback:manager-approval [yes]",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
     "start:Start > step:validate-order",
-    "step:label > wait:cooling-off",
-    "step:tracking > wait:cooling-off",
-    "step:validate-order > parallel:prepare-shipment",
-    "wait:cooling-off > condition:event.RequireApproval",
-    "waitForCallback:manager-approval > end:End"
+    "step:fulfill-order > end:End",
+    "step:review-results > condition:event.Total > 5000",
+    "step:validate-order > parallel:prepare-order",
+    "waitForCallback:manager-approval > condition:!approval.Approved"
+   ]
+  },
+  "order_workflow.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "step:review-results",
+    "condition:event[\"total\"] > 5000",
+    "waitForCallback:manager-approval",
+    "condition:not approval[\"approved\"]",
+    "step:fulfill-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"total\"] > 5000 > step:fulfill-order [no]",
+    "condition:event[\"total\"] > 5000 > waitForCallback:manager-approval [yes]",
+    "condition:not approval[\"approved\"] > end:End [yes]",
+    "condition:not approval[\"approved\"] > step:fulfill-order [no]",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:fulfill-order > end:End",
+    "step:review-results > condition:event[\"total\"] > 5000",
+    "step:validate-order > parallel:prepare-order",
+    "waitForCallback:manager-approval > condition:not approval[\"approved\"]"
    ]
   },
   "order_workflow.rs": {
@@ -1084,35 +1177,38 @@
       {
        "branch": "check-inventory",
        "nodes": [
-        "step:inventory"
+        "invoke:check-inventory"
        ]
       },
       {
        "branch": "reserve-payment",
        "nodes": [
-        "step:payment"
+        "invoke:reserve-payment"
        ]
       }
      ]
     },
-    "wait:warehouse-processing",
+    "step:review-results",
+    "condition:event.total > 5000.0",
     "waitForCallback:manager-approval",
-    "condition:validated.is_some()",
-    "step:ship-order",
+    "condition:!approval.approved",
+    "step:fulfill-order",
     "end:End"
    ],
    "edges": [
-    "condition:validated.is_some() > end:End [no]",
-    "condition:validated.is_some() > step:ship-order [yes]",
-    "parallel:prepare-order > step:inventory [check-inventory]",
-    "parallel:prepare-order > step:payment [reserve-payment]",
+    "condition:!approval.approved > end:End [yes]",
+    "condition:!approval.approved > step:fulfill-order [no]",
+    "condition:event.total > 5000.0 > step:fulfill-order [no]",
+    "condition:event.total > 5000.0 > waitForCallback:manager-approval [yes]",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
     "start:Start > step:validate-order",
-    "step:inventory > wait:warehouse-processing",
-    "step:payment > wait:warehouse-processing",
-    "step:ship-order > end:End",
+    "step:fulfill-order > end:End",
+    "step:review-results > condition:event.total > 5000.0",
     "step:validate-order > parallel:prepare-order",
-    "wait:warehouse-processing > waitForCallback:manager-approval",
-    "waitForCallback:manager-approval > condition:validated.is_some()"
+    "waitForCallback:manager-approval > condition:!approval.approved"
    ]
   },
   "order_workflow_config.go": {

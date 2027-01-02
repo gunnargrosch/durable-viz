@@ -61,6 +61,7 @@ npx durable-viz examples/order-batch-loop.ts --open
 npx durable-viz examples/order_workflow_otel.ts --open
 
 # Python
+npx durable-viz examples/order_workflow.py --open
 npx durable-viz examples/order_processor.py --open
 npx durable-viz examples/microvm.py --open
 npx durable-viz examples/agentcore.py --open
@@ -70,6 +71,7 @@ npx durable-viz examples/order_batch_loop.py --open
 npx durable-viz examples/order_processor_otel.py --open
 
 # Java
+npx durable-viz examples/OrderWorkflow.java --open
 npx durable-viz examples/OrderProcessor.java --open
 npx durable-viz examples/OrderProcessorFutures.java --open
 npx durable-viz examples/OrderBatchLoop.java --open
@@ -587,7 +589,7 @@ The `examples/` directory contains sample handlers for each language:
 
 | File | Language | Primitives |
 | --- | --- | --- |
-| `order-workflow.ts` | TypeScript | step, parallel, invoke, waitForCallback, condition |
+| `order-workflow.ts` | TypeScript | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order-workflow-config.ts` | TypeScript | step, parallel, map, invoke, runInChildContext, withRetry, config features |
 | `microvm.ts` | TypeScript | microvm, microvmSession, vm.invoke, wait |
 | `agentcore.ts` | TypeScript | agentcore, agentcoreSession, session.invoke, wait |
@@ -596,6 +598,7 @@ The `examples/` directory contains sample handlers for each language:
 | `order_workflow_otel.ts` | TypeScript | step, waitForCallback, OTel plugin registration |
 | `try-blocks.ts` | TypeScript | step, try/catch drawn as a group with error edges |
 | `started-together.ts` | TypeScript | step, wait, runInChildContext started together and awaited one at a time |
+| `order_workflow.py` | Python | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
 | `order_processor_with_retry.py` | Python | step, parallel, map, invoke, withRetry, config features |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
@@ -604,23 +607,24 @@ The `examples/` directory contains sample handlers for each language:
 | `order_batch_loop.py` | Python | step, wait, waitForCallback, condition, loop |
 | `order_processor_otel.py` | Python | step, waitForCallback, OTel plugin registration |
 | `try_blocks.py` | Python | step, try/except with typed and bare clauses |
+| `OrderWorkflow.java` | Java | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderProcessorFutures.java` | Java | step, parallel, map, invoke, runInChildContext, withRetry, allOf, anyOf, config features |
 | `OrderBatchLoop.java` | Java | step, wait, waitForCallback, condition, loop |
 | `OrderProcessorOtel.java` | Java | step, wait, waitForCallback, OTel plugin registration |
 | `TryBlocks.java` | Java | step, try/catch with typed and bare clauses |
 | `StartedTogether.java` | Java | stepAsync, waitAsync, runInChildContextAsync started together |
-| `OrderWorkflow.cs` | C# | step, parallel, wait, waitForCallback, condition |
+| `OrderWorkflow.cs` | C# | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderProcessor.cs` | C# | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
 | `TryBlocks.cs` | C# | step, try/catch drawn as a group with error edges |
 | `StartedTogether.cs` | C# | step, wait, runInChildContext started together and awaited one at a time |
-| `order_workflow.rs` | Rust | step, parallel, wait, waitForCallback, condition, subtypes, maxConcurrency |
+| `order_workflow.rs` | Rust | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_workflow_config.rs` | Rust | step, invoke, map, runInChildContext, withRetry, waitForCondition, createCallback, race, config features |
 | `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet, step, subtypes |
 | `order_batch_loop.rs` | Rust | step, wait, waitForCallback, condition, loop |
 | `started_together.rs` | Rust | step, wait, child context started with `.spawn()` and awaited one at a time |
-| `order_workflow.go` | Go | step, parallel, wait, waitForCallback, condition |
+| `order_workflow.go` | Go | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_workflow_config.go` | Go | step, invoke, map, runInChildContext, withRetry, waitForCondition, combinators, config features |
 | `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch, step, wait, waitForCallback, subtypes |
 | `order_batch_loop.go` | Go | step, wait, waitForCallback, condition, loop |

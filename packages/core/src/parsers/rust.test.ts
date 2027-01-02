@@ -10,9 +10,9 @@ const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/t
 
 describe('RustParser', () => {
   it('parses the order_workflow example (named fn entry point)', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
-    assert.equal(graph.name, 'order_workflow')
+    assert.equal(graph.name, 'rust_order_workflow_old')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -25,7 +25,7 @@ describe('RustParser', () => {
   })
 
   it('extracts step names from the builder chain', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const stepLabels = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
     assert.ok(stepLabels.includes('validate-order'))
@@ -33,7 +33,7 @@ describe('RustParser', () => {
   })
 
   it('extracts parallel branch names from Branch::new', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -47,7 +47,7 @@ describe('RustParser', () => {
   })
 
   it('extracts max_concurrency from parallel/map', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -55,7 +55,7 @@ describe('RustParser', () => {
   })
 
   it('extracts wait name', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const wait = graph.nodes.find((n) => n.kind === 'wait')
     assert.ok(wait)
@@ -63,7 +63,7 @@ describe('RustParser', () => {
   })
 
   it('extracts wait_for_callback name', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const callback = graph.nodes.find((n) => n.kind === 'waitForCallback')
     assert.ok(callback)
@@ -71,7 +71,7 @@ describe('RustParser', () => {
   })
 
   it('detects condition nodes', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition)
@@ -80,7 +80,7 @@ describe('RustParser', () => {
   })
 
   it('includes source line numbers', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     const nodesWithLines = graph.nodes.filter((n) => n.sourceLine != null)
     assert.ok(nodesWithLines.length >= 5, `Expected at least 5 nodes with source lines, got ${nodesWithLines.length}`)
@@ -94,7 +94,7 @@ describe('RustParser', () => {
   })
 
   it('generates valid edges', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
 
     assert.ok(graph.edges.length > 0)
 
@@ -330,7 +330,7 @@ describe('RustParser parallel branches', () => {
   })
 
   it('shows the real steps of the inline closure branches in the shipped example', () => {
-    const example = parser.parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const example = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
     const prepared = example.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(prepared?.branches?.map((b) => b.name), ['check-inventory', 'reserve-payment'])
     assert.deepEqual(prepared?.branches?.map((b) => b.nodes.map((n) => n.label)), [['inventory'], ['payment']])

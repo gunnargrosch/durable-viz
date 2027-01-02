@@ -6,6 +6,7 @@ import { parseFile } from '../parser.js'
 import type { WorkflowGraph, WorkflowNode, WorkflowBranch } from '../graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
+const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -946,7 +947,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates C# from OrderWorkflow.cs', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
     const code = generateCode(graph, { language: 'csharp' })
 
     assertContains(code, 'ctx.StepAsync', 'ctx.ParallelAsync', 'ctx.WaitAsync', 'ctx.WaitForCallbackAsync')
@@ -1089,7 +1090,7 @@ describe('Go code generation', () => {
   })
 
   it('generates Go from the order_workflow example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
     const code = generateCode(graph, { language: 'go' })
 
     assertContains(code, 'package main', 'durable.Start(handler)', 'durable.Step(ctx, "validate-order"', 'durable.Parallel[any](ctx, "prepare-shipment"', 'Name: "generate-label"')

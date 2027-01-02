@@ -13,9 +13,9 @@ const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/t
 
 describe('GoParser', () => {
   it('parses the order_workflow example', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
-    assert.equal(graph.name, 'order_workflow')
+    assert.equal(graph.name, 'go_order_workflow_old')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -28,7 +28,7 @@ describe('GoParser', () => {
   })
 
   it('extracts step names from the call arguments', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const stepLabels = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
     assert.ok(stepLabels.includes('validate-order'))
@@ -36,7 +36,7 @@ describe('GoParser', () => {
   })
 
   it('extracts parallel branch names', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -51,7 +51,7 @@ describe('GoParser', () => {
   })
 
   it('extracts the wait name and duration', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const wait = graph.nodes.find((n) => n.kind === 'wait')
     assert.ok(wait)
@@ -60,7 +60,7 @@ describe('GoParser', () => {
   })
 
   it('detects the condition wrapping the callback', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition)
@@ -69,7 +69,7 @@ describe('GoParser', () => {
   })
 
   it('does not treat error-handling if statements as conditions', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const conditions = graph.nodes.filter((n) => n.kind === 'condition')
     assert.equal(conditions.length, 1)
@@ -163,7 +163,7 @@ describe('GoParser', () => {
   })
 
   it('includes source lines on Start and End', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
 
     const start = graph.nodes.find((n) => n.kind === 'start')
     const end = graph.nodes.find((n) => n.kind === 'end')
@@ -276,8 +276,8 @@ describe('GoParser', () => {
   })
 
   it('is selected by parseFile for .go files', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow.go'))
-    assert.equal(graph.name, 'order_workflow')
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
+    assert.equal(graph.name, 'go_order_workflow_old')
   })
 
   describe('loops', () => {
