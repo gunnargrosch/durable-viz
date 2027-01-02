@@ -55,6 +55,10 @@ for (const f of files) {
     if (parent && ['waitForCallback', 'waitForCondition'].includes(parent.kind)) continue
     const selectBranch = parent && parent.kind === 'context' && r.kind === 'context' && [...byId.values()].some((n) => core.COMBINATOR_KINDS.has(n.kind) && (n.branches ?? []).some((b) => b.name === r.name) && o.nodes[n.id]?.runIds?.includes(parent.id))
     if (selectBranch) continue
+    // A Rust retry block runs each attempt in an attempt-<n> child context. Its operations are the
+    // block's, and the attempt itself isn't another run of the block (DV-80).
+    const retryAttempt = parent && r.kind === 'context' && /^attempt-\d+$/.test(r.name ?? '') && [...byId.values()].some((n) => n.kind === 'withRetry' && o.nodes[n.id]?.runIds?.includes(parent.id))
+    if (retryAttempt) continue
     if (parent && (parent.kind === 'microvm' || parent.kind === 'agentcore' || /\.(session|launch|callback|request|stop|terminate)$/.test(r.name ?? ''))) continue
     problems.push(`${f}: run operation ${r.kind} "${r.name}" neither matched nor listed as unmatched`)
   }
