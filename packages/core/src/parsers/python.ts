@@ -1114,6 +1114,20 @@ function extractNodes(
             nodes: () => splitArguments(inner.slice(group.open + 1, group.close)).flatMap((piece) => build(piece.text, lineAt(group.open + 1 + piece.offset))),
           })
         }
+        // A helper called in the expression is drawn where it's called, in source order with the rest (DV-53).
+        if (!noInline) {
+          for (const [name] of helpers) {
+            if (suppressedHelpers.has(name) || visited.has(name)) continue
+            for (const found of inner.matchAll(new RegExp(`(?<![\\w])${escapeRegExp(name)}\\(`, 'g'))) {
+              const end = matchingParen(inner, found.index + found[0].length - 1)
+              if (end < 0) continue
+              const taken = (span: { start: number; end: number }) => span.start <= found.index && found.index < span.end
+              if (parts.some(taken) || groups.some((group) => group.open < found.index && found.index <= group.close)) continue
+              if (calls.some((call) => call.start <= found.index && found.index < call.end)) continue
+              parts.push({ start: found.index, end: end + 1, nodes: () => nodesOfText(inner.slice(found.index, end + 1), lineAt(found.index)) })
+            }
+          }
+        }
         parts.sort((a, b) => a.start - b.start)
         const drawn = parts.flatMap((part) => part.nodes())
         // What is left once the operations and groups are taken out can still call a helper.
@@ -1496,15 +1510,24 @@ function extractNodes(
     let endIdx = chain.length > 0 ? chain[chain.length - 1].endIdx : tryEnd
     // The finally block after the clauses: drawn once, after them (DV-60).
     let finallyNodes: WorkflowNode[] = []
+    // How the finally block itself ends: a return, raise, continue or break in it overrides the way the paths leave.
+    let finallyEnd: 'exit' | 'continue' | 'break' | undefined
+    let finallyThrows = false
     const finallyAt = hasExcept ? nextCodeLine(endIdx) : next
     if (isFinally(finallyAt)) {
       const headerEnd = headerOf(finallyAt).endIdx
       const rest = lineText(finallyAt).replace(/^finally\s*:/, '').trim()
       const read = readClauseBody(headerEnd, rest === '' ? undefined : { kind: 'else', inline: true, body: rest })
       finallyNodes = read.nodes
+      finallyEnd = read.returns ? 'exit' : read.jump
+      finallyThrows = read.throws === true
       endIdx = read.endIdx
     }
     const hasFinally = finallyNodes.length > 0
+    // A finally with no durable work can't carry the mark.
+    const markFinally = (): void => {
+      if (hasFinally && finallyEnd) markEnd(finallyNodes, finallyEnd, finallyThrows)
+    }
     const handlers = chain.filter((clause) => clause.kind === 'except')
     const handlerHasNodes = chain.some((clause) => clause.nodes.length > 0)
     const waitsOnCallback = [...callbackNames].some((name) => new RegExp(`(^|[^\\w.])${escapeRegExp(name)}\\.result\\s*\\(`).test(tryBody))
@@ -1536,7 +1559,8 @@ function extractNodes(
     if (!leaves) {
       // The block runs on into the finally block: an end at the very end of the block ends the run after it.
       const flat = [...blockNodes, ...finallyNodes]
-      if (tailEnd) markEnd(flat, tailEnd, /^raise\b/.test(tail))
+      if (hasFinally && finallyEnd) markFinally()
+      else if (tailEnd) markEnd(flat, tailEnd, /^raise\b/.test(tail))
       return { nodes: flat, endIdx }
     }
     if (elseNodes.length > 0) {
@@ -1571,6 +1595,7 @@ function extractNodes(
       ...(hasFinally ? { finallyCount: finallyNodes.length } : {}),
       sourceLine: baseLineOffset + start,
     }
+    markFinally()
     return { nodes: [tryNode, ...blockNodes, ...clauseNodes, ...finallyNodes], endIdx }
   }
 

@@ -2070,3 +2070,106 @@ describe('PythonParser operations in brackets on the right of and/or (DV-53)', (
     ])
   })
 })
+
+describe('PythonParser finally that ends the run (DV-60)', () => {
+  it('ends the run on every path when the finally returns', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_finally_override.py'))
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start', 'try:try', 'step:charge', 'step:void', 'step:release', 'step:never', 'end:End',
+    ])
+    assert.deepEqual(exactEdges(graph), [
+      'Start>try',
+      'try>charge',
+      'try>void:ChargeError',
+      'charge>release',
+      'void>release',
+      'release>End',
+      'never>End',
+    ])
+    assert.deepEqual(graph.nodes.filter((n) => n.exits).map((n) => n.label), ['release'])
+  })
+
+  it('ends the run when a try with only a finally raises in it', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_finally_override_flat.py'))
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), ['start:Start', 'step:hold', 'step:unlock', 'end:End'])
+    assert.deepEqual(exactEdges(graph), [
+      'Start>hold',
+      'hold>unlock',
+      'unlock>End',
+    ])
+    assert.deepEqual(graph.nodes.filter((n) => n.throws).map((n) => n.label), ['unlock'])
+  })
+})
+
+describe('PythonParser continue and break out of a try with a finally in a loop (DV-48, DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_finally_loop_jump.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'loop:loop: item in event["items"]',
+      'try:try',
+      'step:fetch',
+      'condition:item["skip"]',
+      'condition:item["stop"]',
+      'step:store',
+      'step:note',
+      'step:close',
+      'step:done',
+      'end:End',
+    ])
+  })
+
+  it('sends a continue and a break through the finally, drawn once', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>loop: item in event["items"]',
+      'loop: item in event["items"]>try',
+      'loop: item in event["items"]>done:done',
+      'try>fetch',
+      'try>note:FetchError',
+      'fetch>item["skip"]',
+      'item["skip"]>close:yes',
+      'item["skip"]>item["stop"]:no',
+      'item["stop"]>close:yes',
+      'item["stop"]>store:no',
+      'store>close',
+      'note>close',
+      'close>loop: item in event["items"]:next~back',
+      'done>End',
+      'close>done:break',
+    ])
+  })
+})
+
+describe('PythonParser a helper called in an expression with other operations (DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_expression_order.py'))
+
+  it('draws the nodes in source order', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'step:first',
+      'step:audit',
+      'condition:event["ok"]',
+      'step:third',
+      'step:audit',
+      'condition:not (event["late"])',
+      'step:fourth',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges in source order', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>first',
+      'first>audit1',
+      'audit1>event["ok"]',
+      'event["ok"]>third:yes',
+      'event["ok"]>audit2:no',
+      'third>audit2',
+      'audit2>not (event["late"])',
+      'not (event["late"])>fourth:yes',
+      'not (event["late"])>End:no',
+      'fourth>End',
+    ])
+  })
+})
