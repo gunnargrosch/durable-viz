@@ -182,6 +182,68 @@ function topLevelWords(text: string): { word: string; start: number; end: number
   return found
 }
 
+/** The bracket groups of `text` that aren't inside another: the offsets of each opening and closing bracket. */
+function bracketGroups(text: string): { open: number; close: number }[] {
+  const groups: { open: number; close: number }[] = []
+  let depth = 0
+  let open = -1
+  let quote: string | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      if (depth++ === 0) open = i
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (--depth === 0 && open >= 0) groups.push({ open, close: i })
+    }
+  }
+  return groups
+}
+
+/** The pieces of `text` between its top-level commas, with the offset each starts at. */
+function splitArguments(text: string): { text: string; offset: number }[] {
+  const pieces: { text: string; offset: number }[] = []
+  let depth = 0
+  let quote: string | null = null
+  let from = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      depth++
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      depth--
+    } else if (ch === ',' && depth === 0) {
+      pieces.push({ text: text.slice(from, i), offset: from })
+      from = i + 1
+    }
+  }
+  pieces.push({ text: text.slice(from), offset: from })
+  return pieces
+}
+
+/**
+ * Whether `text` has an `and`, `or` or `a if c else b` that decides whether an operation runs: at its
+ * top level, or inside a bracket group that isn't a comprehension or a lambda (DV-53).
+ */
+function hasShortCircuit(text: string): boolean {
+  const words = topLevelWords(text).map((found) => found.word)
+  if (words.some((word) => word === 'and' || word === 'or' || word === 'if')) return true
+  return bracketGroups(text).some((group) => {
+    const inner = text.slice(group.open + 1, group.close)
+    const innerWords = topLevelWords(inner).map((found) => found.word)
+    return !innerWords.includes('for') && !innerWords.includes('lambda') && hasShortCircuit(inner)
+  })
+}
+
 /** The last line of the statement that starts on line `index` of `lines`: open brackets and a trailing backslash carry it over lines. */
 function statementEndIn(lines: string[], index: number): number {
   let depth = 0
@@ -969,7 +1031,7 @@ function extractNodes(
    * the expression has no such operand with an operation in it.
    */
   const conditionalNodes = (expr: string, firstLine: number): WorkflowNode[] | undefined => {
-    if (conditionalLeaves.has(expr.trim()) || topLevelWords(expr).every((found) => found.word === 'lambda')) return undefined
+    if (conditionalLeaves.has(expr.trim()) || !hasShortCircuit(expr)) return undefined
     const savedCounter = nodeCounter
     let conditional = false
 
@@ -1029,6 +1091,35 @@ function extractNodes(
           const label = operator === 'and' ? text : `not (${text})`
           return [...leftNodes, { id: nextId('cond'), kind: 'condition', label, condition: label, thenCount: rightNodes.length, sourceLine: lineAt(found.end) }, ...rightNodes]
         }
+      }
+      // Operations in brackets (call arguments, a list, a dict) that hold an `and`, `or` or conditional
+      // expression of their own are drawn behind its condition (DV-53). A lambda or comprehension keeps its own.
+      const calls = callsIn(inner)
+      const groups = calls.length === 0 ? [] : bracketGroups(inner).filter((group) => {
+        if (calls.some((call) => call.start <= group.open && group.close < call.end)) return false
+        const text = inner.slice(group.open + 1, group.close)
+        const innerWords = topLevelWords(text).map((found) => found.word)
+        return callsIn(text).length > 0 && !innerWords.includes('for') && !innerWords.includes('lambda') && hasShortCircuit(text)
+      })
+      if (groups.length > 0) {
+        const parts: { start: number; end: number; nodes: () => WorkflowNode[] }[] = []
+        for (const call of calls) {
+          if (groups.some((group) => group.open <= call.start && call.end <= group.close)) continue
+          parts.push({ start: call.start, end: call.end, nodes: () => nodesOfText(inner.slice(call.start, call.end), lineAt(call.start)) })
+        }
+        for (const group of groups) {
+          parts.push({
+            start: group.open,
+            end: group.close + 1,
+            nodes: () => splitArguments(inner.slice(group.open + 1, group.close)).flatMap((piece) => build(piece.text, lineAt(group.open + 1 + piece.offset))),
+          })
+        }
+        parts.sort((a, b) => a.start - b.start)
+        const drawn = parts.flatMap((part) => part.nodes())
+        // What is left once the operations and groups are taken out can still call a helper.
+        let rest = inner
+        for (const part of [...parts].reverse()) rest = rest.slice(0, part.start) + rest.slice(part.end)
+        return [...drawn, ...(rest.trim() === '' ? [] : nodesOfText(rest, startLine))]
       }
       // A leaf: read it as plain code, and don't look for operators in it again.
       conditionalLeaves.add(inner)
@@ -1225,6 +1316,7 @@ function extractNodes(
     const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
     const segments: { cond?: WorkflowNode; pre: WorkflowNode[]; nodes: WorkflowNode[]; end?: 'exit' | 'continue' | 'break'; throws?: boolean }[] = []
     let elseEnd: 'exit' | 'continue' | 'break' | undefined
+    let elseThrown = false
 
     for (const clause of chain) {
       const end = endOf(clause)
@@ -1249,8 +1341,10 @@ function extractNodes(
       }
       if (clause.nodes.length === 0) {
         // An else without durable calls that ends the run sends the "no" path to End, or back to the loop.
-        if (clause.kind === 'else') elseEnd = end
-        else if (clause.pre.length > 0) segments.push({ pre: clause.pre, nodes: [] })
+        if (clause.kind === 'else') {
+          elseEnd = end
+          elseThrown = clause.throws === true
+        } else if (clause.pre.length > 0) segments.push({ pre: clause.pre, nodes: [] })
         continue
       }
       if (clause.kind === 'else' && (hasCondition || chain[0].kind === 'except')) {
@@ -1295,6 +1389,8 @@ function extractNodes(
       if (lastCond) {
         if (elseEnd === 'exit') lastCond.elseReturns = true
         else lastCond.elseJump = elseEnd
+        // An `else: raise` goes to the catch clauses of the try it is in, not to End (DV-47).
+        if (elseThrown && elseEnd === 'exit') lastCond.elseThrows = true
       }
     }
     return out
@@ -1384,7 +1480,10 @@ function extractNodes(
     const tryEnd = firstBodyLine + tryBody.split('\n').length - 1
     let next = tryEnd + 1
     while (next < lines.length && lines[next].trim() === '') next++
-    if (next >= lines.length || indentOf(next) !== indent || clauseHeader(next)?.kind !== 'except') return undefined
+    const isFinally = (index: number): boolean => index < lines.length && indentOf(index) === indent && /^finally\s*:/.test(lineText(index))
+    const hasExcept = next < lines.length && indentOf(next) === indent && clauseHeader(next)?.kind === 'except'
+    // A try with only a finally has no clause: its block runs into the finally block.
+    if (!hasExcept && !isFinally(next)) return undefined
 
     const savedCounter = nodeCounter
     const giveUp = (): undefined => {
@@ -1392,9 +1491,20 @@ function extractNodes(
       return undefined
     }
     const tryNodes = extractNodes(tryBody, contextNames, helpers, new Set(visited), source, baseLineOffset + firstBodyLine, microvm, microvmHandles, flat, loopScope)
-    const chain = readClauseChain(next)
+    const chain = hasExcept ? readClauseChain(next) : []
     if (!chain) return giveUp()
-    const endIdx = chain[chain.length - 1].endIdx
+    let endIdx = chain.length > 0 ? chain[chain.length - 1].endIdx : tryEnd
+    // The finally block after the clauses: drawn once, after them (DV-60).
+    let finallyNodes: WorkflowNode[] = []
+    const finallyAt = hasExcept ? nextCodeLine(endIdx) : next
+    if (isFinally(finallyAt)) {
+      const headerEnd = headerOf(finallyAt).endIdx
+      const rest = lineText(finallyAt).replace(/^finally\s*:/, '').trim()
+      const read = readClauseBody(headerEnd, rest === '' ? undefined : { kind: 'else', inline: true, body: rest })
+      finallyNodes = read.nodes
+      endIdx = read.endIdx
+    }
+    const hasFinally = finallyNodes.length > 0
     const handlers = chain.filter((clause) => clause.kind === 'except')
     const handlerHasNodes = chain.some((clause) => clause.nodes.length > 0)
     const waitsOnCallback = [...callbackNames].some((name) => new RegExp(`(^|[^\\w.])${escapeRegExp(name)}\\.result\\s*\\(`).test(tryBody))
@@ -1404,23 +1514,35 @@ function extractNodes(
     // ends the run, so that one is read as a guard.
     if (tryNodes.length === 0 && !handlerHasNodes) {
       if (waitsOnCallback && chain.some((clause) => clause.returns)) return giveUp()
-      nodeCounter = savedCounter
-      return { nodes: [], endIdx }
+      if (!hasExcept) return giveUp()
+      if (!hasFinally) nodeCounter = savedCounter
+      return { nodes: finallyNodes, endIdx }
     }
 
     if (tryNodes.length === 0) return giveUp()
+    // A try with only a finally that does no durable work draws nothing of its own: the scan reads its block.
+    if (!hasExcept && !hasFinally) return giveUp()
 
     // The block ends the run when its last statement is a return or a raise, and continues or breaks a
     // loop when it is one of those. A raise in the block goes to the clauses (DV-47, DV-48).
     const elseClause = chain.find((clause) => clause.kind === 'else')
     const elseNodes = elseClause?.nodes ?? []
     const blockNodes = [...tryNodes, ...elseNodes]
+    // A try with no clause gets a try node only to send a return or raise before the end of its block
+    // through the finally block; otherwise its block and the finally block just follow.
+    const leaves = hasExcept || blockNodes.some((node) => node.exits || node.thenExits || node.elseReturns)
+    const tail = lastStatementOf(tryBody)
+    const tailEnd = /^(?:return|raise)\b/.test(tail) ? 'exit' : (/^(continue|break)\b/.exec(tail)?.[1] as 'continue' | 'break' | undefined)
+    if (!leaves) {
+      // The block runs on into the finally block: an end at the very end of the block ends the run after it.
+      const flat = [...blockNodes, ...finallyNodes]
+      if (tailEnd) markEnd(flat, tailEnd, /^raise\b/.test(tail))
+      return { nodes: flat, endIdx }
+    }
     if (elseNodes.length > 0) {
       markClauseEnd(blockNodes, elseClause!)
-    } else {
-      const tail = lastStatementOf(tryBody)
-      const tailEnd = /^(?:return|raise)\b/.test(tail) ? 'exit' : (/^(continue|break)\b/.exec(tail)?.[1] as 'continue' | 'break' | undefined)
-      if (tailEnd) markEnd(blockNodes, tailEnd, /^raise\b/.test(tail))
+    } else if (tailEnd) {
+      markEnd(blockNodes, tailEnd, /^raise\b/.test(tail))
     }
 
     const catches: TryCatch[] = []
@@ -1446,9 +1568,10 @@ function extractNodes(
       bodyCount: blockNodes.length,
       ...(elseNodes.length > 0 ? { elseCount: elseNodes.length } : {}),
       catches,
+      ...(hasFinally ? { finallyCount: finallyNodes.length } : {}),
       sourceLine: baseLineOffset + start,
     }
-    return { nodes: [tryNode, ...blockNodes, ...clauseNodes], endIdx }
+    return { nodes: [tryNode, ...blockNodes, ...clauseNodes, ...finallyNodes], endIdx }
   }
 
   /** Build one branch from a parallel/map branch expression: a call, a function name, a lambda or ParallelBranch(...). */

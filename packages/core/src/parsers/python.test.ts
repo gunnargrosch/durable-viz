@@ -866,6 +866,9 @@ describe('PythonParser try and except paths (DV-24)', () => {
     assert.ok(edges.includes('Start -> try'))
     assert.ok(edges.includes('try -> start'))
     assert.ok(edges.includes('try -> End [Exception]'))
+    // An else that raises goes to the except clause, not to End (DV-47)
+    assert.ok(edges.includes('task["code"] == "ok" -> try [no]'))
+    assert.ok(edges.includes('task["exit"] == 0 -> try [no]'))
     const reached = new Set(graph.edges.map((e) => e.to))
     for (const node of graph.nodes) {
       if (node.kind !== 'start') assert.ok(reached.has(node.id), `${node.label} should have an incoming edge`)
@@ -1860,3 +1863,210 @@ describe('PythonParser pausing default retry strategy (DV-61)', () => {
   })
 })
 
+
+describe('PythonParser finally drawn once on every path (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_finally_paths.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'try:try',
+      'step:charge',
+      'condition:event["free"]',
+      'step:capture',
+      'step:void',
+      'step:release',
+      'try:try',
+      'condition:event["locked"]',
+      'step:audit',
+      'step:flush',
+      'try:try',
+      'step:scan',
+      'step:rescan',
+      'step:close',
+      'step:hold',
+      'step:unlock',
+      'try:try',
+      'step:load',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>try1',
+      'try1>charge',
+      'try1>void:ChargeError',
+      'charge>event["free"]',
+      'event["free"]>release:yes',
+      'event["free"]>capture:no',
+      'capture>release',
+      'void>release',
+      'release>try2',
+      'try2>event["locked"]',
+      'event["locked"]>flush:yes',
+      'event["locked"]>audit:no',
+      'audit>flush',
+      'flush>try3',
+      'try3>scan',
+      'try3>rescan:ScanError',
+      'scan>close',
+      'rescan>close',
+      'close>hold',
+      'hold>unlock',
+      'unlock>try4',
+      'try4>load',
+      'try4>End:LoadError',
+      'load>End',
+      'release>End',
+      'flush>End',
+    ])
+  })
+
+  it('sets finallyCount on a try with a finally that does durable work, and draws the finally once', () => {
+    const tries = graph.nodes.filter((n) => n.kind === 'try')
+    assert.deepEqual(tries.map((n) => n.finallyCount), [1, 1, 1, undefined])
+    assert.deepEqual(tries.map((n) => n.catches?.length), [1, 0, 1, 1])
+    for (const name of ['release', 'flush', 'close', 'unlock']) assert.equal(graph.nodes.filter((n) => n.label === name).length, 1, name)
+  })
+
+  it('sends a return in the block and a catch that returns through the finally, then to End', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('event["free"]>release:yes'))
+    assert.ok(edges.includes('void>release'))
+    assert.ok(edges.includes('release>End'))
+    assert.ok(edges.includes('release>try2'))
+    assert.ok(!edges.includes('event["free"]>End:yes'))
+    assert.ok(!edges.includes('void>End'))
+  })
+
+  it('sends a raise in a try with only a finally through it, and on to End', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('event["locked"]>flush:yes'))
+    assert.ok(edges.includes('flush>End'))
+    assert.ok(!edges.includes('event["locked"]>End:yes'))
+  })
+
+  it('draws a try with a finally and no early exit as flat nodes, with no try node', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('close>hold'))
+    assert.ok(edges.includes('hold>unlock'))
+    assert.ok(edges.includes('unlock>try4'))
+  })
+})
+
+describe('PythonParser else that raises in a try (DV-47)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_else_raise.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'try:try',
+      'condition:event["known"]',
+      'step:process',
+      'step:report',
+      'condition:event["ready"]',
+      'step:ship',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>try',
+      'try>event["known"]',
+      'try>report:ValueError',
+      'event["known"]>process:yes',
+      'event["known"]>try:no~err',
+      'process>event["ready"]',
+      'report>event["ready"]',
+      'event["ready"]>ship:yes',
+      'event["ready"]>End:no',
+      'ship>End',
+    ])
+  })
+
+  it('sets elseThrows, so an else that raises goes to the except clause inside a try and to End outside one', () => {
+    assert.deepEqual(graph.nodes.filter((n) => n.elseThrows).map((n) => n.label), ['event["known"]', 'event["ready"]'])
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('event["known"]>try:no~err'))
+    assert.ok(edges.includes('event["ready"]>End:no'))
+  })
+})
+
+describe('PythonParser a helper with a try (round 1 limit)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_helper_try.py'))
+
+  it('draws the helper\'s try at each call site, since it runs at each', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'try:try',
+      'step:lock',
+      'step:back-off',
+      'step:pay',
+      'try:try',
+      'step:lock',
+      'step:back-off',
+      'end:End',
+    ])
+    assert.deepEqual(exactEdges(graph), [
+      'Start>try1',
+      'try1>lock1',
+      'try1>back-off1:LockError',
+      'lock1>pay',
+      'back-off1>pay',
+      'pay>try2',
+      'try2>lock2',
+      'try2>back-off2:LockError',
+      'lock2>End',
+      'back-off2>End',
+    ])
+  })
+})
+
+describe('PythonParser operations in brackets on the right of and/or (DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_operand_brackets.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'condition:event["a"] and event["b"]',
+      'step:first',
+      'condition:event["notify"]',
+      'step:second',
+      'condition:event["batch"]',
+      'step:third',
+      'condition:not (event["x"])',
+      'step:fourth',
+      'condition:not (event["y"])',
+      'step:fifth',
+      'condition:event["lazy"]',
+      'step:sixth',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges: each operation behind the condition of the and/or it is in, also inside brackets and after a bracketed operand', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>event["a"] and event["b"]',
+      'event["a"] and event["b"]>first:yes',
+      'event["a"] and event["b"]>event["notify"]:no',
+      'first>event["notify"]',
+      'event["notify"]>second:yes',
+      'event["notify"]>event["batch"]:no',
+      'second>event["batch"]',
+      'event["batch"]>third:yes',
+      'event["batch"]>not (event["x"]):no',
+      'third>not (event["x"])',
+      'not (event["x"])>fourth:yes',
+      'not (event["x"])>not (event["y"]):no',
+      'fourth>not (event["y"])',
+      'not (event["y"])>fifth:yes',
+      'not (event["y"])>event["lazy"]:no',
+      'fifth>event["lazy"]',
+      'event["lazy"]>sixth:yes',
+      'event["lazy"]>End:no',
+      'sixth>End',
+    ])
+  })
+})
