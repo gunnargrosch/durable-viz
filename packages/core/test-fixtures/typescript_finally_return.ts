@@ -45,4 +45,36 @@ async function finallyOnly(event: any, context: DurableContext) {
   }
 }
 
+async function finallyOnlyGuard(event: any, context: DurableContext) {
+  try {
+    if (!event.id) throw new Error('no id')
+    await context.step('work', async () => 1)
+  } finally {
+    await context.step('cleanup', async () => 2)
+  }
+  await context.step('after', async () => 3)
+}
+
+async function finallyOnlyEarlyReturn(event: any, context: DurableContext) {
+  try {
+    if (event.done) return 'done'
+    await context.step('work', async () => 1)
+  } finally {
+    await context.step('cleanup', async () => 2)
+  }
+  await context.step('after', async () => 3)
+}
+
+async function bothReturn(event: any, context: DurableContext) {
+  try {
+    await context.step('work', async () => 1)
+    return 'ok'
+  } catch (error) {
+    await context.step('handle', async () => 2)
+    return 'failed'
+  } finally {
+    await context.step('cleanup', async () => 3)
+  }
+}
+
 export const handler = withDurableExecution(catchReturns)

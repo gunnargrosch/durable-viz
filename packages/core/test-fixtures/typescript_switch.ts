@@ -82,4 +82,43 @@ async function fallIntoDefault(event: any, context: DurableContext) {
   await context.step('finish', async () => 3)
 }
 
+// `if (x) break` inside a case leaves the switch early: the rest of the case runs when x is false.
+async function breakInCase(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'a':
+      await context.step('first', async () => 1)
+      if (event.skipRest) break
+      await context.step('second', async () => 2)
+      break
+    default:
+      await context.step('other', async () => 3)
+  }
+  await context.step('finish', async () => 4)
+}
+
+// A guard `break` before any work in the case.
+async function guardBreakInCase(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'a':
+      if (event.skip) break
+      await context.step('work', async () => 1)
+      break
+    default:
+      await context.step('other', async () => 2)
+  }
+  await context.step('finish', async () => 3)
+}
+
+// The rest of the case after the break guard returns.
+async function returnAfterBreakGuard(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'a':
+      if (event.skip) break
+      return await context.step('work', async () => 1)
+    default:
+      await context.step('other', async () => 2)
+  }
+  await context.step('finish', async () => 3)
+}
+
 export const handler = withDurableExecution(plainSwitch)

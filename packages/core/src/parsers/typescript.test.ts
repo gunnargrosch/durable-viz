@@ -2104,6 +2104,196 @@ describe('TypeScriptParser labeled loops (DV-52)', () => {
       'done -> End',
     ])
   })
+  it('sends a break of the outer loop out of both loops', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledBreakOuter')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const group of event.groups',
+      'loop: loop: const item of group.items',
+      'condition: item.stop',
+      'step: inner',
+      'step: after-inner',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const group of event.groups',
+      'loop: const group of event.groups -> loop: const item of group.items',
+      'loop: const group of event.groups -> done [done]',
+      'loop: const item of group.items -> item.stop',
+      'loop: const item of group.items -> after-inner [done]',
+      'item.stop -> done [yes]',
+      'item.stop -> inner [no]',
+      'inner -> loop: const item of group.items [next] (back)',
+      'after-inner -> loop: const group of event.groups [next] (back)',
+      'done -> End',
+    ])
+  })
+
+  it('sends a branch that ends with continue of the outer loop back to it', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledBranch')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const group of event.groups',
+      'loop: loop: const item of group.items',
+      'condition: item.ok',
+      'step: ok',
+      'step: inner',
+      'step: after-inner',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const group of event.groups',
+      'loop: const group of event.groups -> loop: const item of group.items',
+      'loop: const group of event.groups -> done [done]',
+      'loop: const item of group.items -> item.ok',
+      'loop: const item of group.items -> after-inner [done]',
+      'item.ok -> ok [yes]',
+      'item.ok -> inner [no]',
+      'ok -> loop: const group of event.groups [next] (back)',
+      'inner -> loop: const item of group.items [next] (back)',
+      'after-inner -> loop: const group of event.groups [next] (back)',
+      'done -> End',
+    ])
+  })
+
+  it('sends an else that breaks the outer loop out of both loops', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledElse')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const group of event.groups',
+      'loop: loop: const item of group.items',
+      'condition: item.ok',
+      'step: ok',
+      'step: inner',
+      'step: after-inner',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const group of event.groups',
+      'loop: const group of event.groups -> loop: const item of group.items',
+      'loop: const group of event.groups -> done [done]',
+      'loop: const item of group.items -> item.ok',
+      'loop: const item of group.items -> after-inner [done]',
+      'item.ok -> ok [yes]',
+      'item.ok -> done [no]',
+      'ok -> inner',
+      'inner -> loop: const item of group.items [next] (back)',
+      'after-inner -> loop: const group of event.groups [next] (back)',
+      'done -> End',
+    ])
+  })
+
+  it('sends a catch that continues the outer loop back to it', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledCatch')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const group of event.groups',
+      'loop: loop: const item of group.items',
+      'try: try',
+      'step: risky',
+      'step: inner',
+      'step: after-inner',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const group of event.groups',
+      'loop: const group of event.groups -> loop: const item of group.items',
+      'loop: const group of event.groups -> done [done]',
+      'loop: const item of group.items -> try',
+      'loop: const item of group.items -> after-inner [done]',
+      'try -> risky',
+      'try -> loop: const group of event.groups [error] (back)',
+      'risky -> inner',
+      'inner -> loop: const item of group.items [next] (back)',
+      'after-inner -> loop: const group of event.groups [next] (back)',
+      'done -> End',
+    ])
+  })
+
+  it('draws a labeled jump inside a parallel branch', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledParallelBranch')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'parallel: fan-out',
+      '  branch loop: const group of event.groups',
+      '    loop: loop: const group of event.groups',
+      '    loop: loop: const item of group.items',
+      '    condition: item.stop',
+      '    step: inner',
+      '  branch other',
+      '    step: other',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> fan-out',
+      'fan-out -> loop: const group of event.groups',
+      'loop: const group of event.groups -> loop: const item of group.items',
+      'loop: const group of event.groups -> done [done]',
+      'loop: const item of group.items -> item.stop',
+      'loop: const item of group.items -> loop: const group of event.groups [done] (back)',
+      'item.stop -> done [yes]',
+      'item.stop -> inner [no]',
+      'inner -> loop: const item of group.items [next] (back)',
+      'fan-out -> other',
+      'other -> done',
+      'done -> End',
+    ])
+  })
+
+  it('climbs two loops for a jump to the outermost', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledThreeDeep')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const a of event.as',
+      'loop: loop: const b of a.bs',
+      'loop: loop: const c of b.cs',
+      'condition: c.skip',
+      'step: deep',
+      'step: mid',
+      'step: done',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const a of event.as',
+      'loop: const a of event.as -> loop: const b of a.bs',
+      'loop: const a of event.as -> done [done]',
+      'loop: const b of a.bs -> loop: const c of b.cs',
+      'loop: const b of a.bs -> loop: const a of event.as [done] (back)',
+      'loop: const c of b.cs -> c.skip',
+      'loop: const c of b.cs -> mid [done]',
+      'c.skip -> loop: const a of event.as [yes] (back)',
+      'c.skip -> deep [no]',
+      'deep -> loop: const c of b.cs [next] (back)',
+      'mid -> loop: const b of a.bs [next] (back)',
+      'done -> End',
+    ])
+  })
+
+  it('marks a jump to the outer loop inside a child context', () => {
+    const graph = parseHandler('typescript_labeled_loops', 'labeledChild')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'runInChildContext: child',
+      '  loop: loop: const group of event.groups',
+      '  loop: loop: const item of group.items',
+      '  condition: item.skip',
+      '  step: inner',
+      '  step: after-inner',
+      'step: done',
+      'end: End',
+    ])
+    const child = graph.nodes.find((node) => node.kind === 'runInChildContext')
+    const guard = child?.children?.find((node) => node.label === 'item.skip')
+    assert.equal(guard?.thenExits, true)
+    assert.equal(guard?.loopJump, 'continue')
+    assert.equal(guard?.jumpDepth, 1)
+    assert.deepEqual(listEdges(graph), ['Start -> child', 'child -> done', 'done -> End'])
+  })
 })
 
 describe('TypeScriptParser operations after &&, || and ?? (DV-53)', () => {
@@ -2363,6 +2553,121 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
       'finish -> End',
     ])
   })
+  it('draws a case with no break running into the next case', () => {
+    const graph = parseHandler('typescript_switch', 'fallthrough')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.level === 'gold'",
+      'step: gold-perk',
+      "condition: event.level === 'silver'",
+      'step: silver-perk',
+      'step: basic',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.level === 'gold'",
+      "event.level === 'gold' -> gold-perk [yes]",
+      "event.level === 'gold' -> event.level === 'silver' [no]",
+      'gold-perk -> silver-perk',
+      "event.level === 'silver' -> silver-perk [yes]",
+      "event.level === 'silver' -> basic [no]",
+      'silver-perk -> finish',
+      'basic -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws a fall-through past a case with no durable work and into default', () => {
+    const graph = parseHandler('typescript_switch', 'fallIntoDefault')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.level === 'a'",
+      'step: a',
+      'step: rest',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.level === 'a'",
+      "event.level === 'a' -> a [yes]",
+      "event.level === 'a' -> rest [no]",
+      'a -> rest',
+      'rest -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws if (x) break in a case as if (!x) around the rest', () => {
+    const graph = parseHandler('typescript_switch', 'breakInCase')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'step: first',
+      'condition: !event.skipRest',
+      'step: second',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> first [yes]",
+      "event.kind === 'a' -> other [no]",
+      'first -> !event.skipRest',
+      '!event.skipRest -> second [yes]',
+      '!event.skipRest -> finish [no]',
+      'second -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws a break guard at the start of a case', () => {
+    const graph = parseHandler('typescript_switch', 'guardBreakInCase')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'condition: !event.skip',
+      'step: work',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> !event.skip [yes]",
+      "event.kind === 'a' -> other [no]",
+      '!event.skip -> work [yes]',
+      '!event.skip -> finish [no]',
+      'work -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('ends the run from the rest of a case after a break guard', () => {
+    const graph = parseHandler('typescript_switch', 'returnAfterBreakGuard')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'condition: !event.skip',
+      'step: work',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> !event.skip [yes]",
+      "event.kind === 'a' -> other [no]",
+      '!event.skip -> work [yes]',
+      '!event.skip -> finish [no]',
+      'work -> End',
+      'other -> finish',
+      'finish -> End',
+    ])
+  })
 })
 
 describe('TypeScriptParser branches and combinator members added to a list (DV-58)', () => {
@@ -2505,7 +2810,6 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'try: try',
       'step: work',
       'step: cleanup',
-      'step: cleanup#2',
       'step: after',
       'end: End',
     ])
@@ -2513,10 +2817,10 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'Start -> try',
       'try -> work',
       'try -> cleanup [error]',
-      'work -> cleanup#2',
-      'cleanup -> End',
-      'cleanup#2 -> after',
+      'work -> cleanup',
+      'cleanup -> after',
       'after -> End',
+      'cleanup -> End',
     ])
   })
 
@@ -2528,7 +2832,6 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'step: work',
       'step: compensate',
       'step: cleanup',
-      'step: cleanup#2',
       'step: after',
       'end: End',
     ])
@@ -2536,11 +2839,11 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'Start -> try',
       'try -> work',
       'try -> compensate [error]',
-      'work -> cleanup#2',
+      'work -> cleanup',
       'compensate -> cleanup',
-      'cleanup -> End',
-      'cleanup#2 -> after',
+      'cleanup -> after',
       'after -> End',
+      'cleanup -> End',
     ])
   })
 
@@ -2550,9 +2853,8 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'start: Start',
       'try: try',
       'step: work',
-      'step: cleanup',
       'step: handle',
-      'step: cleanup#2',
+      'step: cleanup',
       'end: End',
     ])
     assert.deepEqual(listEdges(graph), [
@@ -2560,9 +2862,8 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
       'try -> work',
       'try -> handle [error]',
       'work -> cleanup',
+      'handle -> cleanup',
       'cleanup -> End',
-      'handle -> cleanup#2',
-      'cleanup#2 -> End',
     ])
   })
 
@@ -2577,6 +2878,72 @@ describe('TypeScriptParser a finally block after a branch that returns (DV-60)',
     assert.deepEqual(listEdges(graph), [
       'Start -> work',
       'work -> cleanup',
+      'cleanup -> End',
+    ])
+  })
+
+  it('sends a throw in a try with only a finally through the finally block', () => {
+    const graph = parseHandler('typescript_finally_return', 'finallyOnlyGuard')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'try: try',
+      'condition: !event.id',
+      'step: work',
+      'step: cleanup',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> try',
+      'try -> !event.id',
+      '!event.id -> cleanup [yes]',
+      '!event.id -> work [no]',
+      'work -> cleanup',
+      'cleanup -> after',
+      'after -> End',
+      'cleanup -> End',
+    ])
+  })
+
+  it('sends an early return in a try with only a finally through the finally block', () => {
+    const graph = parseHandler('typescript_finally_return', 'finallyOnlyEarlyReturn')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'try: try',
+      'condition: event.done',
+      'step: work',
+      'step: cleanup',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> try',
+      'try -> event.done',
+      'event.done -> cleanup [yes]',
+      'event.done -> work [no]',
+      'work -> cleanup',
+      'cleanup -> after',
+      'after -> End',
+      'cleanup -> End',
+    ])
+  })
+
+  it('ends the run after the finally block when the block and the catch both return', () => {
+    const graph = parseHandler('typescript_finally_return', 'bothReturn')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'try: try',
+      'step: work',
+      'step: handle',
+      'step: cleanup',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> try',
+      'try -> work',
+      'try -> handle [error]',
+      'work -> cleanup',
+      'handle -> cleanup',
       'cleanup -> End',
     ])
   })
@@ -2659,6 +3026,97 @@ describe('TypeScriptParser loop bodies without braces and forEach callbacks (DV-
     assert.deepEqual(listEdges(graph), [
       'Start -> only',
       'only -> End',
+    ])
+  })
+})
+
+describe('TypeScriptParser an else that throws, and rejoins past a returning clause (DV-47)', () => {
+  it('sends an else that throws inside a try to its catch', () => {
+    const graph = parseHandler('typescript_else_throws', 'elseThrowsInTry')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'try: try',
+      'condition: event.ok',
+      'step: work',
+      'step: more',
+      'step: recover',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> try',
+      'try -> event.ok',
+      'try -> recover [error]',
+      'event.ok -> work [yes]',
+      'event.ok -> try [no] (error)',
+      'work -> more',
+      'more -> after',
+      'recover -> after',
+      'after -> End',
+    ])
+  })
+
+  it('sends an else that throws outside a try to End', () => {
+    const graph = parseHandler('typescript_else_throws', 'elseThrowsOutsideTry')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'condition: event.ok',
+      'step: work',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> event.ok',
+      'event.ok -> work [yes]',
+      'event.ok -> End [no]',
+      'work -> after',
+      'after -> End',
+    ])
+  })
+
+  it('rejoins a clause past a later else if that returns', () => {
+    const graph = parseHandler('typescript_else_throws', 'chainRejoin')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'condition: event.a',
+      'step: x',
+      'condition: event.b',
+      'step: y',
+      'step: tail',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> event.a',
+      'event.a -> x [yes]',
+      'event.a -> event.b [no]',
+      'x -> tail',
+      'event.b -> y [yes]',
+      'event.b -> tail [no]',
+      'y -> End',
+      'tail -> End',
+    ])
+  })
+
+  it('rejoins a case past a later case that returns', () => {
+    const graph = parseHandler('typescript_else_throws', 'switchRejoin')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'step: x',
+      "condition: event.kind === 'b'",
+      'step: y',
+      'step: tail',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> x [yes]",
+      "event.kind === 'a' -> event.kind === 'b' [no]",
+      'x -> tail',
+      "event.kind === 'b' -> y [yes]",
+      "event.kind === 'b' -> tail [no]",
+      'y -> End',
+      'tail -> End',
     ])
   })
 })

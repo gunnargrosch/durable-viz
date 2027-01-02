@@ -421,3 +421,12 @@ describe('a throw in a try with only a finally (DV-60)', () => {
     assert.ok(edges.includes('fin>end'))
   })
 })
+
+describe('a finally that only returns and throws reach (DV-60)', () => {
+  it('should not go on to what follows the try', () => {
+    const nodes = [start, makeNode('try', 'try', { label: 'try', bodyCount: 1, catches: [{ label: 'error', count: 1 }], finallyCount: 1 }), makeNode('a', 'step', { exits: true }), makeNode('c', 'step', { exits: true }), makeNode('fin'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.ok(edges.includes('fin>end'))
+    assert.ok(!edges.includes('fin>after'))
+  })
+})

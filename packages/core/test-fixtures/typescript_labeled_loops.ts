@@ -62,4 +62,62 @@ async function labeledElse(event: any, context: DurableContext) {
   await context.step('done', async () => 1)
 }
 
+async function labeledCatch(event: any, context: DurableContext) {
+  outer: for (const group of event.groups) {
+    for (const item of group.items) {
+      try {
+        await context.step('risky', async () => item)
+      } catch (error) {
+        continue outer
+      }
+      await context.step('inner', async () => item)
+    }
+    await context.step('after-inner', async () => group)
+  }
+  await context.step('done', async () => 1)
+}
+
+async function labeledChild(event: any, context: DurableContext) {
+  await context.runInChildContext('child', async (child: DurableContext) => {
+    outer: for (const group of event.groups) {
+      for (const item of group.items) {
+        if (item.skip) continue outer
+        await child.step('inner', async () => item)
+      }
+      await child.step('after-inner', async () => group)
+    }
+  })
+  await context.step('done', async () => 1)
+}
+
+async function labeledParallelBranch(event: any, context: DurableContext) {
+  await context.parallel('fan-out', [
+    async (branch: DurableContext) => {
+      outer: for (const group of event.groups) {
+        for (const item of group.items) {
+          if (item.stop) break outer
+          await branch.step('inner', async () => item)
+        }
+      }
+    },
+    async (branch: DurableContext) => {
+      await branch.step('other', async () => 1)
+    },
+  ])
+  await context.step('done', async () => 1)
+}
+
+async function labeledThreeDeep(event: any, context: DurableContext) {
+  outer: for (const a of event.as) {
+    for (const b of a.bs) {
+      for (const c of b.cs) {
+        if (c.skip) continue outer
+        await context.step('deep', async () => c)
+      }
+      await context.step('mid', async () => b)
+    }
+  }
+  await context.step('done', async () => 1)
+}
+
 export const handler = withDurableExecution(labeledInnermost)

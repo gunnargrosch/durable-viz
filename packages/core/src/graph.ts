@@ -514,6 +514,8 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   const finallies: Array<{ first: number; last: number; finallyStart: number; finallyEnd: number }> = []
   // Last finally nodes that a return or throw passes through, so they also end the run.
   const finallyExits = new Set<number>()
+  // Edges into a finally made by a return or throw, as opposed to the normal way out of the try.
+  const exitEdgesIntoFinally = new Set<WorkflowEdge>()
 
   for (let i = 0; i < nodes.length; i++) {
     if (nodes[i].kind === 'condition' && nodes[i].thenExits) {
@@ -684,6 +686,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       if (label) edge.label = label
       edges.push(edge)
       finallyExits.add(cover.finallyEnd)
+      exitEdgesIntoFinally.add(edge)
       return
     }
     if (!endNode) return
@@ -806,10 +809,17 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     }
   }
 
-  // A finally that a return or throw went through ends the run after it too (DV-60).
-  for (const index of finallyExits) {
-    const last = nodes[index]
-    if (last && endNode && last.id !== endNode.id && !edges.some((edge) => edge.from === last.id && edge.to === endNode.id)) edges.push({ from: last.id, to: endNode.id })
+  // A finally that a return or throw went through ends the run after it too (DV-60). When every way
+  // into it is a return or throw, it doesn't go on to what follows the try.
+  for (const f of finallies) {
+    if (!finallyExits.has(f.finallyEnd)) continue
+    const last = nodes[f.finallyEnd]
+    if (!last || !endNode || last.id === endNode.id) continue
+    const into = edges.filter((edge) => edge.to === nodes[f.finallyStart].id)
+    if (into.length > 0 && into.every((edge) => exitEdgesIntoFinally.has(edge))) {
+      for (let k = edges.length - 1; k >= 0; k--) if (edges[k].from === last.id && edges[k].to !== endNode.id) edges.splice(k, 1)
+    }
+    if (!edges.some((edge) => edge.from === last.id && edge.to === endNode.id)) edges.push({ from: last.id, to: endNode.id })
   }
 
   // The last node has no node after it. At the top level it's End. In a child context, a branch

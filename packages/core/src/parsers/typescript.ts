@@ -1240,6 +1240,33 @@ function readSwitch(
   let hasDefault = false
   const pre = extractClause([statement.getExpression()]).nodes
   const inSource: Array<{ entry: Clause; statements: Node[] }> = []
+
+  /** An `if (x) break` with no else: the case goes on only when `x` is false. */
+  const breakGuard = (node: Node): IfStatement | undefined => {
+    if (!Node.isIfStatement(node) || node.getElseStatement()) return undefined
+    const then = node.getThenStatement()
+    const inner = Node.isBlock(then) && then.getStatements().length === 1 ? then.getStatements()[0] : then
+    return Node.isBreakStatement(inner) && !inner.getLabel() ? node : undefined
+  }
+  /**
+   * The nodes of a case's statements. An `if (x) break` in them leaves the switch, so what follows it is the
+   * "yes" side of `if (!x)` (DV-55), read again for any later break guard.
+   */
+  const caseNodes = (statements: Node[]): { nodes: WorkflowNode[]; guarded: boolean } => {
+    const at = statements.findIndex((node) => breakGuard(node))
+    if (at < 0) return { nodes: extractClause(statements).nodes, guarded: false }
+    const guard = breakGuard(statements[at]) as IfStatement
+    const before = extractClause(statements.slice(0, at)).nodes
+    const test = extractClause([guard.getExpression()]).nodes
+    const rest = statements.slice(at + 1)
+    const after = caseNodes(rest).nodes
+    const text = conditionLabel(guard.getExpression())
+    const label = /^[\w$.?]+$/.test(text) ? `!${text}` : `!(${text})`
+    return {
+      nodes: [...before, ...test, ...emitClauseChain([{ kind: 'if', condition: label, nodes: after, end: endOfStatements(rest), line: lineOf(guard) }])],
+      guarded: true,
+    }
+  }
   for (const clause of statement.getClauses()) {
     if (Node.isCaseClause(clause)) labels.push(`${subject} === ${conditionLabel(clause.getExpression())}`)
     else hasDefault = true
@@ -1248,11 +1275,13 @@ function readSwitch(
     if (statements.length === 1 && Node.isBlock(statements[0])) statements = statements[0].getStatements()
     if (statements.length === 0 && clause !== statement.getClauses()[statement.getClauses().length - 1]) continue
     const isDefault = Node.isDefaultClause(clause) || hasDefault
+    const read = caseNodes(statements)
     const entry: Clause = {
       kind: isDefault ? 'else' : chain.some((c) => c.kind !== 'else') ? 'elseif' : 'if',
       ...(isDefault ? {} : { condition: labels.join(' or ') }),
-      nodes: extractClause(statements).nodes,
-      end: endOfStatements(statements),
+      nodes: read.nodes,
+      // With a break guard in it the case's ends are marked inside, so the "break" side isn't read as a return.
+      end: read.guarded ? undefined : endOfStatements(statements),
       line: lineOf(clause),
     }
     labels = []
@@ -1761,20 +1790,16 @@ function extractFromBlock(
       const finallyNodes = finallyBlock ? extractClause(finallyBlock).nodes : []
       const tryEnds = endOfBody(tryStmt.getTryBlock())
       const catchEnds = catchBlock ? endOfBody(catchBlock) : undefined
-      // A branch that ends the run or jumps still runs the finally block first, so the branch gets its own copy.
-      const withFinally = (list: WorkflowNode[], ends: BranchEnd | undefined): WorkflowNode[] =>
-        ends && finallyBlock && finallyNodes.length > 0 ? [...list, ...extractClause(finallyBlock).nodes] : list
-      // With no catch, the block and the finally block are one list, and the list's end applies to both.
-      let sharedFinally = finallyNodes
+      // The finally block is drawn once, after the clauses (`finallyCount`): a return or throw in the block or
+      // a catch goes through it before the run ends (DV-60).
+      const finallyCount = finallyNodes.length > 0 ? { finallyCount: finallyNodes.length } : {}
 
       if (tryNodes.length > 0 && catchClause && catchBlock) {
         // Any operation in the try block can fail into the catch (DV-38): a try node groups the block.
-        const block = withFinally(tryNodes, tryEnds)
-        if (tryEnds) markRangeEnd(block, tryEnds.end, tryEnds.throws, tryEnds.depth)
-        const handler = withFinally(catchNodes, catchEnds)
-        const clause: TryCatch = { label: 'error', count: handler.length, sourceLine: lineOf(catchClause) }
+        if (tryEnds) markRangeEnd(tryNodes, tryEnds.end, tryEnds.throws, tryEnds.depth)
+        const clause: TryCatch = { label: 'error', count: catchNodes.length, sourceLine: lineOf(catchClause) }
         if (catchEnds) {
-          if (handler.length > 0) markRangeEnd(handler, catchEnds.end, catchEnds.throws, catchEnds.depth)
+          if (catchNodes.length > 0) markRangeEnd(catchNodes, catchEnds.end, catchEnds.throws, catchEnds.depth)
           else if (catchEnds.end === 'exit') {
             clause.exits = true
             if (catchEnds.throws) clause.throws = true
@@ -1783,33 +1808,50 @@ function extractFromBlock(
             if (catchEnds.depth) clause.jumpDepth = catchEnds.depth
           }
         }
-        // When both the block and the catch end the run, nothing reaches the finally block that follows.
-        if (tryEnds && catchEnds) sharedFinally = []
         nodes.push({
           id: nextId('try'),
           kind: 'try',
           label: 'try',
-          bodyCount: block.length,
+          bodyCount: tryNodes.length,
           catches: [clause],
+          ...finallyCount,
           sourceLine: lineOf(tryStmt),
-        }, ...block, ...handler)
+        }, ...tryNodes, ...catchNodes, ...finallyNodes)
       } else if (tryNodes.length > 0) {
-        // try/finally with no catch: nothing catches the error, so nothing to draw but the operations.
-        const flat = [...tryNodes, ...finallyNodes]
-        if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
-        nodes.push(...flat)
-        sharedFinally = []
+        // try/finally with no catch: nothing catches the error, so nothing to draw but the operations. A return
+        // or throw before the end of the block has to go through the finally block: a try node with no catch
+        // clause carries it. One at the very end needs nothing, the block runs on into the finally block.
+        const leaves = tryNodes.some((node) => node.exits || node.thenExits || node.elseReturns)
+        if (finallyNodes.length > 0 && leaves) {
+          if (tryEnds) markRangeEnd(tryNodes, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          nodes.push({
+            id: nextId('try'),
+            kind: 'try',
+            label: 'try',
+            bodyCount: tryNodes.length,
+            catches: [],
+            ...finallyCount,
+            sourceLine: lineOf(tryStmt),
+          }, ...tryNodes, ...finallyNodes)
+        } else {
+          const flat = [...tryNodes, ...finallyNodes]
+          if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          nodes.push(...flat)
+        }
       } else if (catchClause && catchBlock && catchNodes.length > 0) {
         // A try with no durable work but a catch with work: the catch stays a branch, so its operations are drawn.
+        // There is no try node to carry the finally block, so a catch that ends the run gets its own copy of it.
         nodes.push(...emitClauseChain([{
           kind: 'catch',
           condition: 'on error',
-          nodes: withFinally(catchNodes, catchEnds),
+          nodes: catchEnds && finallyNodes.length > 0 ? [...catchNodes, ...extractClause(finallyBlock!).nodes] : catchNodes,
           end: catchEnds,
           line: lineOf(catchClause),
         }]))
+        nodes.push(...finallyNodes)
+      } else {
+        nodes.push(...finallyNodes)
       }
-      nodes.push(...sharedFinally)
       continue
     }
 
