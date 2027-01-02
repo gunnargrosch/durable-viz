@@ -2258,7 +2258,8 @@ function callSpan(lines: string[], lineIdx: number): { text: string; endIdx: num
         started = true
         depth++
       } else if (ch === ')') {
-        depth--
+        // A `)` before the call's own `(` closes an earlier call on a multi-line statement.
+        if (started) depth--
       }
     }
     if (started && depth <= 0) break

@@ -2308,3 +2308,10 @@ describe('PythonParser break in a match in a loop, and a match in a match (DV-55
     assert.ok(graph.nodes.every((n) => !n.breakable && !n.breaksSwitch))
   })
 })
+
+describe('PythonParser a call that starts where an earlier call closes (DV-53)', () => {
+  it('reads the second call with its own name', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_call_after_close.py'))
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), ['start:Start', 'step:p', 'step:q', 'end:End'])
+  })
+})
