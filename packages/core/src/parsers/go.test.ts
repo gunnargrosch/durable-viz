@@ -1131,3 +1131,10 @@ describe('GoParser a guard between operations started together (DV-3)', () => {
     assert.equal(graph.nodes[2].kind, 'condition')
   })
 })
+
+describe('GoParser a map over a function with no durable work (DV-40)', () => {
+  it('draws the map with no branch, for a function literal and for a function reference', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_map_no_work.go'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map').map((n) => [n.label, n.branches]), [['score-inline', []], ['score-ref', []]])
+  })
+})

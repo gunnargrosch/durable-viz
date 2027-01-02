@@ -497,7 +497,7 @@ Operations inside `runInChildContext`, retry blocks, and MicroVM sessions are dr
 
 The operations in a `try` block are drawn in a dashed box labelled "try", because any of them can fail into a catch. Each catch clause is an edge out of the box, labelled `error` or with the caught type, such as `CallbackError` or `TimeoutError, CallbackError`, to the catch's first operation. A catch with no durable work goes to End when it rethrows or returns, and past the try when it handles the error. `finally` operations come after the try, on both paths. This is the same in TypeScript, Python, Java and C#; Go and Rust have no try/catch. A run drawn over the source takes the error edge into the catch that ran.
 
-A try whose block has no durable operations has no box. If its catch has durable work, the catch is drawn as an "on error" condition. In Python, a try whose block only waits on a callback created before it (`callback.result()`) is drawn that way too, and the nodes of a try's `else` clause are drawn in the box.
+A try whose block has no durable operations has no box. If its catch has durable work, the catch is drawn as an "on error" condition. A block that only waits on a callback created before it (`await promise`, `callback.result()`, `cb.get()`, `GetResultAsync()`) counts as having no durable operations, since the callback is drawn where it's created. In Python, the nodes of a try's `else` clause are drawn in the box.
 
 A guard clause (`if (!id) return`, `if not id: raise ...`, or a `catch` that returns) is drawn as a condition whose "yes" edge goes to End and whose "no" edge continues, even when its branch has no durable calls. Go's `if err != nil { return }` is not drawn.
 

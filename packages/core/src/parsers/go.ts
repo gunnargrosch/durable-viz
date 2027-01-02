@@ -922,7 +922,7 @@ function extractBranches(
 /**
  * Map has no named branches; extract the durable operations inside its
  * per-item callback (a closure, a named function or a factory call) into a
- * single representative branch.
+ * single representative branch, or none when it has no durable operations.
  */
 function extractMapBranch(
   callText: string,
@@ -935,16 +935,7 @@ function extractMapBranch(
   const parts = callArgumentParts(callText, openRel)
   const callback = parts.slice(2).find((part) => /^func\b/.test(part.text)) ?? parts[3]
   if (!callback) return []
-  const callbackLine = callLine + newlinesBefore(callText, callback.start)
-  const placeholder = (sourceLine: number): WorkflowNode => ({
-    id: nextId('step'),
-    kind: 'step',
-    label: 'process item',
-    sourceLine,
-  })
-
   let nodes: WorkflowNode[] = []
-  let fallbackLine = callbackLine
   if (/^func\b/.test(callback.text)) {
     const mask = maskCode(callText)
     const braceIdx = findSignatureBrace(mask, callback.start + 4)
@@ -954,14 +945,11 @@ function extractMapBranch(
   } else {
     const resolved = resolveFunctionReference(callback.text, source, helpers, alias)
     nodes = resolved?.nodes ?? []
-    fallbackLine = resolved?.defLine ?? callbackLine
   }
 
-  return [{
-    name: 'each item',
-    dynamic: false,
-    nodes: nodes.length > 0 ? nodes : [placeholder(fallbackLine)],
-  }]
+  // An item function with no durable operation has nothing to draw inside the map (DV-40).
+  if (nodes.length === 0) return []
+  return [{ name: 'each item', dynamic: false, nodes }]
 }
 
 // ---------------------------------------------------------------------------

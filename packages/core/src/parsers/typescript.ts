@@ -988,25 +988,14 @@ function extractParallelBranches(
       const resolved = resolveBranchFunction(arg, microvm)
       if (!resolved) continue
       const nodes = extractBranchFunctionNodes(resolved.fn, scope)
-      const inline = resolved.name === undefined
       if (nodes.length > 0) {
         branches.push({
           name: nodes.find((n) => n.kind === 'microvm')?.label ?? resolved.name ?? 'each item',
           dynamic: true,
           nodes,
         })
-      } else if (!inline) {
-        branches.push({
-          name: resolved.name as string,
-          dynamic: true,
-          nodes: [{
-            id: nextId('branch'),
-            kind: 'step',
-            label: resolved.name as string,
-            sourceLine: definitionLine(resolved.fn),
-          }],
-        })
       }
+      // An item function with no durable operation has nothing to draw inside the map (DV-40).
       break
     }
   }

@@ -1027,19 +1027,14 @@ function extractNodes(
     const handlers = chain.filter((clause) => clause.kind === 'except')
     const handlerHasNodes = chain.some((clause) => clause.nodes.length > 0)
     const waitsOnCallback = [...callbackNames].some((name) => new RegExp(`(^|[^\\w.])${escapeRegExp(name)}\\.result\\s*\\(`).test(tryBody))
-    const errorTypes = [...new Set(handlers.map((clause) => (clause.condition ?? 'on error').replace(/^on /, '')))].join(', ')
 
+    // A try with no durable work in its block or its clauses draws nothing, as in the other languages,
+    // even when the block waits on a callback created before it (DV-38). A clause that returns still
+    // ends the run, so that one is read as a guard.
     if (tryNodes.length === 0 && !handlerHasNodes) {
-      if (!waitsOnCallback) {
-        nodeCounter = savedCounter
-        return { nodes: [], endIdx }
-      }
-      if (chain.some((clause) => clause.returns)) return giveUp()
-      const label = `on ${errorTypes}`
-      return {
-        nodes: [{ id: nextId('cond'), kind: 'condition', label, condition: label, thenCount: 0, sourceLine: baseLineOffset + start }],
-        endIdx,
-      }
+      if (waitsOnCallback && chain.some((clause) => clause.returns)) return giveUp()
+      nodeCounter = savedCounter
+      return { nodes: [], endIdx }
     }
 
     if (tryNodes.length === 0) return giveUp()
@@ -1102,6 +1097,8 @@ function extractNodes(
       const names = [...new Set([...(params[0] ? [params[0]] : []), ...contextNames])]
       const lambdaNodes = extractNodes(bodyText, names, helpers, new Set(), source, bodyLine, microvm, microvmHandles)
       const name = explicitName ?? lambdaNodes[0]?.label ?? 'branch'
+      // A map item function with no durable operation has nothing to draw inside the map (DV-40).
+      if (lambdaNodes.length === 0 && dynamic) return undefined
       return {
         name,
         dynamic,
@@ -1128,6 +1125,7 @@ function extractNodes(
     const name = dynamic
       ? explicitName ?? branchNodes[0]?.label ?? fnName
       : explicitName ?? def?.decoratorName ?? fnName
+    if (branchNodes.length === 0 && dynamic) return undefined
     return {
       name,
       dynamic,

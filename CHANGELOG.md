@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Conditions, loops and tries inside a parallel branch are drawn.** A branch was drawn as a plain chain, so an `if` inside a branch function had no "yes" and "no" edges. A parallel inside a branch now shows its own branches too.
 - **Operations started one after another and awaited later are drawn side by side.** In TypeScript, Java, Go and C#, a durable operation starts when it's called, so `const a = context.runInChildContext(...); const b = ...; await a; await b` runs `a` and `b` at the same time. It was drawn as a chain. Two or more operations started before the first of them is awaited are now a "started together" fan-out, drawn like a combinator, with one branch per operation. The same goes for Rust's `.spawn()`. Rust's `.future()` is lazy and stays a chain. A group stops at a condition, loop or try between two starts, since the operation after it may not run. Work between the starts and the awaits is drawn after the group.
 - **Rust's `tokio::try_join!` is a combinator.** Only `tokio::join!` was recognised, so handles passed to `try_join!` were drawn as plain awaits.
+- **A map over a function with no durable work draws no step inside it, in every language.** Python drew a step named `branch` (or after the function), Go a step `process item`, and TypeScript a step named after a function reference, though the run has no such step. Java, C# and Rust already drew the map on its own.
 
 ## [0.18.2] - 2027-01-01
 

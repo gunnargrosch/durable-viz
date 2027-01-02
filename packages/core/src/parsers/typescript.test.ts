@@ -1698,3 +1698,10 @@ describe('TypeScriptParser a guard between operations started together (DV-3)', 
     assert.equal(graph.nodes[2].kind, 'condition')
   })
 })
+
+describe('TypeScriptParser a map over a function with no durable work (DV-40)', () => {
+  it('draws the map with no branch, for an inline function and for a function reference', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_map_no_work.ts'))
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map').map((n) => [n.label, n.branches]), [['score-inline', []], ['score-ref', []]])
+  })
+})

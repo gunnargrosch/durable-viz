@@ -714,7 +714,7 @@ describe('PythonParser multi-line strings and comments (DV-20, DV-25, DV-28)', (
   it('draws the judge step after the map in llm_as_judge, past a nested def with a column-0 string', () => {
     const graph = parser.parseFile(fromAiWorkflows('python/src/llm_as_judge.py'))
     assert.deepEqual(operationLabels(graph), ['Get candidate answers', 'judge'])
-    assert.deepEqual(flowEdges(graph).filter((edge) => edge.includes('judge')), ['branch -> judge', 'judge -> End'])
+    assert.deepEqual(flowEdges(graph).filter((edge) => edge.includes('judge')), ['Get candidate answers -> judge', 'judge -> End'])
   })
 })
 
@@ -872,12 +872,10 @@ describe('PythonParser try and except paths (DV-24)', () => {
     }
   })
 
-  it('draws the error decision for a try that only waits on a callback', () => {
+  it('draws nothing for a try that only waits on a callback and handles the error without durable work, as in the other languages', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_try_callback_wait.py'))
-    const edges = flowEdges(graph)
-    assert.ok(edges.includes('start -> on CallbackError'))
-    assert.ok(edges.includes('on CallbackError -> terminate [yes]'))
-    assert.ok(edges.includes('on CallbackError -> terminate [no]'))
+    assert.ok(flowEdges(graph).includes('start -> terminate'))
+    assert.ok(!graph.nodes.some((n) => n.kind === 'condition' || n.kind === 'try'))
   })
 
   it('draws resolve-incident on the acknowledged path in the investigation sample', () => {
@@ -898,12 +896,9 @@ describe('PythonParser try and except paths (DV-24)', () => {
     assert.ok(flowEdges(graph).includes('try -> End [Exception]'))
   })
 
-  it('draws the callback error decision of the GitHub runners orchestrator', () => {
+  it('goes from configure-runner to terminate-microvm in the GitHub runners orchestrator, past a try that only waits on the callback', () => {
     const graph = parser.parseFile(fromSamples('Industry Solutions/Software/GitHubRunnersOnMicroVMs/functions/orchestrator/handler.py'))
-    const edges = flowEdges(graph)
-    assert.ok(edges.includes('configure-runner -> on CallbackError'))
-    assert.ok(edges.includes('on CallbackError -> terminate-microvm [yes]'))
-    assert.ok(edges.includes('on CallbackError -> terminate-microvm [no]'))
+    assert.ok(flowEdges(graph).includes('configure-runner -> terminate-microvm'))
   })
 })
 
@@ -1411,5 +1406,14 @@ describe('PythonParser try blocks in published samples (DV-38)', () => {
     assert.ok(edges.includes('try1>End:CallbackError'))
     assert.ok(edges.includes('wait-for-bedrock>read-output'))
     assert.ok(!edges.some((edge) => edge.includes('on CallbackError')))
+  })
+})
+
+describe('PythonParser a map over a function with no durable work (DV-40)', () => {
+  it('draws the map with no branch, for a lambda and for a function reference', () => {
+    const graph = parser.parseFile(fromAiWorkflows('python/src/parallel_invocation.py'))
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.equal(map?.label, 'Get perspectives')
+    assert.deepEqual(map?.branches, [])
   })
 })
