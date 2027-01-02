@@ -1313,7 +1313,10 @@ function extractNestedFunctionNodes(
 /** A `continue` or `break` of a loop, with how many loops out it goes (0 for the innermost, DV-52). */
 interface GoJump {
   kind: 'continue' | 'break'
+  /** Loops out for a jump of a loop; switches or selects out, beyond the innermost, when `leavesSwitch`. */
   depth: number
+  /** A `break` that leaves a `switch` or `select` (the innermost, or the one a label names), not a loop (DV-55). */
+  leavesSwitch?: boolean
 }
 
 /** One `if`, `else if` or `else` clause of a Go if chain. */
@@ -1334,20 +1337,15 @@ interface GoClause {
 interface JumpFrame {
   kind: 'loop' | 'callback' | 'switch'
   label?: string
-  /** A `switch` or `select`: the line after its case, where the case's text ends (absolute, exclusive). */
-  caseEnd?: number
-  /** A loop that is the last statement of the case of the `switch` or `select` around it, so leaving it leaves that statement (DV-52). */
-  tail?: boolean
 }
 
 /**
  * What a `continue`, `break` or `return` in a block refers to. `frames` are the statements around the
  * block, outermost first, within the function being read: code in a child context or a branch starts
- * with none. Inside a `switch` or `select` a bare `break` leaves that statement, so `breaks` is false there.
+ * with none. A bare `break` leaves the innermost frame, which may be a `switch` or `select`.
  */
 interface JumpContext {
   frames: JumpFrame[]
-  breaks: boolean
 }
 
 /** How many loops lie inside the frame at `index`. */
@@ -1375,16 +1373,18 @@ function jumpOf(lastStatement: string, jump: JumpContext | undefined): GoJump | 
     const at = jump.frames.map((frame) => frame.label).lastIndexOf(match[2])
     if (at === -1) return undefined
     if (jump.frames[at].kind === 'switch') {
-      // `break Label` naming a `switch` or `select` further out than the innermost statement leaves it:
-      // it leaves the loops in between, and the outermost of them ends the case (DV-52).
-      const outermost = jump.frames[at + 1]
-      if (kind !== 'break' || !outermost || outermost.kind !== 'loop' || !outermost.tail) return undefined
-      return { kind, depth: loopsAfter(jump.frames, at) - 1 }
+      // `break Label` naming a `switch` or `select` leaves it, and every loop in between. The graph counts the
+      // switches and selects the jump passes, so a loop between them needs no mark (DV-52, DV-55).
+      if (kind !== 'break') return undefined
+      return { kind, depth: jump.frames.slice(at + 1).filter((frame) => frame.kind === 'switch').length, leavesSwitch: true }
     }
     return { kind, depth: loopsAfter(jump.frames, at) }
   }
-  if (kind === 'break' && !jump.breaks) return undefined
-  return { kind, depth: 0 }
+  if (kind === 'continue') return { kind, depth: 0 }
+  // A bare `break` leaves the innermost loop, `switch` or `select`.
+  const innermost = jump.frames[jump.frames.length - 1]
+  if (innermost?.kind === 'switch') return { kind, depth: 0, leavesSwitch: true }
+  return innermost?.kind === 'loop' ? { kind, depth: 0 } : undefined
 }
 
 /** The key of a slice in `appendedFutures`: its name and the line that declares it, so a name declared again elsewhere is another slice (DV-58). */
@@ -1398,8 +1398,38 @@ function appendedKey(source: string, name: string, line: number): string {
  */
 const appendedFutures = new Map<string, Array<{ node: WorkflowNode; inLoop: boolean }>>()
 
+/** A `switch` case that ends with `fallthrough`, and the first node of the case it runs on into (DV-55). */
+let fallthroughs: Array<{ from: string; to: string }> = []
+
+/**
+ * Mark the region of a `switch` or `select` drawn as a chain as `breakable` when a `break` inside it leaves a
+ * `switch` or `select` (DV-55): its first node, covering the rest of the nodes (`breakSpan`). A region that
+ * starts at the same node as another one, a case body that is a switch on its own, goes in `outerBreakSpans`.
+ */
+function markBreakable(flat: WorkflowNode[]): void {
+  if (flat.length === 0 || !flat.some((node) => node.breaksSwitch)) return
+  const span = flat.length - 1
+  const head = flat[0]
+  if (!head.breakable) {
+    head.breakable = true
+    head.breakSpan = span
+    return
+  }
+  head.outerBreakSpans = [...(head.outerBreakSpans ?? []), span].sort((a, b) => a - b)
+}
+
 /** The node fields `markRangeEnd` sets, so a way out a branch ended itself keeps its own mark. */
 const END_FIELDS = ['exits', 'throws', 'loopJump', 'elseReturns', 'elseJump', 'doneExits', 'doneJump'] as const
+
+/** Mark every node whose way out is a `break` as one that leaves a `switch` or `select` (DV-55), except the ways out it had before. */
+function markSwitchBreaks(list: WorkflowNode[], before: Map<WorkflowNode, Record<string, unknown>>): void {
+  for (const node of list) {
+    const was = before.get(node) ?? {}
+    if ((node.loopJump === 'break' && was.loopJump !== 'break') || (node.elseJump === 'break' && was.elseJump !== 'break') || (node.doneJump === 'break' && was.doneJump !== 'break')) {
+      node.breaksSwitch = true
+    }
+  }
+}
 
 /**
  * Mark a branch as ending with `return`, `continue` or `break` (DV-48). A `continue` or `break` of an
@@ -1410,6 +1440,7 @@ function markBranchEnd(list: WorkflowNode[], jump: GoJump | undefined): void {
   const before = new Map<WorkflowNode, Record<string, unknown>>()
   for (const node of list) before.set(node, Object.fromEntries([...END_FIELDS, 'jumpDepth'].map((field) => [field, (node as unknown as Record<string, unknown>)[field]])))
   markRangeEnd(list, jump?.kind ?? 'exit', false, jump?.depth ?? 0)
+  const changed = new Map(before)
   for (const node of list) {
     const was = before.get(node) as Record<string, unknown>
     const fields = node as unknown as Record<string, unknown>
@@ -1426,6 +1457,7 @@ function markBranchEnd(list: WorkflowNode[], jump: GoJump | undefined): void {
       else node.jumpDepth = was.jumpDepth as number
     }
   }
+  if (jump?.leavesSwitch) markSwitchBreaks(list, changed)
 }
 
 /**
@@ -1443,7 +1475,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
     && (clause.loopJump !== undefined || !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? ''))
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { pre: WorkflowNode[]; cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoJump }[] = []
+  const segments: { pre: WorkflowNode[]; cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoJump; line?: number; condition?: string }[] = []
   let elseEnd: 'exit' | GoJump | undefined
 
   for (const clause of chain) {
@@ -1461,7 +1493,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     }
     if (clause.nodes.length === 0) {
       // The calls in the condition of an `else if` with no durable body still run on that path.
-      if (clause.pre && clause.pre.length > 0) segments.push({ pre: clause.pre, nodes: [], returns: false })
+      if (clause.pre && clause.pre.length > 0) segments.push({ pre: clause.pre, nodes: [], returns: false, line: clause.line, condition: clause.condition })
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseEnd = clause.loopJump ?? 'exit'
       continue
@@ -1490,6 +1522,17 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     })
   }
 
+  // An `else` that only returns, after an `else if` whose condition has a durable call and no durable body: that
+  // condition decides between going on and the end, so it is a guard on its own (DV-59).
+  const lastSegment = segments[segments.length - 1]
+  if (elseEnd && lastSegment && !lastSegment.cond && lastSegment.nodes.length === 0) {
+    const label = `not (${lastSegment.condition ?? ''})`
+    lastSegment.cond = { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: lastSegment.line }
+    lastSegment.returns = true
+    lastSegment.loopJump = elseEnd === 'exit' ? undefined : elseEnd
+    elseEnd = undefined
+  }
+
   const out: WorkflowNode[] = []
   segments.forEach((segment, index) => {
     if (segment.cond && !segment.returns) {
@@ -1508,6 +1551,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
       // A guard that continues or breaks.
       markLoopJump(segment.cond, segment.loopJump.kind)
       if (segment.loopJump.depth > 0) segment.cond.jumpDepth = segment.loopJump.depth
+      if (segment.loopJump.leavesSwitch) segment.cond.breaksSwitch = true
     }
   })
   if (elseEnd) {
@@ -1519,6 +1563,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
         // An else that only continues or breaks sends "no" to the loop, not to End (DV-54).
         lastCond.elseJump = elseEnd.kind
         if (elseEnd.depth > 0) lastCond.jumpDepth = elseEnd.depth
+        if (elseEnd.leavesSwitch) lastCond.breaksSwitch = true
       }
     }
   }
@@ -1969,19 +2014,12 @@ function extractNodes(
         }
       }
       // A labeled switch or select can be left with `break Label` (DV-52).
+      const falls: boolean[] = []
       const caseClauses: GoClause[] = headers.map((head, h) => {
-        // A labeled switch outside any loop still needs a context, for a `break Label` from a loop inside a case.
-        const caseJump: JumpContext | undefined = jump || loopLabelName ? {
-          frames: [
-            ...(jump?.frames ?? []),
-            {
-              kind: 'switch',
-              ...(loopLabelName ? { label: loopLabelName } : {}),
-              caseEnd: baseLineOffset + (h + 1 < headers.length ? headers[h + 1].index : endLineIdx),
-            },
-          ],
-          breaks: false,
-        } : undefined
+        // A `break` in a case leaves the switch, at any depth, and `break Label` can name it from a loop inside.
+        const caseJump: JumpContext = {
+          frames: [...(jump?.frames ?? []), { kind: 'switch', ...(loopLabelName ? { label: loopLabelName } : {}) }],
+        }
         const bodyFrom = lineStarts[head.index] + (head.rest === '' ? lines[head.index].length + 1 : lines[head.index].indexOf(head.rest, lines[head.index].indexOf(':')))
         const bodyTo = h + 1 < headers.length ? lineStarts[headers[h + 1].index] : (close === -1 ? body.length : lineStarts[endLineIdx])
         const caseBody = body.slice(bodyFrom, Math.max(bodyFrom, bodyTo))
@@ -1998,7 +2036,10 @@ function extractNodes(
           caseJump,
         )
         const lastStatement = blankComments(caseBody).split('\n').map((statementLine) => statementLine.trim()).filter((statementLine) => statementLine !== '').pop() ?? ''
-        const endJump = jumpOf(lastStatement, caseJump)
+        // The `break` that ends a case is where it ends anyway. `fallthrough` goes on into the next case.
+        const ownEnd = jumpOf(lastStatement, caseJump)
+        const endJump = ownEnd?.leavesSwitch && ownEnd.depth === 0 ? undefined : ownEnd
+        falls[h] = /^fallthrough\s*;?$/.test(lastStatement)
         const values = head.text.split(',').map((value) => value.trim()).filter((value) => value !== '')
         const condition = head.isDefault
           ? undefined
@@ -2019,11 +2060,25 @@ function extractNodes(
         }
       })
       // A default can stand anywhere in a switch, but an else ends a chain.
+      // A case that ends with `fallthrough` goes to the first node of the next case in the source, skipping its condition.
+      const sourceOrder = [...caseClauses]
+      sourceOrder.forEach((clause, at) => {
+        if (!falls[at]) return
+        const last = clause.nodes[clause.nodes.length - 1]
+        // A case with a condition, loop or try has more ways off its end: it stays at the switch's end.
+        if (!last || last.branches || clause.nodes.some((node) => node.kind === 'condition' || node.kind === 'loop' || node.kind === 'try')) return
+        let next = at + 1
+        while (next < sourceOrder.length && sourceOrder[next].nodes.length === 0 && falls[next]) next++
+        const target = sourceOrder[next]?.nodes[0]
+        if (target) fallthroughs.push({ from: last.id, to: target.id })
+      })
       caseClauses.sort((a, b) => Number(a.kind === 'else') - Number(b.kind === 'else'))
       caseClauses.forEach((clause, index) => {
         if (clause.kind === 'if' && index > 0) clause.kind = 'elif'
       })
-      nodes.push(...emitGoClauseChain(caseClauses))
+      const chainNodes = emitGoClauseChain(caseClauses)
+      markBreakable(chainNodes)
+      nodes.push(...chainNodes)
       i = Math.max(i, endLineIdx)
       continue
     }
@@ -2061,22 +2116,8 @@ function extractNodes(
       const { header, braceIdx, forEach } = loopStatement
       const loopBody = extractBlock(body, bodyMask, braceIdx)
       const loopClose = matchingClose(bodyMask, braceIdx)
-      // A loop that ends its case: nothing but closing braces follows it before the next case (DV-52).
-      const around = jump?.frames[jump.frames.length - 1]
-      const sourceLines = source.split('\n')
-      let tail = false
-      if (!forEach && around?.kind === 'switch' && around.caseEnd !== undefined) {
-        tail = true
-        for (let at = baseLineOffset + (loopClose === -1 ? lines.length - 1 : lineIndexAt(loopClose)) + 1; at < around.caseEnd; at++) {
-          if (!/^(?:\}|\/\/.*)?$/.test((sourceLines[at] ?? '').trim())) tail = false
-        }
-      }
       const loopJump: JumpContext = {
-        frames: [
-          ...(jump?.frames ?? []),
-          { kind: forEach ? 'callback' : 'loop', ...(loopLabelName ? { label: loopLabelName } : {}), ...(tail ? { tail } : {}) },
-        ],
-        breaks: !forEach,
+        frames: [...(jump?.frames ?? []), { kind: forEach ? 'callback' : 'loop', ...(loopLabelName ? { label: loopLabelName } : {}) }],
       }
       const bodyNodes = extractNodes(
         loopBody, contextNames, helpers, visited, source, baseLineOffset + lineIndexAt(braceIdx), alias, scopes,
@@ -2442,6 +2483,7 @@ export class GoParser implements Parser {
 
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
+    fallthroughs = []
 
     const source = readFileSync(filePath, 'utf-8')
     const fileName = basename(filePath, '.go')
@@ -2484,6 +2526,15 @@ export class GoParser implements Parser {
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     applyFlowPatches(allNodes, edges)
+    // A `switch` case that runs on into the next one goes to that case's first node (DV-55).
+    for (const { from, to } of fallthroughs) {
+      const out = edges.filter((edge) => edge.from === from)
+      if (out.length === 1) {
+        out[0].to = to
+        delete out[0].style
+        delete out[0].label
+      }
+    }
 
     return { name, nodes: allNodes, edges }
   }

@@ -2019,6 +2019,162 @@ describe('GoParser break Label out of a switch further out (DV-52)', () => {
       'inspect -> loop: _, rack := range row [next]',
       'report -> End',
     ])
-    assert.deepEqual(depths(graph), [['rack.Hot', 'break', 1]])
+    // The jump leaves the switch, so it counts switches, not loops: none in between.
+    assert.deepEqual(depths(graph), [])
+  })
+})
+
+describe('GoParser break at any depth leaves the switch or select (DV-55, DV-52)', () => {
+  const breakers = (graph: ReturnType<typeof parseEntry>) =>
+    graph.nodes.filter((node) => node.breaksSwitch).map((node) => [node.label, node.jumpDepth ?? 0])
+
+  it('leaves the switch from an if inside a case', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'deepBreak')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Kind == "rush"', 'pick', 'order.Fragile', 'wrap', 'label', 'order.Kind == "slow"', 'queue', 'done', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "rush"',
+      'order.Kind == "rush" -> pick [yes]',
+      'order.Kind == "rush" -> order.Kind == "slow" [no]',
+      'pick -> order.Fragile',
+      'order.Fragile -> wrap [yes]',
+      'order.Fragile -> label [no]',
+      'wrap -> done [break]',
+      'label -> done',
+      'order.Kind == "slow" -> queue [yes]',
+      'order.Kind == "slow" -> done [no]',
+      'queue -> done',
+      'done -> End',
+    ])
+    assert.equal(graph.nodes[1].breakable, true)
+    assert.equal(graph.nodes[1].breakSpan, 6)
+    assert.deepEqual(breakers(graph), [['wrap', 0]])
+  })
+
+  it('lets the region start at a guard that leaves it', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'guardFirst')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "rush"',
+      'order.Kind == "rush" -> order.Fragile [yes]',
+      'order.Kind == "rush" -> order.Kind == "slow" [no]',
+      'order.Fragile -> done [yes]',
+      'order.Fragile -> label [no]',
+      'label -> done',
+      'order.Kind == "slow" -> queue [yes]',
+      'order.Kind == "slow" -> done [no]',
+      'queue -> done',
+      'done -> End',
+    ])
+  })
+
+  it('leaves only the inner switch with a plain break', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'innerBreak')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "a"',
+      'order.Kind == "a" -> order.Region == "eu" [yes]',
+      'order.Kind == "a" -> order.Kind == "b" [no]',
+      'order.Region == "eu" -> eu [yes]',
+      'order.Region == "eu" -> after-inner [no]',
+      'eu -> order.Fragile',
+      'order.Fragile -> after-inner [yes]',
+      'order.Fragile -> eu-more [no]',
+      'eu-more -> after-inner',
+      'after-inner -> done',
+      'order.Kind == "b" -> b [yes]',
+      'order.Kind == "b" -> done [no]',
+      'b -> done',
+      'done -> End',
+    ])
+  })
+
+  it('leaves the outer switch with break Label from an inner switch with no loop between', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'labeledNested')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "a"',
+      'order.Kind == "a" -> order.Region == "eu" [yes]',
+      'order.Kind == "a" -> order.Kind == "b" [no]',
+      'order.Region == "eu" -> eu [yes]',
+      'order.Region == "eu" -> after-inner [no]',
+      'eu -> order.Fragile',
+      'order.Fragile -> done [yes]',
+      'order.Fragile -> eu-more [no]',
+      'eu-more -> after-inner',
+      'after-inner -> done',
+      'order.Kind == "b" -> b [yes]',
+      'order.Kind == "b" -> done [no]',
+      'b -> done',
+      'done -> End',
+    ])
+    assert.deepEqual(breakers(graph), [['order.Fragile', 1]])
+  })
+
+  it('leaves the switch with break Label from a loop that is not last in its case', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'loopNotLast')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "scan"',
+      'order.Kind == "scan" -> loop: _, rack := range order.Racks [yes]',
+      'order.Kind == "scan" -> order.Kind == "other" [no]',
+      'loop: _, rack := range order.Racks -> order.Hot',
+      'loop: _, rack := range order.Racks -> report [done]',
+      'order.Hot -> done [yes]',
+      'order.Hot -> probe [no]',
+      'probe -> loop: _, rack := range order.Racks [next]',
+      'report -> done',
+      'order.Kind == "other" -> other [yes]',
+      'order.Kind == "other" -> done [no]',
+      'other -> done',
+      'done -> End',
+    ])
+  })
+
+  it('leaves a select from an if inside a case', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'selectBreak')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> <-events',
+      '<-events -> event [yes]',
+      '<-events -> idle [no]',
+      'event -> order.Fragile',
+      'order.Fragile -> alert [yes]',
+      'order.Fragile -> handle [no]',
+      'alert -> done [break]',
+      'handle -> done',
+      'idle -> done',
+      'done -> End',
+    ])
+  })
+})
+
+describe('GoParser fallthrough (DV-55)', () => {
+  it('goes on into the first node of the next case', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'falls')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Kind == "gold"',
+      'order.Kind == "gold" -> gift [yes]',
+      'order.Kind == "gold" -> order.Kind == "silver" [no]',
+      'gift -> discount',
+      'order.Kind == "silver" -> discount [yes]',
+      'order.Kind == "silver" -> order.Kind == "bronze" [no]',
+      'discount -> done',
+      'order.Kind == "bronze" -> thanks [yes]',
+      'order.Kind == "bronze" -> done [no]',
+      'thanks -> done',
+      'done -> End',
+    ])
+  })
+})
+
+describe('GoParser an else that only returns after an else if call (DV-59)', () => {
+  it('keeps the call of the last else if on the path to End', () => {
+    const graph = parseEntry('go_switch_breaks.go', 'elseReturns')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Fragile', 'express', 'check-slot', 'not (check-slot)', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Fragile',
+      'order.Fragile -> express [yes]',
+      'order.Fragile -> check-slot [no]',
+      'express -> finish',
+      'check-slot -> not (check-slot)',
+      'not (check-slot) -> End [yes]',
+      'not (check-slot) -> finish [no]',
+      'finish -> End',
+    ])
   })
 })
