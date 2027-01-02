@@ -163,4 +163,31 @@ async function conditionCutsGroup(event: any, context: DurableContext) {
   await c
 }
 
+// DV-68: a start with nothing between it and its await stays a plain node.
+async function startThenAwait(event: any, context: DurableContext) {
+  const a = context.step('only', async () => 1)
+  await a
+  await context.step('after', async () => 2)
+}
+
+// DV-68: the work comes after a condition, so it doesn't run with the start.
+async function workAfterCondition(event: any, context: DurableContext) {
+  const a = context.step('early', async () => 1)
+  if (event.extra) {
+    await context.step('in-if', async () => 2)
+  }
+  await context.step('late', async () => 3)
+  await a
+}
+
+// DV-68: the work before the condition runs with the start; the condition and what follows it stay in the sequence.
+async function workBeforeCondition(event: any, context: DurableContext) {
+  const a = context.step('early', async () => 1)
+  await context.step('before', async () => 2)
+  if (event.extra) {
+    await context.step('in-if', async () => 3)
+  }
+  await a
+}
+
 export const handler = withDurableExecution(twoChildren)

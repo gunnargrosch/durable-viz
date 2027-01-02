@@ -32,26 +32,26 @@ public class Function
         await score;
         await verdict;
 
-        // One started early and awaited late, alone: a plain node
+        // One started early, then a step before its await: the started operation and the work in between, side by side (DV-68)
         var slow = ctx.StepAsync(async (_, _) => await SlowAsync(order), name: "slow");
         await ctx.StepAsync(async (_, _) => await PrepareAsync(order), name: "prepare");
         await slow;
 
-        // Started together, and one of them passed to a combinator: the combinator wins
+        // Three started, two passed to a combinator: the combinator keeps them. quote-c is awaited after it, so the combinator is work in between: quote-c and the combinator are one group
         var quoteA = ctx.StepAsync(async (_, _) => await QuoteAsync("a"), name: "quote-a");
         var quoteB = ctx.StepAsync(async (_, _) => await QuoteAsync("b"), name: "quote-b");
         var quoteC = ctx.StepAsync(async (_, _) => await QuoteAsync("c"), name: "quote-c");
         await Task.WhenAll(quoteA, quoteB);
         await quoteC;
 
-        // An operation between the starts and the awaits stays in the sequence after the group
+        // An operation between the starts and the awaits is one more branch of the group
         var packing = ctx.StepAsync(async (_, _) => await PackAsync(order), name: "pack");
         var labelling = ctx.StepAsync(async (_, _) => await LabelAsync(order), name: "label");
         await ctx.StepAsync(async (_, _) => await AuditAsync(order), name: "audit");
         await packing;
         await labelling;
 
-        // A group closes at the first await among the starts: a later start stays plain
+        // A group closes at the last await among the starts: a start after the first await joins it while an earlier one still runs
         var first = ctx.StepAsync(async (_, _) => await OneAsync(order), name: "one");
         var second = ctx.StepAsync(async (_, _) => await TwoAsync(order), name: "two");
         await first;

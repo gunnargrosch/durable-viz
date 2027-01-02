@@ -25,19 +25,19 @@ public class JavaStartedTogether extends DurableHandler<Order, OrderResult> {
         score.get();
         charge.get();
 
-        // One operation started early and awaited late, alone
+        // One operation started early, then a step before its await: the started operation and the work in between, side by side (DV-68)
         DurableFuture<String> slow = ctx.stepAsync("slow", String.class, s -> "slow");
         ctx.step("prepare", String.class, s -> "prepared");
         slow.get();
 
-        // Started together, and two of them passed to allOf: the combinator wins
+        // Three started, two passed to allOf: the combinator keeps them. extra is awaited after it, so the combinator is work in between: extra and the combinator are one group
         DurableFuture<String> left = ctx.stepAsync("left", String.class, s -> "l");
         DurableFuture<String> right = ctx.stepAsync("right", String.class, s -> "r");
         DurableFuture<String> extra = ctx.stepAsync("extra", String.class, s -> "e");
         DurableFuture.allOf(left, right);
         extra.get();
 
-        // An operation between the starts and the awaits
+        // An operation between the starts and the awaits is one more branch of the group
         DurableFuture<String> first = ctx.stepAsync("first", String.class, s -> "1");
         DurableFuture<String> second = ctx.stepAsync("second", String.class, s -> "2");
         ctx.step("between", String.class, s -> "b");

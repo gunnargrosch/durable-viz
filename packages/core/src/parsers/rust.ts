@@ -2161,6 +2161,7 @@ function extractNodes(
    * time (DV-3). Two or more whose spans from start to await overlap, directly or through another one,
    * become the branches of one `started together` node, placed where the first one starts. The
    * operations that run between the first start and the last await become one more branch (DV-50).
+   * One start with operations before its await is a group of two branches (DV-68).
    */
   function groupStartedTogether(): void {
     // The body with string and char literals blanked, so a name inside a label is not a use.
@@ -2226,7 +2227,7 @@ function extractNodes(
     const controlKinds = new Set(['condition', 'loop', 'try'])
 
     for (const group of groups) {
-      if (group.length < 2) continue
+      if (group.length === 0) continue
       const members = new Set(group.map((member) => member.node))
       const groupEnd = Math.max(...group.map((member) => member.awaitAt))
       // Operations that run between the first start and the last await are one more branch, in order.
@@ -2240,6 +2241,8 @@ function extractNodes(
         if (position === undefined || position >= groupEnd) break
         between.push(node)
       }
+      // One start with nothing between it and its await stays a plain node (DV-3); with work between, it is a group (DV-68).
+      if (group.length < 2 && between.length === 0) continue
       const branches: WorkflowBranch[] = group.map((member) => ({ name: member.node.label, dynamic: false, nodes: [member.node] }))
       if (between.length > 0) branches.push({ name: between[0].label, dynamic: false, nodes: between })
       const together: WorkflowNode = {

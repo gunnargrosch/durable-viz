@@ -323,12 +323,13 @@ describe('CSharpParser', () => {
 /** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
 function edgeLines(graph: ReturnType<CSharpParser['parseFile']>): string[] {
   const labels = new Map<string, string>()
-  for (const node of graph.nodes) {
-    labels.set(node.id, node.label)
-    for (const branch of node.branches ?? []) {
-      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+  const collect = (list: typeof graph.nodes): void => {
+    for (const node of list) {
+      labels.set(node.id, node.label)
+      for (const branch of node.branches ?? []) collect(branch.nodes)
     }
   }
+  collect(graph.nodes)
   return graph.edges.map((edge) => {
     const suffix = edge.label ? ` [${edge.label}]` : ''
     return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
@@ -1347,12 +1348,13 @@ describe('CSharpParser operations started together (DV-3)', () => {
   const groups = graph.nodes.filter((node) => node.startedTogether)
   const members = (node: WorkflowNode) => node.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((n) => n.label) }))
 
-  it('puts a group where its first operation started and the rest in sequence after it', () => {
+  it('puts a group where its first operation started and takes the operations out of the sequence', () => {
     assert.deepEqual(graph.nodes.map((node) => node.label), [
       'Start',
       'started together', 'ship',
-      'started together', 'slow', 'prepare',
-      'quote-c', 'Task.WhenAll',
+      'started together',
+      'started together',
+      'started together',
       'started together',
       'started together',
       'merge',
@@ -1360,13 +1362,13 @@ describe('CSharpParser operations started together (DV-3)', () => {
       'started together',
       'End',
     ])
-    assert.equal(groups.length, 5)
+    assert.equal(groups.length, 7)
     for (const node of groups) {
       assert.equal(node.kind, 'promiseAll')
       assert.equal(node.noOperation, true)
       assert.equal(node.label, 'started together')
     }
-    assert.deepEqual(groups.map((node) => node.sourceLine), [17, 28, 48, 55, 88])
+    assert.deepEqual(groups.map((node) => node.sourceLine), [17, 28, 36, 43, 48, 55, 88])
   })
 
   it('draws two child contexts started and awaited one at a time as one fan-out', () => {
@@ -1388,21 +1390,25 @@ describe('CSharpParser operations started together (DV-3)', () => {
     assert.equal(groups[1].branches![2].nodes[0].target, 'fraud-check')
   })
 
-  it('keeps one operation started early and awaited late as a plain node', () => {
-    const slow = graph.nodes.find((node) => node.label === 'slow')!
-    assert.equal(slow.kind, 'step')
-    assert.equal(graph.nodes.some((node) => node.branches?.some((branch) => branch.name === 'slow')), false)
+  it('draws one operation started early and the step before its await side by side (DV-68)', () => {
+    assert.deepEqual(members(groups[2]), [
+      { name: 'slow', dynamic: false, nodes: ['slow'] },
+      { name: 'prepare', dynamic: false, nodes: ['prepare'] },
+    ])
+    assert.equal(graph.nodes.some((node) => node.label === 'slow' || node.label === 'prepare'), false)
   })
 
   it('leaves operations passed to a combinator to the combinator', () => {
-    const combinator = graph.nodes.find((node) => node.label === 'Task.WhenAll')!
+    // The combinator runs while quote-c runs, so the two are one group (DV-68); quote-a and quote-b are drawn once.
+    assert.deepEqual(members(groups[3]).map((branch) => branch.name), ['quote-c', 'Task.WhenAll'])
+    const combinator = groups[3].branches![1].nodes[0]
     assert.deepEqual(combinator.branches!.map((branch) => branch.name), ['quote-a', 'quote-b'])
     assert.equal(combinator.startedTogether, undefined)
-    assert.equal(graph.nodes.filter((node) => node.label.startsWith('quote-')).length, 1)
+    assert.equal(graph.nodes.filter((node) => node.label.startsWith('quote-')).length, 0)
   })
 
   it('draws an operation between the starts and the awaits as one more branch of the group (DV-50)', () => {
-    assert.deepEqual(members(groups[2]), [
+    assert.deepEqual(members(groups[4]), [
       { name: 'pack', dynamic: false, nodes: ['pack'] },
       { name: 'label', dynamic: false, nodes: ['label'] },
       { name: 'audit', dynamic: false, nodes: ['audit'] },
@@ -1410,7 +1416,7 @@ describe('CSharpParser operations started together (DV-3)', () => {
   })
 
   it('keeps a group open until the last await among the starts, so a start after the first await joins it (DV-50)', () => {
-    assert.deepEqual(members(groups[3]), [
+    assert.deepEqual(members(groups[5]), [
       { name: 'one', dynamic: false, nodes: ['one'] },
       { name: 'two', dynamic: false, nodes: ['two'] },
       { name: 'three', dynamic: false, nodes: ['three'] },
@@ -1418,12 +1424,12 @@ describe('CSharpParser operations started together (DV-3)', () => {
   })
 
   it('draws several operations between the starts and the awaits as one chain, named after its first (DV-50)', () => {
-    assert.deepEqual(members(groups[4]), [
+    assert.deepEqual(members(groups[6]), [
       { name: 'scan-a', dynamic: false, nodes: ['scan-a'] },
       { name: 'scan-b', dynamic: false, nodes: ['scan-b'] },
       { name: 'log-scan', dynamic: false, nodes: ['log-scan', 'order.Express', 'express-pause'] },
     ])
-    const chain = groups[4].branches![2].nodes
+    const chain = groups[6].branches![2].nodes
     assert.equal(chain[1].kind, 'condition')
     assert.equal(chain[1].thenCount, 1)
     assert.ok(!graph.nodes.some((node) => ['log-scan', 'order.Express', 'express-pause'].includes(node.label)))
@@ -1454,14 +1460,18 @@ describe('CSharpParser operations started together (DV-3)', () => {
       'inventory -> ship',
       'ship -> started together',
       'started together -> score',
-      'score -> slow',
+      'score -> started together',
       'started together -> cool-down',
-      'cool-down -> slow',
+      'cool-down -> started together',
       'started together -> fraud-check',
-      'fraud-check -> slow',
-      'slow -> prepare',
-      'prepare -> quote-c',
-      'quote-c -> Task.WhenAll',
+      'fraud-check -> started together',
+      'started together -> slow',
+      'slow -> started together',
+      'started together -> prepare',
+      'prepare -> started together',
+      'started together -> quote-c',
+      'quote-c -> started together',
+      'started together -> Task.WhenAll',
       'Task.WhenAll -> quote-a',
       'quote-a -> started together',
       'Task.WhenAll -> quote-b',
@@ -2777,6 +2787,39 @@ describe('CSharpParser a ternary in brackets of an && , || or ?? chain needs bot
       'order.Code is null && not (order.Express)>code:yes',
       'order.Code is null && not (order.Express)>End:no',
       'code>End',
+    ])
+  })
+})
+
+describe('CSharpParser one start and the work before its await (DV-68)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpStartedSingle.cs'))
+
+  it('draws a plain start, a start with work only after a condition, and a start with work before it', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'only', 'early', 'order.Rush', 'in-if', 'late', 'started together', 'order.Rush', 'after-if', 'End'])
+    const group = graph.nodes.find((node) => node.startedTogether)!
+    assert.deepEqual(group.branches!.map((branch) => ({ name: branch.name, nodes: branch.nodes.map((n) => n.label) })), [
+      { name: 'slow', nodes: ['slow'] },
+      { name: 'before', nodes: ['before'] },
+    ])
+    assert.equal(graph.nodes.filter((node) => node.startedTogether).length, 1)
+  })
+
+  it('has the edges of each', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> only',
+      'only -> early',
+      'early -> order.Rush',
+      'order.Rush -> in-if [yes]',
+      'order.Rush -> late [no]',
+      'in-if -> late',
+      'late -> started together',
+      'started together -> slow',
+      'slow -> order.Rush',
+      'started together -> before',
+      'before -> order.Rush',
+      'order.Rush -> after-if [yes]',
+      'order.Rush -> End [no]',
+      'after-if -> End',
     ])
   })
 })

@@ -64,7 +64,7 @@ public class Combinators extends DurableHandler<Order, OrderResult> {
         }
         DurableFuture.allOf(futures);
 
-        // Not resolvable: a future from a helper, mixed with one that resolves.
+        // A future from a helper, mixed with one that resolves: only the second is drawn as a branch.
         var labelFuture = context.stepAsync("print-label", Void.class, stepCtx -> label(order));
         DurableFuture.anyOf(labelFuture, startRefund(context, order));
 

@@ -830,6 +830,18 @@ describe('RustParser operations started together (DV-3)', () => {
   const branchNames = (node: { branches?: { name: string }[] }) => (node.branches ?? []).map((b) => b.name)
   const edgePairs = (g: typeof graph) => g.edges.map((e) => `${e.from}>${e.to}`)
   const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label
+  const allLabels = (): string[] => {
+    const out: string[] = []
+    const walk = (list: typeof graph.nodes): void => {
+      for (const n of list) {
+        out.push(n.label)
+        walk(n.children ?? [])
+        for (const b of n.branches ?? []) walk(b.nodes)
+      }
+    }
+    walk(graph.nodes)
+    return out
+  }
 
   it('draws two child contexts started one after another as one started together node', () => {
     const node = groups[0]
@@ -845,8 +857,8 @@ describe('RustParser operations started together (DV-3)', () => {
 
   it('puts the node where the first one starts and takes the operations out of the sequence', () => {
     const top = graph.nodes.map((n) => n.label)
-    assert.deepEqual(top.slice(0, 5), ['Start', 'prepare', 'started together', 'started together', 'audit'])
-    for (const member of ['payment-workflow', 'inventory-workflow', 'fetch-quote', 'cool-down', 'score-risk', 'ship', 'notify']) {
+    assert.deepEqual(top.slice(0, 6), ['Start', 'prepare', 'started together', 'started together', 'started together', 'started together'])
+    for (const member of ['payment-workflow', 'inventory-workflow', 'fetch-quote', 'cool-down', 'score-risk', 'audit', 'record', 'extra', 'join!', 'ship', 'notify']) {
       assert.ok(!top.includes(member), `${member} should only be in a branch`)
     }
   })
@@ -858,23 +870,30 @@ describe('RustParser operations started together (DV-3)', () => {
     assert.equal(node.branches?.[2].nodes[0].target, 'risk-scorer')
   })
 
-  it('keeps one operation started early and awaited late alone as a plain node', () => {
-    const audit = graph.nodes.find((n) => n.label === 'audit')
-    assert.equal(audit?.kind, 'step')
-    assert.ok(graph.nodes.some((n) => n.label === 'record'))
-    assert.ok(!groups.some((g) => branchNames(g).includes('audit')))
+  it('draws one operation started early and the step before its await side by side (DV-68)', () => {
+    const node = groups[2]
+    assert.equal(node.label, 'started together')
+    assert.deepEqual(branchNames(node), ['audit', 'record'])
+    assert.deepEqual((node.branches ?? []).map((b) => b.nodes.map((n) => n.label)), [['audit'], ['record']])
+    assert.equal(node.sourceLine, 39)
+    assert.ok(!graph.nodes.some((n) => n.label === 'audit' || n.label === 'record'))
   })
 
   it('does not draw an operation twice when a combinator takes it', () => {
-    const joined = graph.nodes.find((n) => n.label === 'join!')
-    assert.deepEqual(branchNames(joined ?? {}), ['left', 'right'])
+    const node = groups[3]
+    const joined = node.branches?.[1].nodes[0]
+    assert.equal(joined?.label, 'join!')
     assert.equal(joined?.startedTogether, undefined)
-    assert.ok(!groups.some((g) => branchNames(g).some((name) => ['left', 'right', 'extra'].includes(name))))
-    assert.equal(graph.nodes.filter((n) => n.label === 'extra').length, 1)
+    assert.deepEqual(branchNames(joined ?? {}), ['left', 'right'])
+    assert.ok(!groups.some((g) => branchNames(g).some((name) => ['left', 'right'].includes(name))))
+    assert.equal(allLabels().filter((label) => label === 'left').length, 1)
+    assert.equal(allLabels().filter((label) => label === 'extra').length, 1)
+    // The combinator runs while `extra` runs, so the two are one group (DV-68).
+    assert.deepEqual(branchNames(node), ['extra', 'join!'])
   })
 
   it('draws an operation between the starts and the awaits as one more branch (DV-50)', () => {
-    const node = groups[2]
+    const node = groups[4]
     assert.deepEqual(branchNames(node), ['ship', 'notify', 'meanwhile'])
     assert.deepEqual(node.branches?.[2].nodes.map((n) => n.label), ['meanwhile'])
     const top = graph.nodes.map((n) => n.label)
@@ -893,7 +912,7 @@ describe('RustParser operations started together (DV-3)', () => {
   it('leaves an operation that is awaited inside a branch as it is', () => {
     const top = graph.nodes.map((n) => n.label)
     assert.ok(top.includes('maybe-a') && top.includes('maybe-b'))
-    assert.equal(groups.length, 3)
+    assert.equal(groups.length, 5)
   })
 
   it('wires the edges through each group', () => {
@@ -910,6 +929,8 @@ describe('RustParser operations started together (DV-3)', () => {
     const first = groups[0].id
     const second = groups[1].id
     const third = groups[2].id
+    const fourth = groups[3].id
+    const fifth = groups[4].id
     assert.deepEqual(edgePairs(graph), [
       `node_start>${id('prepare')}`,
       `${id('prepare')}>${first}`,
@@ -918,23 +939,27 @@ describe('RustParser operations started together (DV-3)', () => {
       `${first}>${id('inventory-workflow')}`,
       `${id('inventory-workflow')}>${second}`,
       `${second}>${id('fetch-quote')}`,
-      `${id('fetch-quote')}>${id('audit')}`,
+      `${id('fetch-quote')}>${third}`,
       `${second}>${id('cool-down')}`,
-      `${id('cool-down')}>${id('audit')}`,
+      `${id('cool-down')}>${third}`,
       `${second}>${id('score-risk')}`,
-      `${id('score-risk')}>${id('audit')}`,
-      `${id('audit')}>${id('record')}`,
-      `${id('record')}>${id('extra')}`,
-      `${id('extra')}>${id('join!')}`,
+      `${id('score-risk')}>${third}`,
+      `${third}>${id('audit')}`,
+      `${id('audit')}>${fourth}`,
+      `${third}>${id('record')}`,
+      `${id('record')}>${fourth}`,
+      `${fourth}>${id('extra')}`,
+      `${id('extra')}>${fifth}`,
+      `${fourth}>${id('join!')}`,
       `${id('join!')}>${id('left')}`,
-      `${id('left')}>${third}`,
+      `${id('left')}>${fifth}`,
       `${id('join!')}>${id('right')}`,
-      `${id('right')}>${third}`,
-      `${third}>${id('ship')}`,
+      `${id('right')}>${fifth}`,
+      `${fifth}>${id('ship')}`,
       `${id('ship')}>${id('fulfil')}`,
-      `${third}>${id('notify')}`,
+      `${fifth}>${id('notify')}`,
       `${id('notify')}>${id('fulfil')}`,
-      `${third}>${id('meanwhile')}`,
+      `${fifth}>${id('meanwhile')}`,
       `${id('meanwhile')}>${id('fulfil')}`,
       `${id('fulfil')}>${id('maybe-a')}`,
       `${id('maybe-a')}>${id('maybe-b')}`,
@@ -1570,5 +1595,51 @@ describe('RustParser a default retry strategy that pauses (DV-61)', () => {
   it('reads a pausing strategy kept in a fn', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'rust_default_retry_pauses.rs'))
     assert.equal(graph.nodes.find((n) => n.label === 'own-pausing')?.pauses, true)
+  })
+})
+
+describe('RustParser one start and the work before its await (DV-68)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_started_single.rs'))
+
+  it('draws a plain start, a start with work only after a condition, and a start with work before it', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'only', 'early', 'event.rush', 'in-if', 'late', 'started together', 'event.rush', 'after-if', 'End'])
+    const group = graph.nodes.find((node) => node.startedTogether)!
+    assert.deepEqual(group.branches!.map((branch) => ({ name: branch.name, nodes: branch.nodes.map((n) => n.label) })), [
+      { name: 'slow', nodes: ['slow'] },
+      { name: 'before', nodes: ['before'] },
+    ])
+    assert.equal(graph.nodes.filter((node) => node.startedTogether).length, 1)
+  })
+
+  const edgeNames = (g: typeof graph): string[] => {
+    const labels = new Map<string, string>()
+    const walk = (list: typeof graph.nodes): void => {
+      for (const n of list) {
+        labels.set(n.id, n.label)
+        walk(n.children ?? [])
+        for (const b of n.branches ?? []) walk(b.nodes)
+      }
+    }
+    walk(g.nodes)
+    return g.edges.map((edge) => `${labels.get(edge.from)} -> ${labels.get(edge.to)}${edge.label ? ` [${edge.label}]` : ''}`)
+  }
+
+  it('has the edges of each', () => {
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> only',
+      'only -> early',
+      'early -> event.rush',
+      'event.rush -> in-if [yes]',
+      'event.rush -> late [no]',
+      'in-if -> late',
+      'late -> started together',
+      'started together -> slow',
+      'slow -> event.rush',
+      'started together -> before',
+      'before -> event.rush',
+      'event.rush -> after-if [yes]',
+      'event.rush -> End [no]',
+      'after-if -> End',
+    ])
   })
 })

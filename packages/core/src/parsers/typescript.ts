@@ -2436,7 +2436,7 @@ function awaitIndexOf(start: StartedStatement, statements: Node[]): number | und
  * they become one more branch, in order, named after the first of them.
  */
 function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[], statements: Node[], bounds: number[]): void {
-  if (starts.length < 2) return
+  if (starts.length < 1) return
   const eligible: Array<{ start: StartedStatement; awaitAt: number }> = []
   for (const start of starts) {
     // A combinator already took it
@@ -2456,16 +2456,21 @@ function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[],
       lastAwait = Math.max(lastAwait, eligible[next].awaitAt)
     }
     from += group.length
-    if (group.length < 2) continue
 
     const members = group.map((entry) => entry.start.node)
     // Work between the starts and the last await, up to the next start that a condition, loop or try cut off.
     const limit = next < eligible.length && eligible[next].start.index < lastAwait ? eligible[next].start.index : lastAwait + 1
-    const between: WorkflowNode[] = []
+    let between: WorkflowNode[] = []
     for (let index = group[0].start.index + 1; index < limit; index++) {
       for (const node of statementNodes[index] ?? []) {
         if (!members.includes(node) && nodes.includes(node)) between.push(node)
       }
+    }
+    if (group.length < 2) {
+      // One start: the work before its await joins it, but not across a condition, loop or try (DV-68).
+      const control = between.findIndex((node) => ['condition', 'loop', 'try'].includes(node.kind))
+      if (control >= 0) between = between.slice(0, control)
+      if (!hasOperation(between)) continue
     }
     const together: WorkflowNode = {
       id: nextId('all'),

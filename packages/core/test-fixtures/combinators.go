@@ -70,7 +70,7 @@ func handler(ctx durable.Context, order Order) (string, error) {
 	})
 	_, _ = quote, err
 
-	// Unresolvable: a slice filled in a loop. The futures stay in the sequence.
+	// A slice filled in a loop: one dynamic branch of the combinator.
 	var audits []*durable.Future[string]
 	for _, item := range order.Items {
 		audits = append(audits, durable.StepAsync(ctx, "audit-item", func(_ durable.StepContext) (string, error) {
@@ -79,7 +79,7 @@ func handler(ctx durable.Context, order Order) (string, error) {
 	}
 	_, _ = durable.All(ctx, "audit-all", audits)
 
-	// A direct return with one resolvable future and one that comes from a helper.
+	// A direct return with one resolvable future and one that comes from a helper: only the first is drawn as a branch.
 	tax := durable.StepAsync(ctx, "compute-tax", func(_ durable.StepContext) (int, error) { return 7, nil })
 	shipping := startShipping(ctx, order)
 	return durable.All(ctx, "totals", []*durable.Future[int]{tax, shipping})

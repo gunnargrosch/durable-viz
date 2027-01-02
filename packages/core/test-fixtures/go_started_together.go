@@ -43,7 +43,7 @@ func mixedKinds(ctx durable.Context, order Order) (any, error) {
 	return nil, nil
 }
 
-// One started early and awaited late, alone.
+// One started early, then a step before its await: the started operation and the work in between, side by side (DV-68).
 func startedAlone(ctx durable.Context, order Order) (any, error) {
 	a := durable.StepAsync(ctx, "slow", func(sc durable.StepContext) (int, error) { return 1, nil })
 	_, _ = durable.Step(ctx, "prepare", func(sc durable.StepContext) (int, error) { return 0, nil })
@@ -62,7 +62,7 @@ func awaitBetween(ctx durable.Context, order Order) (any, error) {
 	return nil, nil
 }
 
-// Three started; two go to a combinator (it wins), the third is awaited alone.
+// Three started; two go to a combinator, which keeps them. The third is awaited after it, so the combinator is work in between: the third and the combinator are one group.
 func withCombinator(ctx durable.Context, order Order) (any, error) {
 	a := durable.StepAsync(ctx, "a", func(sc durable.StepContext) (int, error) { return 1, nil })
 	b := durable.StepAsync(ctx, "b", func(sc durable.StepContext) (int, error) { return 2, nil })
@@ -74,7 +74,7 @@ func withCombinator(ctx durable.Context, order Order) (any, error) {
 	return nil, nil
 }
 
-// A durable operation between the starts and the awaits.
+// A durable operation between the starts and the awaits is one more branch of the group.
 func inBetween(ctx durable.Context, order Order) (any, error) {
 	a := durable.StepAsync(ctx, "left", func(sc durable.StepContext) (int, error) { return 1, nil })
 	b := durable.StepAsync(ctx, "right", func(sc durable.StepContext) (int, error) { return 2, nil })
@@ -175,6 +175,36 @@ func loopStarted(ctx durable.Context, order Order) (any, error) {
 	for _, f := range fs {
 		_, _ = f.Result(ctx)
 	}
+	return nil, nil
+}
+
+// DV-68: a start with nothing between it and its await stays a plain node.
+func startThenAwait(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "only", func(sc durable.StepContext) (int, error) { return 1, nil })
+	_, _ = a.Result(ctx)
+	_, _ = durable.Step(ctx, "after", func(sc durable.StepContext) (int, error) { return 0, nil })
+	return nil, nil
+}
+
+// DV-68: the work comes after a condition, so it doesn't run with the start.
+func workAfterCondition(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "early", func(sc durable.StepContext) (int, error) { return 1, nil })
+	if order.Mode == "fast" {
+		_, _ = durable.Step(ctx, "in-if", func(sc durable.StepContext) (int, error) { return 0, nil })
+	}
+	_, _ = durable.Step(ctx, "late", func(sc durable.StepContext) (int, error) { return 0, nil })
+	_, _ = a.Result(ctx)
+	return nil, nil
+}
+
+// DV-68: the work before the condition runs with the start; the condition and what follows it stay in the sequence.
+func workBeforeCondition(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "early", func(sc durable.StepContext) (int, error) { return 1, nil })
+	_, _ = durable.Step(ctx, "before", func(sc durable.StepContext) (int, error) { return 0, nil })
+	if order.Mode == "fast" {
+		_, _ = durable.Step(ctx, "in-if", func(sc durable.StepContext) (int, error) { return 0, nil })
+	}
+	_, _ = a.Result(ctx)
 	return nil, nil
 }
 

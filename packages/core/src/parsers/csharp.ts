@@ -2494,7 +2494,7 @@ function groupStartedTogether(
   offsets: ReadonlyMap<WorkflowNode, number>,
   lineAt: (offset: number) => number,
 ): void {
-  if (starts.length < 2) return
+  if (starts.length < 1) return
   const depth = new Int32Array(mask.length + 1)
   for (let i = 0; i < mask.length; i++) {
     depth[i + 1] = depth[i] + (mask[i] === '{' ? 1 : mask[i] === '}' ? -1 : 0)
@@ -2526,13 +2526,12 @@ function groupStartedTogether(
       lastAwait = Math.max(lastAwait, eligible[next].awaitAt)
     }
     from += group.length
-    if (group.length < 2) continue
 
     const members = group.map((entry) => entry.start.node)
     const at = nodes.indexOf(members[0])
     // Work between the first start and the last await that isn't a member runs at the same time.
     const lastAwaitLine = lineAt(lastAwait)
-    const between: WorkflowNode[] = []
+    let between: WorkflowNode[] = []
     for (let index = at + 1; index < nodes.length; index++) {
       const node = nodes[index]
       if (members.includes(node)) continue
@@ -2540,6 +2539,12 @@ function groupStartedTogether(
       const before = offset !== undefined ? offset < lastAwait : (node.sourceLine ?? Infinity) < lastAwaitLine
       if (!before) break
       between.push(node)
+    }
+    if (group.length < 2) {
+      // One start: the work before its await joins it, but not across a condition, loop or try (DV-68).
+      const control = between.findIndex((node) => ['condition', 'loop', 'try'].includes(node.kind))
+      if (control >= 0) between = between.slice(0, control)
+      if (!hasOperation(between)) continue
     }
     const branches: WorkflowBranch[] = members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] }))
     if (between.length > 0) {

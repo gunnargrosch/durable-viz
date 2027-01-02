@@ -63,7 +63,7 @@ export const handler = withDurableExecution(async (event: OrderEvent, context: D
   )
   await context.promise.all('dispatch', shipments)
 
-  // Unresolvable: a list filled by a loop
+  // A list filled by a loop: one dynamic branch of the combinator
   const tasks = []
   for (const itemId of event.itemIds) {
     tasks.push(context.invoke(`label-${itemId}`, 'label-fn', { itemId }))

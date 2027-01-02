@@ -89,7 +89,7 @@ async fn handler(event: Order, ctx: durable::DurableContext) -> Result<String, d
     let (timer, ledger) = tokio::join!(wait, work);
     timer?;
 
-    // Not resolvable: a list filled by a loop. The steps stay in the sequence.
+    // A list filled by a loop: one dynamic branch of the combinator.
     let mut pending = Vec::new();
     for warehouse in &event.warehouses {
         pending.push(ctx.step(|_| async { Ok(()) }).name("restock").future());

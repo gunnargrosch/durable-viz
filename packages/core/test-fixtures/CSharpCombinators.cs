@@ -65,7 +65,7 @@ public class Function
         // Not a durable operation: left alone
         await Task.WhenAll(Task.Run(() => Warm()), Task.Delay(10));
 
-        // Unresolvable: the list is filled in a loop
+        // A list filled in a loop: one dynamic branch of the combinator
         var shipments = new List<Task<string>>();
         foreach (var parcel in order.Parcels)
         {

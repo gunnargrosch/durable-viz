@@ -35,19 +35,19 @@ async fn main() -> Result<(), lambda_runtime::Error> {
         timer.await?;
         let score = score.await?;
 
-        // Started early, awaited late, alone: stays a plain node.
+        // Started early, then a step before its await: one started operation and the work in between, side by side (DV-68).
         let audit = ctx.step(|_| async { Ok(4) }).name("audit").spawn();
         ctx.step(|_| async { Ok(5) }).name("record").await?;
         audit.await?;
 
-        // Three started, two passed to a combinator: the combinator wins, the third stays plain.
+        // Three started, two passed to a combinator: the combinator keeps them. The third is awaited after the combinator, so the combinator is work in between: `extra` and `join!` are a group.
         let left = ctx.step(|_| async { Ok(6) }).name("left").spawn();
         let right = ctx.step(|_| async { Ok(7) }).name("right").spawn();
         let extra = ctx.step(|_| async { Ok(8) }).name("extra").spawn();
         let (l, r) = tokio::join!(left, right);
         extra.await?;
 
-        // An operation between the starts and the awaits.
+        // An operation between the starts and the awaits is one more branch of the group.
         let ship = ctx.step(|_| async { Ok(9) }).name("ship").spawn();
         let notify = ctx.step(|_| async { Ok(10) }).name("notify").spawn();
         ctx.step(|_| async { Ok(11) }).name("meanwhile").await?;

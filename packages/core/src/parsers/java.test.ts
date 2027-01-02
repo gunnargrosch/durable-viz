@@ -297,12 +297,13 @@ describe('JavaParser', () => {
 /** Edges as "from -> to [label]" strings, using node labels (branch nodes included). */
 function edgeLines(graph: ReturnType<JavaParser['parseFile']>): string[] {
   const labels = new Map<string, string>()
-  for (const node of graph.nodes) {
-    labels.set(node.id, node.label)
-    for (const branch of node.branches ?? []) {
-      for (const inner of branch.nodes) labels.set(inner.id, inner.label)
+  const collect = (list: typeof graph.nodes): void => {
+    for (const node of list) {
+      labels.set(node.id, node.label)
+      for (const branch of node.branches ?? []) collect(branch.nodes)
     }
   }
+  collect(graph.nodes)
   return graph.edges.map((edge) => {
     const suffix = edge.label ? ` [${edge.label}]` : ''
     return `${labels.get(edge.from)} -> ${labels.get(edge.to)}${suffix}`
@@ -1149,12 +1150,11 @@ describe('JavaParser operations started together (DV-3)', () => {
   it('draws the whole handler in order, with a group where operations were started together', () => {
     assert.deepEqual(graph.nodes.map((node) => node.label), [
       'Start', 'started together', 'ship',
-      'started together', 'slow', 'prepare', 'extra', 'allOf',
-      'started together',
+      'started together', 'started together', 'started together', 'started together',
       'inner', 'loop: var line : order.getLines()', 'started together',
       'audit', 'notify', 'fire', 'forget', 'End',
     ])
-    assert.equal(groups.length, 4)
+    assert.equal(groups.length, 6)
   })
 
   it('draws two child contexts started and then awaited one at a time as one fan-out', () => {
@@ -1184,25 +1184,32 @@ describe('JavaParser operations started together (DV-3)', () => {
     assert.equal(node.branches![2].nodes[0].target, 'scorer')
   })
 
-  it('keeps one operation started early and awaited late as a plain node', () => {
-    const slow = graph.nodes.find((node) => node.label === 'slow')!
-    assert.equal(slow.kind, 'step')
-    assert.equal(groups.some((node) => node.branches!.some((branch) => branch.name === 'slow')), false)
+  it('draws one operation started early and the step before its await side by side (DV-68)', () => {
+    const node = groups[2]
+    assert.equal(node.label, 'started together')
+    assert.equal(node.sourceLine, 29)
+    assert.deepEqual(members(node), [
+      { name: 'slow', dynamic: false, nodes: ['slow'] },
+      { name: 'prepare', dynamic: false, nodes: ['prepare'] },
+    ])
+    assert.equal(graph.nodes.some((n) => n.label === 'slow' || n.label === 'prepare'), false)
   })
 
   it('draws futures passed to allOf as the combinator and not again as a group', () => {
-    const all = graph.nodes.find((node) => node.label === 'allOf')!
+    const node = groups[3]
+    // The combinator runs while `extra` runs, so it is the work in between (DV-68).
+    assert.deepEqual(members(node).map((branch) => branch.name), ['extra', 'allOf'])
+    const all = node.branches![1].nodes[0]
     assert.deepEqual(members(all), [
       { name: 'left', dynamic: false, nodes: ['left'] },
       { name: 'right', dynamic: false, nodes: ['right'] },
     ])
     assert.equal(all.startedTogether, undefined)
-    assert.equal(groups.some((node) => node.branches!.some((branch) => ['left', 'right', 'extra'].includes(branch.name))), false)
-    assert.ok(graph.nodes.some((node) => node.label === 'extra' && node.kind === 'step'))
+    assert.equal(groups.some((g) => g.branches!.some((branch) => ['left', 'right'].includes(branch.name))), false)
   })
 
   it('draws an operation between the starts and the awaits as one more branch of the group (DV-50)', () => {
-    const node = groups[2]
+    const node = groups[4]
     assert.deepEqual(members(node), [
       { name: 'first', dynamic: false, nodes: ['first'] },
       { name: 'second', dynamic: false, nodes: ['second'] },
@@ -1219,7 +1226,7 @@ describe('JavaParser operations started together (DV-3)', () => {
       { name: 'inner-one', dynamic: false, nodes: ['inner-one'] },
       { name: 'inner-two', dynamic: false, nodes: ['inner-two'] },
     ])
-    assert.deepEqual(members(groups[3]), [
+    assert.deepEqual(members(groups[5]), [
       { name: 'pick', dynamic: false, nodes: ['pick'] },
       { name: 'pack', dynamic: false, nodes: ['pack'] },
     ])
@@ -1240,16 +1247,20 @@ describe('JavaParser operations started together (DV-3)', () => {
       'inventory -> ship',
       'ship -> started together',
       'started together -> charge',
-      'charge -> slow',
+      'charge -> started together',
       'started together -> cool-down',
-      'cool-down -> slow',
+      'cool-down -> started together',
       'started together -> score',
-      'score -> slow',
+      'score -> started together',
       'started together -> approval',
-      'approval -> slow',
-      'slow -> prepare',
-      'prepare -> extra',
-      'extra -> allOf',
+      'approval -> started together',
+      'started together -> slow',
+      'slow -> started together',
+      'started together -> prepare',
+      'prepare -> started together',
+      'started together -> extra',
+      'extra -> started together',
+      'started together -> allOf',
       'allOf -> left',
       'left -> started together',
       'allOf -> right',
@@ -2601,5 +2612,38 @@ describe('JavaParser a region that starts with the guard that leaves it, two reg
     assert.deepEqual([head.breakable, head.breakSpan], [true, 4])
     assert.equal(graph.nodes.find((n) => n.label === 'order.stop()')!.jumpDepth, undefined)
     assert.equal(graph.nodes.some((n) => n.label === 'order.getMode() == "a"'), false)
+  })
+})
+
+describe('JavaParser one start and the work before its await (DV-68)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaStartedSingle.java'))
+
+  it('draws a plain start, a start with work only after a condition, and a start with work before it', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'only', 'early', 'order.isRush()', 'in-if', 'late', 'started together', 'order.isRush()', 'after-if', 'End'])
+    const group = graph.nodes.find((node) => node.startedTogether)!
+    assert.deepEqual(group.branches!.map((branch) => ({ name: branch.name, nodes: branch.nodes.map((n) => n.label) })), [
+      { name: 'slow', nodes: ['slow'] },
+      { name: 'before', nodes: ['before'] },
+    ])
+    assert.equal(graph.nodes.filter((node) => node.startedTogether).length, 1)
+  })
+
+  it('has the edges of each', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> only',
+      'only -> early',
+      'early -> order.isRush()',
+      'order.isRush() -> in-if [yes]',
+      'order.isRush() -> late [no]',
+      'in-if -> late',
+      'late -> started together',
+      'started together -> slow',
+      'slow -> order.isRush()',
+      'started together -> before',
+      'before -> order.isRush()',
+      'order.isRush() -> after-if [yes]',
+      'order.isRush() -> End [no]',
+      'after-if -> End',
+    ])
   })
 })

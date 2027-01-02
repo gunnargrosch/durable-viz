@@ -1584,21 +1584,41 @@ describe('TypeScriptParser operations started together (DV-3)', () => {
     ])
   })
 
-  it('leaves one operation started early and awaited late as a plain node', () => {
+  it('draws one operation started early and the step before its await side by side (DV-68)', () => {
     const graph = parseEntry('startedAlone')
-    assert.deepEqual(top(graph), ['Start', 'audit', 'prepare', 'finish', 'End'])
-    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
-    assert.deepEqual(edgeLines(graph), ['Start -> audit', 'audit -> prepare', 'prepare -> finish', 'finish -> End'])
+    assert.deepEqual(top(graph), ['Start', 'started together', 'finish', 'End'])
+    const node = group(graph.nodes)
+    assert.equal(node.kind, 'promiseAll')
+    assert.equal(node.noOperation, true)
+    assert.equal(node.label, 'started together')
+    assert.deepEqual(members(node), [
+      { name: 'audit', dynamic: false, nodes: ['audit'] },
+      { name: 'prepare', dynamic: false, nodes: ['prepare'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> audit',
+      'audit -> finish',
+      'started together -> prepare',
+      'prepare -> finish',
+      'finish -> End',
+    ])
   })
 
   it('lets a combinator keep the operations it waits on and draws no second group', () => {
     const graph = parseEntry('withCombinator')
-    assert.deepEqual(top(graph), ['Start', 'third', 'promise.all', 'End'])
-    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
-    assert.deepEqual(graph.nodes[2].branches!.map((branch) => branch.name), ['first', 'second'])
+    // The combinator runs while `third` runs, so the two are one group (DV-68); `first` and `second` are drawn once.
+    assert.deepEqual(top(graph), ['Start', 'started together', 'End'])
+    const node = group(graph.nodes)
+    assert.deepEqual(node.branches!.map((branch) => branch.name), ['third', 'promise.all'])
+    const combinator = node.branches![1].nodes[0]
+    assert.equal(combinator.startedTogether, undefined)
+    assert.deepEqual(combinator.branches!.map((branch) => branch.name), ['first', 'second'])
     assert.deepEqual(edgeLines(graph), [
-      'Start -> third',
-      'third -> promise.all',
+      'Start -> started together',
+      'started together -> third',
+      'third -> End',
+      'started together -> promise.all',
       'promise.all -> first',
       'first -> End',
       'promise.all -> second',
@@ -1607,6 +1627,45 @@ describe('TypeScriptParser operations started together (DV-3)', () => {
     const only = parseEntry('combinatorOnly')
     assert.deepEqual(top(only), ['Start', 'Promise.all', 'End'])
     assert.equal(only.nodes.some((node) => node.startedTogether), false)
+  })
+
+  it('draws one start with nothing before its await as a plain node (DV-68)', () => {
+    const graph = parseEntry('startThenAwait')
+    assert.deepEqual(top(graph), ['Start', 'only', 'after', 'End'])
+    assert.deepEqual(edgeLines(graph), ['Start -> only', 'only -> after', 'after -> End'])
+  })
+
+  it('leaves one start and work after a condition in the sequence (DV-68)', () => {
+    const graph = parseEntry('workAfterCondition')
+    assert.deepEqual(top(graph), ['Start', 'early', 'event.extra', 'in-if', 'late', 'End'])
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> early',
+      'early -> event.extra',
+      'event.extra -> in-if [yes]',
+      'event.extra -> late [no]',
+      'in-if -> late',
+      'late -> End',
+    ])
+  })
+
+  it('draws the work before a condition with the start, and the condition after the group (DV-68)', () => {
+    const graph = parseEntry('workBeforeCondition')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'event.extra', 'in-if', 'End'])
+    assert.deepEqual(members(group(graph.nodes)), [
+      { name: 'early', dynamic: false, nodes: ['early'] },
+      { name: 'before', dynamic: false, nodes: ['before'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> early',
+      'early -> event.extra',
+      'started together -> before',
+      'before -> event.extra',
+      'event.extra -> in-if [yes]',
+      'event.extra -> End [no]',
+      'in-if -> End',
+    ])
   })
 
   it('draws an operation between the starts and the awaits as one more branch of the group (DV-50)', () => {

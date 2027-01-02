@@ -1831,9 +1831,11 @@ function extractNodesIn(
    * the first use of its variable and sits at the top of this block, not in a branch, a loop, a try or
    * a lambda, and no condition, loop or try sits between two starts. The other operations between the
    * first start and the last `.get()` run while the group runs, and are drawn as one more branch.
+   * One start with operations before its `.get()` is a group of two branches (DV-68); with nothing in
+   * between, or only after a condition, loop or try, it stays a plain node.
    */
   const groupStartedTogether = (): void => {
-    if (futureStarts.length < 2) return
+    if (futureStarts.length < 1) return
     const mask = maskLiterals(body)
     const depth = new Int32Array(mask.length + 1)
     for (let k = 0; k < mask.length; k++) {
@@ -1865,16 +1867,22 @@ function extractNodesIn(
       }
       from += group.length
       // An earlier group may have taken a member as work in between.
-      if (group.length < 2 || group.some((entry) => !nodes.includes(entry.node))) continue
+      if (group.some((entry) => !nodes.includes(entry.node))) continue
 
       const members = group.map((entry) => entry.node)
       const firstStart = group[0].offset
       // The operations (with the conditions and loops around them) that run between the first start and
       // the last wait, and are not members.
-      const inBetween = nodes.filter((node) => {
+      let inBetween = nodes.filter((node) => {
         const position = nodeOffsets.get(node) ?? -1
         return !members.includes(node) && position > firstStart && position < lastAwait
       })
+      if (group.length < 2) {
+        // One start: the work before its await joins it, but not across a condition, loop or try (DV-68).
+        const control = inBetween.findIndex((node) => node.kind === 'condition' || node.kind === 'loop' || node.kind === 'try')
+        if (control >= 0) inBetween = inBetween.slice(0, control)
+        if (!hasOperation(inBetween)) continue
+      }
       const at = nodes.indexOf(members[0])
       const branches: WorkflowBranch[] = members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] }))
       if (hasOperation(inBetween)) {

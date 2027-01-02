@@ -2399,7 +2399,7 @@ function groupStartedTogether(
   lineOf: (offset: number) => number,
   nodeBeforeLine: Array<WorkflowNode | null>,
 ): void {
-  if (starts.length < 2) return
+  if (starts.length < 1) return
   /** How many nodes came before the statement at `offset`. */
   const positionAt = (offset: number): number => {
     for (let k = lineOf(offset); k >= 0; k--) {
@@ -2438,12 +2438,17 @@ function groupStartedTogether(
       lastAwait = Math.max(lastAwait, eligible[next].awaitAt)
     }
     from += group.length
-    if (group.length < 2) continue
 
     const members = group.map((entry) => entry.start.node)
     const first = nodes.indexOf(members[0])
     // What runs while the group runs: the nodes from the first start up to the statement of the last await.
-    const meanwhile = nodes.slice(first + 1, Math.max(first + 1, positionAt(lastAwait))).filter((node) => !members.includes(node))
+    let meanwhile = nodes.slice(first + 1, Math.max(first + 1, positionAt(lastAwait))).filter((node) => !members.includes(node))
+    if (group.length < 2) {
+      // One start: the work before its await joins it, but not across a condition, loop or try (DV-68).
+      const control = meanwhile.findIndex((node) => ['condition', 'loop', 'try'].includes(node.kind))
+      if (control >= 0) meanwhile = meanwhile.slice(0, control)
+      if (!hasOperation(meanwhile)) continue
+    }
     const together: WorkflowNode = {
       id: nextId('all'),
       kind: 'promiseAll',
