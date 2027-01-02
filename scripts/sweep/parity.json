@@ -104,7 +104,7 @@
         },
         {
           "file": "OrderWorkflowConfig.java",
-          "reason": "StepConfig and RunInChildContextConfig have no subType option (OperationSubType is internal to the SDK), so validate-order and settlement draw no subtype. DurableFuture.allOf takes no name and records no operation of its own, so the combinator is labelled allOf and drawn as a started-together group with noOperation.",
+          "reason": "StepConfig and RunInChildContextConfig have no subType option (OperationSubType is internal to the SDK), so validate-order and settlement draw no subtype. DurableFuture.allOf takes no name and records no operation of its own, so the combinator is labelled allOf and has noOperation.",
           "json": [
             "- \"subType\": \"OrderValidation\"",
             "- \"subType\": \"Settlement\"",

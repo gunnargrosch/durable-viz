@@ -318,6 +318,8 @@ describe('reconcile containers', () => {
   it('should match the operations of a Rust retry attempt to the retry block (DV-76)', () => {
     const { graph, overlay } = overlayFor('rs-order-workflow-config.standard.json')
     assert.equal(overlay.nodes[byLabel(graph, 'retry-payment').id].status, 'succeeded')
+    // One block run, not one more for its attempt-1 context (DV-80).
+    assert.equal(overlay.nodes[byLabel(graph, 'retry-payment').id].runIds.length, 1)
     assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].status, 'succeeded')
     assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].runIds.length, 1)
   })
