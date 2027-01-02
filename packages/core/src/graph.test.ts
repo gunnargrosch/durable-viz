@@ -506,3 +506,16 @@ describe('a break out of a labeled block of several units (DV-52)', () => {
     assert.ok(describeEdges(buildEdges([start, outer, inner, deep, makeNode('other'), makeNode('tail'), end])).includes('b>tail:break'))
   })
 })
+
+describe('breakable regions that start at the guard, or two at one node (DV-52)', () => {
+  it('should let a region start at the guard that leaves it', () => {
+    const guard = makeNode('x', 'condition', { thenExits: true, loopJump: 'break', breaksSwitch: true, breakable: true, breakSpan: 2 })
+    assert.ok(describeEdges(buildEdges([start, guard, makeNode('a'), makeNode('b'), makeNode('tail'), end])).includes('x>tail:yes'))
+  })
+
+  it('should leave the outer of two regions that start at one node', () => {
+    const sw = makeNode('sw', 'condition', { thenCount: 2, breakable: true, outerBreakSpans: [3] })
+    const deep = makeNode('b', 'step', { exits: true, loopJump: 'break', breaksSwitch: true, jumpDepth: 1 })
+    assert.ok(describeEdges(buildEdges([start, sw, makeNode('a'), deep, makeNode('more'), makeNode('tail'), end])).includes('b>tail:break'))
+  })
+})

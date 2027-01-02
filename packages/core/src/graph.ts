@@ -103,6 +103,11 @@ export interface WorkflowNode {
    */
   breakSpan?: number
   /**
+   * With `breakable`, more breakable regions that start at this node and reach further, as flat node
+   * counts after it, inner to outer (a labeled block whose first statement is a switch, DV-52).
+   */
+  outerBreakSpans?: number[]
+  /**
    * A `break` on this node leaves an enclosing `switch` or labeled block (a `breakable` region), not a
    * loop (DV-55). With `jumpDepth`, it leaves that many more breakable regions out (DV-52).
    */
@@ -676,17 +681,25 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     if (jump === 'break' && (breaksSwitch ?? nodes[index]?.breaksSwitch)) {
       // Leave the breakable region around this node (a switch or a labeled block), or `depth` more
       // out: go where the whole region goes on to.
-      const regionEnd = (k: number) => nodes[k].breakSpan !== undefined ? Math.min(k + (nodes[k].breakSpan as number), nodes.length - 1) : unitEnd(nodes, k)
-      let head = -1
-      let levels = depth
-      for (let k = index - 1; k >= 0; k--) {
-        if (!nodes[k].breakable || regionEnd(k) < index) continue
-        if (levels === 0) { head = k; break }
-        levels--
+      // The regions that start at a node, inner to outer, as the index of their last node.
+      const regionEnds = (k: number): number[] => {
+        const first = nodes[k].breakSpan !== undefined ? Math.min(k + (nodes[k].breakSpan as number), nodes.length - 1) : unitEnd(nodes, k)
+        return [first, ...(nodes[k].outerBreakSpans ?? []).map((span) => Math.min(k + span, nodes.length - 1))]
       }
-      if (head >= 0) {
-        const last = jumpFrom(regionEnd(head), head)
-        return flowAfter(last, head) ?? (endNode ? { target: endNode, back: false } : undefined)
+      let found: { head: number; end: number } | undefined
+      let levels = depth
+      // A region may start at the node that leaves it.
+      search: for (let k = index; k >= 0; k--) {
+        if (!nodes[k].breakable) continue
+        for (const end of regionEnds(k)) {
+          if (end < index) continue
+          if (levels === 0) { found = { head: k, end }; break search }
+          levels--
+        }
+      }
+      if (found) {
+        const last = jumpFrom(found.end, found.head)
+        return flowAfter(last, found.head) ?? (endNode ? { target: endNode, back: false } : undefined)
       }
     }
     let loop = enclosingLoop(index)

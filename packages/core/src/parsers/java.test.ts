@@ -2027,7 +2027,7 @@ describe('JavaParser a case that falls through, and a break inside an if in a ca
   const graph = parser.parseFile(resolve(fixturesDir, 'JavaSwitchFlow.java'))
 
   it('draws the nodes in order', () => {
-    assert.deepEqual(flowNodes(graph), ['Start', 'order.getLevel() == "gold"', 'gold-perk', 'order.getLevel() == "silver"', 'silver-perk', 'order.getLevel() == "bronze"', 'bronze-perk', 'basic', 'order.getKind() == "a"', 'a', 'not (order.getKind() == "a" or order.getKind() == "b")', 'rest', 'order.getMode() == "fast"', 'first', '!order.skipRest()', 'second', 'order.getMode() == "slow"', '!order.isQuiet()', 'work', 'order.getMode() == "full"', 'order.isPartial()', 'partial', 'whole', '!order.isRetired()', 'archive', 'other', 'finish', 'End'])
+    assert.deepEqual(flowNodes(graph), ['Start', 'order.getLevel() == "gold"', 'gold-perk', 'order.getLevel() == "silver"', 'silver-perk', 'order.getLevel() == "bronze"', 'bronze-perk', 'basic', 'order.getKind() == "a"', 'a', 'not (order.getKind() == "a" or order.getKind() == "b")', 'rest', 'order.getMode() == "fast"', 'first', 'order.skipRest()', 'second', 'order.getMode() == "slow"', 'order.isQuiet()', 'work', 'order.getMode() == "full"', 'order.isPartial()', 'partial', 'whole', 'order.isRetired()', 'archive', 'other', 'finish', 'End'])
   })
 
   it('draws every edge', () => {
@@ -2051,23 +2051,23 @@ describe('JavaParser a case that falls through, and a break inside an if in a ca
       'rest -> order.getMode() == "fast"',
       'order.getMode() == "fast" -> first [yes]',
       'order.getMode() == "fast" -> order.getMode() == "slow" [no]',
-      'first -> !order.skipRest()',
-      '!order.skipRest() -> second [yes]',
-      '!order.skipRest() -> finish [no]',
+      'first -> order.skipRest()',
+      'order.skipRest() -> finish [yes]',
+      'order.skipRest() -> second [no]',
       'second -> finish',
-      'order.getMode() == "slow" -> !order.isQuiet() [yes]',
+      'order.getMode() == "slow" -> order.isQuiet() [yes]',
       'order.getMode() == "slow" -> order.getMode() == "full" [no]',
-      '!order.isQuiet() -> work [yes]',
-      '!order.isQuiet() -> finish [no]',
+      'order.isQuiet() -> finish [yes]',
+      'order.isQuiet() -> work [no]',
       'work -> finish',
       'order.getMode() == "full" -> order.isPartial() [yes]',
       'order.getMode() == "full" -> other [no]',
       'order.isPartial() -> partial [yes]',
       'order.isPartial() -> whole [no]',
-      'partial -> finish',
-      'whole -> !order.isRetired()',
-      '!order.isRetired() -> archive [yes]',
-      '!order.isRetired() -> finish [no]',
+      'partial -> finish [break]',
+      'whole -> order.isRetired()',
+      'order.isRetired() -> finish [yes]',
+      'order.isRetired() -> archive [no]',
       'archive -> End',
       'other -> finish',
       'finish -> End',
@@ -2081,13 +2081,19 @@ describe('JavaParser a case that falls through, and a break inside an if in a ca
     assert.ok(!lines.includes('gold-perk -> order.getKind() == "a"'))
   })
 
-  it('reads if (x) break as if (!x) around the rest, and if (x) { work; break; } as an else', () => {
-    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label).filter((label) => label.startsWith('!') || label === 'order.isPartial()')
-    assert.deepEqual(conditions, ['!order.skipRest()', '!order.isQuiet()', 'order.isPartial()', '!order.isRetired()'])
+  it('draws if (x) break as a jump past the switch, and a branch that ends with break as a jump too (DV-55)', () => {
     const lines = flowLines(graph)
-    assert.ok(lines.includes('!order.skipRest() -> finish [no]'))
-    assert.ok(lines.includes('partial -> finish'))
+    assert.ok(lines.includes('order.skipRest() -> finish [yes]'))
+    assert.ok(lines.includes('order.skipRest() -> second [no]'))
+    assert.ok(lines.includes('order.isQuiet() -> finish [yes]'))
+    assert.ok(lines.includes('partial -> finish [break]'))
+    assert.ok(lines.includes('order.isRetired() -> finish [yes]'))
     assert.ok(lines.includes('archive -> End'))
+    const guard = graph.nodes.find((n) => n.label === 'order.skipRest()')!
+    assert.deepEqual([guard.thenExits, guard.loopJump, guard.breaksSwitch], [true, 'break', true])
+    // The first case's condition starts the region the break leaves, and covers the later cases.
+    const head = graph.nodes.find((n) => n.label === 'order.getMode() == "fast"')!
+    assert.deepEqual([head.breakable, head.breakSpan], [true, 13])
   })
 })
 
@@ -2200,7 +2206,7 @@ describe('JavaParser a labeled switch and block (DV-52)', () => {
   const graph = parser.parseFile(resolve(fixturesDir, 'JavaLabeledBlocks.java'))
 
   it('draws the nodes in order', () => {
-    assert.deepEqual(flowNodes(graph), ['Start', 'loop: String item : order.getItems()', 'item == "a"', 'a1', 'order.stop()', 'a-stop', 'a2', 'other', 'each', 'b1', '!order.skip()', 'b2', 'c1', 'order.flag()', 'c2', 'c3', 'loop: String part : order.getParts()', '!part.isEmpty()', 'part', 'tally', 'finish', 'End'])
+    assert.deepEqual(flowNodes(graph), ['Start', 'loop: String item : order.getItems()', 'item == "a"', 'a1', 'order.stop()', 'a-stop', 'a2', 'other', 'each', 'b1', 'order.skip()', 'b2', 'c1', 'order.flag()', 'c2', 'c3', 'loop: String part : order.getParts()', '!part.isEmpty()', 'part', 'tally', 'finish', 'End'])
   })
 
   it('draws every edge', () => {
@@ -2213,18 +2219,18 @@ describe('JavaParser a labeled switch and block (DV-52)', () => {
       'a1 -> order.stop()',
       'order.stop() -> a-stop [yes]',
       'order.stop() -> a2 [no]',
-      'a-stop -> each',
+      'a-stop -> each [break]',
       'a2 -> each',
       'other -> each',
       'each -> loop: String item : order.getItems() [next] ~back',
-      'b1 -> !order.skip()',
-      '!order.skip() -> b2 [yes]',
-      '!order.skip() -> c1 [no]',
+      'b1 -> order.skip()',
+      'order.skip() -> c1 [yes]',
+      'order.skip() -> b2 [no]',
       'b2 -> c1',
       'c1 -> order.flag()',
       'order.flag() -> c2 [yes]',
       'order.flag() -> c3 [no]',
-      'c2 -> loop: String part : order.getParts()',
+      'c2 -> loop: String part : order.getParts() [break]',
       'c3 -> loop: String part : order.getParts()',
       'loop: String part : order.getParts() -> !part.isEmpty()',
       'loop: String part : order.getParts() -> finish [done]',
@@ -2236,12 +2242,14 @@ describe('JavaParser a labeled switch and block (DV-52)', () => {
     ])
   })
 
-  it('reads break sw and break blk as leaving the switch or block, not the loop', () => {
-    assert.equal(graph.nodes.some((n) => n.loopJump !== undefined || n.thenExits === true || n.exits === true), false)
+  it('draws break sw and break blk as leaving the switch or block, not the loop', () => {
     const lines = flowLines(graph)
-    assert.ok(lines.includes('a-stop -> each'))
-    assert.ok(lines.includes('!order.skip() -> c1 [no]'))
+    assert.ok(lines.includes('a-stop -> each [break]'))
+    assert.ok(lines.includes('order.skip() -> c1 [yes]'))
+    assert.ok(lines.includes('c2 -> loop: String part : order.getParts() [break]'))
+    // The block that starts with its guard reads it as a condition on what follows.
     assert.ok(lines.includes('!part.isEmpty() -> tally [no]'))
+    for (const label of ['a-stop', 'order.skip()', 'c2']) assert.equal(graph.nodes.find((n) => n.label === label)!.breaksSwitch, true, label)
   })
 
   it('keeps each node on its own line', () => {
@@ -2256,7 +2264,7 @@ describe('JavaParser a break guard after another statement and in a nested block
   const graph = parser.parseFile(resolve(fixturesDir, 'JavaSwitchGuards.java'))
 
   it('draws the nodes in order', () => {
-    assert.deepEqual(flowNodes(graph), ['Start', 'order.getMode() == "same"', 's1', '!order.stop()', 's2', 'order.getMode() == "nested"', 'n1', 'order.flag()', 'n2', '!order.stop()', 'n3', 'n4', 'order.quit()', 'n5', 'n6', 'order.getMode() == "block"', 'k1', '!order.stop()', 'k2', 'order.getMode() == "after"', 'order.flag()', 'f1', 'f2', 'other', 'finish', 'End'])
+    assert.deepEqual(flowNodes(graph), ['Start', 'order.getMode() == "same"', 's1', 'order.stop()', 's2', 'order.getMode() == "nested"', 'n1', 'order.flag()', 'n2', 'order.stop()', 'n3', 'n4', 'order.quit()', 'n5', 'n6', 'order.getMode() == "block"', 'k1', 'order.stop()', 'k2', 'order.getMode() == "after"', 'order.flag()', 'order.stop()', 'f1', 'f2', 'other', 'finish', 'End'])
   })
 
   it('draws every edge', () => {
@@ -2264,34 +2272,36 @@ describe('JavaParser a break guard after another statement and in a nested block
       'Start -> order.getMode() == "same"',
       'order.getMode() == "same" -> s1 [yes]',
       'order.getMode() == "same" -> order.getMode() == "nested" [no]',
-      's1 -> !order.stop()',
-      '!order.stop() -> s2 [yes]',
-      '!order.stop() -> finish [no]',
+      's1 -> order.stop()',
+      'order.stop() -> finish [yes]',
+      'order.stop() -> s2 [no]',
       's2 -> finish',
       'order.getMode() == "nested" -> n1 [yes]',
       'order.getMode() == "nested" -> order.getMode() == "block" [no]',
       'n1 -> order.flag()',
       'order.flag() -> n2 [yes]',
       'order.flag() -> n4 [no]',
-      'n2 -> !order.stop()#2',
-      '!order.stop()#2 -> n3 [yes]',
-      '!order.stop()#2 -> finish [no]',
+      'n2 -> order.stop()#2',
+      'order.stop()#2 -> finish [yes]',
+      'order.stop()#2 -> n3 [no]',
       'n3 -> finish',
       'n4 -> order.quit()',
       'order.quit() -> n5 [yes]',
       'order.quit() -> n6 [no]',
-      'n5 -> finish',
+      'n5 -> finish [break]',
       'n6 -> finish',
       'order.getMode() == "block" -> k1 [yes]',
       'order.getMode() == "block" -> order.getMode() == "after" [no]',
-      'k1 -> !order.stop()#3',
-      '!order.stop()#3 -> k2 [yes]',
-      '!order.stop()#3 -> finish [no]',
+      'k1 -> order.stop()#3',
+      'order.stop()#3 -> finish [yes]',
+      'order.stop()#3 -> k2 [no]',
       'k2 -> finish',
       'order.getMode() == "after" -> order.flag()#2 [yes]',
       'order.getMode() == "after" -> other [no]',
-      'order.flag()#2 -> f1 [yes]',
+      'order.flag()#2 -> order.stop()#4 [yes]',
       'order.flag()#2 -> f2 [no]',
+      'order.stop()#4 -> finish [yes]',
+      'order.stop()#4 -> f1 [no]',
       'f1 -> f2',
       'f2 -> finish',
       'other -> finish',
@@ -2299,23 +2309,25 @@ describe('JavaParser a break guard after another statement and in a nested block
     ])
   })
 
-  it('reads a guard that follows a statement on its line, and one in a branch or a block at the end of a case', () => {
-    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label).filter((label) => label.startsWith('!') || label === 'order.quit()')
-    assert.deepEqual(conditions, ['!order.stop()', '!order.stop()', 'order.quit()', '!order.stop()'])
-  })
-
-  it('draws a guard nested in a branch with more of the case after it as it did (a limit): the guard is not drawn', () => {
+  it('draws a guard that follows a statement on its line, and one nested in a branch with more of the case after it', () => {
+    const stops = graph.nodes.filter((n) => n.label === 'order.stop()')
+    assert.equal(stops.length, 4)
+    for (const stop of stops) assert.deepEqual([stop.thenExits, stop.loopJump, stop.breaksSwitch], [true, 'break', true])
     const lines = flowLines(graph)
-    assert.ok(lines.includes('order.flag()#2 -> f1 [yes]'))
+    assert.ok(lines.includes('order.stop()#4 -> finish [yes]'))
+    assert.ok(lines.includes('order.stop()#4 -> f1 [no]'))
     assert.ok(lines.includes('f1 -> f2'))
-    assert.equal(graph.nodes.filter((n) => n.label === 'order.stop()').length, 0)
   })
 
-  it('keeps the nodes after a guard on their lines (the guard after a statement on its line is one line late)', () => {
+  it('keeps every node on its own source line, also a guard and what follows it on the line of another statement', () => {
     const source = readFileSync(resolve(fixturesDir, 'JavaSwitchGuards.java'), 'utf8').split('\n')
-    for (const node of graph.nodes.filter((n) => n.kind === 'step' && n.label !== 's2')) {
+    for (const node of graph.nodes.filter((n) => n.kind === 'step')) {
       assert.ok(source[(node.sourceLine ?? 0) - 1].includes(`"${node.label}"`), node.label)
     }
+    for (const node of graph.nodes.filter((n) => n.label === 'order.stop()' || n.label === 'order.quit()')) {
+      assert.ok(source[(node.sourceLine ?? 0) - 1].includes(node.label), `${node.label} line ${node.sourceLine}`)
+    }
+    assert.equal(graph.nodes.find((n) => n.label === 'order.stop()')!.sourceLine, 12)
   })
 })
 
@@ -2420,3 +2432,174 @@ describe('JavaParser a finally that returns, on a try with no durable work (DV-6
   })
 })
 
+describe('JavaParser a break at any depth leaves the switch or labeled block, and break outer leaves an outer one (DV-55, DV-52)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaBreakRegions.java'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)!
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'order.getMode() == "branch"', 'b1', 'order.flag()', 'b2', 'order.stop()', 'b3', 'b4', 'order.getMode() == "else"', 'order.flag()', 'e1', 'e2', 'e3', 'order.getMode() == "loop"', 'loop: String part : order.getParts()', 'l1', 'part.isEmpty()', 'l2', 'l3', 'order.getMode() == "catch"', 'try', 'c1', 'c2', 'other', 'after-switch', 'loop: String item : order.getItems()', 'i1', 'item.isEmpty()', 'i2', 'order.done()', 'i3', 'after-block', 'order.getKind() == "x"', 'x1', 'order.getMode() == "inner"', 'n1', 'order.stop()', 'n2', 'n3', 'x2', 'y1', 'after-outer', 'f1', 'order.getKind() == "z"', 'z1', 'order.stop()', 'z2', 'z3', 'f2', 'finish', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> order.getMode() == "branch"',
+      'order.getMode() == "branch" -> b1 [yes]',
+      'order.getMode() == "branch" -> order.getMode() == "else" [no]',
+      'b1 -> order.flag()',
+      'order.flag() -> b2 [yes]',
+      'order.flag() -> b4 [no]',
+      'b2 -> order.stop()',
+      'order.stop() -> after-switch [yes]',
+      'order.stop() -> b3 [no]',
+      'b3 -> b4',
+      'b4 -> after-switch',
+      'order.getMode() == "else" -> order.flag()#2 [yes]',
+      'order.getMode() == "else" -> order.getMode() == "loop" [no]',
+      'order.flag()#2 -> e1 [yes]',
+      'order.flag()#2 -> e2 [no]',
+      'e1 -> e3',
+      'e2 -> after-switch [break]',
+      'e3 -> after-switch',
+      'order.getMode() == "loop" -> loop: String part : order.getParts() [yes]',
+      'order.getMode() == "loop" -> order.getMode() == "catch" [no]',
+      'loop: String part : order.getParts() -> l1',
+      'loop: String part : order.getParts() -> l3 [done]',
+      'l1 -> part.isEmpty()',
+      'part.isEmpty() -> after-switch [yes]',
+      'part.isEmpty() -> l2 [no]',
+      'l2 -> loop: String part : order.getParts() [next] ~back',
+      'l3 -> after-switch',
+      'order.getMode() == "catch" -> try [yes]',
+      'order.getMode() == "catch" -> other [no]',
+      'try -> c1',
+      'try -> after-switch [IllegalStateException]',
+      'c1 -> c2',
+      'c2 -> after-switch',
+      'other -> after-switch',
+      'after-switch -> loop: String item : order.getItems()',
+      'loop: String item : order.getItems() -> i1',
+      'loop: String item : order.getItems() -> i2 [done]',
+      'i1 -> item.isEmpty()',
+      'item.isEmpty() -> after-block [yes]',
+      'item.isEmpty() -> loop: String item : order.getItems() [no] ~back',
+      'i2 -> order.done()',
+      'order.done() -> after-block [yes]',
+      'order.done() -> i3 [no]',
+      'i3 -> after-block',
+      'after-block -> order.getKind() == "x"',
+      'order.getKind() == "x" -> x1 [yes]',
+      'order.getKind() == "x" -> y1 [no]',
+      'x1 -> order.getMode() == "inner"',
+      'order.getMode() == "inner" -> n1 [yes]',
+      'order.getMode() == "inner" -> n3 [no]',
+      'n1 -> order.stop()#2',
+      'order.stop()#2 -> after-outer [yes]',
+      'order.stop()#2 -> n2 [no]',
+      'n2 -> x2',
+      'n3 -> x2',
+      'x2 -> after-outer',
+      'y1 -> after-outer',
+      'after-outer -> f1',
+      'f1 -> order.getKind() == "z"',
+      'order.getKind() == "z" -> z1 [yes]',
+      'order.getKind() == "z" -> z3 [no]',
+      'z1 -> order.stop()#3',
+      'order.stop()#3 -> finish [yes]',
+      'order.stop()#3 -> z2 [no]',
+      'z2 -> f2',
+      'z3 -> f2',
+      'f2 -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('leaves the switch from a branch, an else and a loop of a case with more of the case after it', () => {
+    const lines = flowLines(graph)
+    assert.ok(lines.includes('order.stop() -> after-switch [yes]'))
+    assert.ok(lines.includes('order.stop() -> b3 [no]'))
+    assert.ok(lines.includes('e2 -> after-switch [break]'))
+    assert.ok(lines.includes('part.isEmpty() -> after-switch [yes]'))
+    assert.ok(lines.includes('part.isEmpty() -> l2 [no]'))
+    assert.deepEqual([byLabel('order.getMode() == "branch"').breakable, byLabel('order.getMode() == "branch"').breakSpan], [true, 22])
+    for (const label of ['order.stop()', 'e2', 'part.isEmpty()']) assert.equal(byLabel(label).breaksSwitch, true, label)
+  })
+
+  it('leaves the switch from a catch clause with no durable work', () => {
+    const tryNode = graph.nodes.find((n) => n.label === 'try')!
+    assert.deepEqual(tryNode.catches!.map((c) => [c.label, c.count, c.loopJump, c.breaksSwitch]), [['IllegalStateException', 0, 'break', true]])
+    assert.ok(flowLines(graph).includes('try -> after-switch [IllegalStateException]'))
+  })
+
+  it('leaves a labeled block of several units from a loop in it, and from a guard after the loop', () => {
+    const head = graph.nodes.find((n) => n.label === 'loop: String item : order.getItems()')!
+    assert.deepEqual([head.breakable, head.breakSpan], [true, 5])
+    const lines = flowLines(graph)
+    assert.ok(lines.includes('item.isEmpty() -> after-block [yes]'))
+    assert.ok(lines.includes('item.isEmpty() -> loop: String item : order.getItems() [no] ~back'))
+    assert.ok(lines.includes('order.done() -> after-block [yes]'))
+    assert.ok(lines.includes('order.done() -> i3 [no]'))
+  })
+
+  it('leaves the outer switch or block from an inner switch, one region further out', () => {
+    const stops = graph.nodes.filter((n) => n.label === 'order.stop()')
+    assert.deepEqual(stops.map((n) => n.jumpDepth), [undefined, 1, 1])
+    const lines = flowLines(graph)
+    assert.ok(lines.includes('order.stop()#2 -> after-outer [yes]'))
+    assert.ok(lines.includes('order.stop()#2 -> n2 [no]'))
+    assert.ok(lines.includes('order.stop()#3 -> finish [yes]'))
+    assert.ok(lines.includes('z3 -> f2'))
+    // Both the inner and the outer region start a breakable node.
+    assert.equal(byLabel('order.getMode() == "inner"').breakable, true)
+    assert.equal(byLabel('order.getKind() == "x"').breakable, true)
+    assert.equal(byLabel('f1').breakable, true)
+  })
+
+  it('keeps each node on its own line', () => {
+    const source = readFileSync(resolve(fixturesDir, 'JavaBreakRegions.java'), 'utf8').split('\n')
+    for (const node of graph.nodes.filter((n) => n.kind === 'step')) {
+      assert.ok(source[(node.sourceLine ?? 0) - 1].includes(`"${node.label}"`), node.label)
+    }
+  })
+})
+
+describe('JavaParser a region that starts with the guard that leaves it, two regions at one node, a switch of only guards (DV-55, DV-52)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaBreakEdges.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'order.getKind() == "x"', 'order.getMode() == "quit"', 'inner', 'x1', 'y1', 'order.getKind() == "k"', 'k1', 'order.stop()', 'k2', 'k3', 'finish', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> order.getKind() == "x"',
+      'order.getKind() == "x" -> order.getMode() == "quit" [yes]',
+      'order.getKind() == "x" -> y1 [no]',
+      'order.getMode() == "quit" -> order.getKind() == "k" [yes]',
+      'order.getMode() == "quit" -> inner [no]',
+      'inner -> x1',
+      'x1 -> order.getKind() == "k"',
+      'y1 -> order.getKind() == "k"',
+      'order.getKind() == "k" -> k1 [yes]',
+      'order.getKind() == "k" -> k3 [no]',
+      'k1 -> order.stop()',
+      'order.stop() -> finish [yes]',
+      'order.stop() -> k2 [no]',
+      'k2 -> finish',
+      'k3 -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('takes a leading guard that leaves the outer switch out of the inner one', () => {
+    const guard = graph.nodes.find((n) => n.label === 'order.getMode() == "quit"')!
+    assert.deepEqual([guard.loopJump, guard.breaksSwitch, guard.jumpDepth], ['break', true, undefined])
+    assert.equal(graph.nodes.filter((n) => n.breakable).length, 2)
+  })
+
+  it('draws a block that starts with a switch as one region, and a switch of only guards as nothing', () => {
+    const head = graph.nodes.find((n) => n.label === 'order.getKind() == "k"')!
+    assert.deepEqual([head.breakable, head.breakSpan], [true, 4])
+    assert.equal(graph.nodes.find((n) => n.label === 'order.stop()')!.jumpDepth, undefined)
+    assert.equal(graph.nodes.some((n) => n.label === 'order.getMode() == "a"'), false)
+  })
+})
