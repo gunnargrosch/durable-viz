@@ -2173,3 +2173,138 @@ describe('PythonParser a helper called in an expression with other operations (D
     ])
   })
 })
+
+describe('PythonParser several durable calls on one line (DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_same_line_calls.py'))
+
+  it('draws every call on the line, in source order', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}@${n.sourceLine}`), [
+      'start:Start@6',
+      'step:a@6',
+      'step:b@6',
+      'step:c@7',
+      'step:d@7',
+      'step:e@8',
+      'step:f@8',
+      'step:g@9',
+      'wait:h@9',
+      'loop:loop: item in event["items"]@10',
+      'step:i@11',
+      'step:j@11',
+      'end:End@12',
+    ])
+  })
+
+  it('chains them one after the other, also in a loop', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>a',
+      'a>b',
+      'b>c',
+      'c>d',
+      'd>e',
+      'e>f',
+      'f>g',
+      'g>h',
+      'h>loop: item in event["items"]',
+      'loop: item in event["items"]>i',
+      'loop: item in event["items"]>End:done',
+      'i>j',
+      'j>loop: item in event["items"]:next~back',
+    ])
+  })
+})
+
+describe('PythonParser helpers passed the context (DV-37)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_context_helpers.py'))
+
+  it('draws a module-level and a nested function that gets the context as its first argument, where it is called', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}@${n.sourceLine}`), [
+      'start:Start@19',
+      'step:validate@22',
+      'step:charge@5',
+      'step:audit@10',
+      'step:reserve@20',
+      'step:ship@25',
+      'end:End@26',
+    ])
+    assert.deepEqual(exactEdges(graph), [
+      'Start>validate',
+      'validate>charge',
+      'charge>audit',
+      'audit>reserve',
+      'reserve>ship',
+      'ship>End',
+    ])
+  })
+
+  it('follows the context through a helper to the function it passes it to, and leaves out one never given the context', () => {
+    assert.ok(!graph.nodes.some((n) => n.label === 'unused'))
+  })
+
+  it('draws a nested function once when its parameter has the handler context name', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dv-py-'))
+    const file = join(dir, 'shadow.py')
+    writeFileSync(file, [
+      'from aws_durable_execution_sdk_python import DurableContext, durable_execution',
+      '',
+      '@durable_execution',
+      'def handler(event: dict, context: DurableContext) -> dict:',
+      '    def reserve(context, item):',
+      '        context.step(lambda _: item, name="reserve")',
+      '',
+      '    reserve(context, 1)',
+      '    context.step(lambda _: 2, name="ship")',
+      '    return {}',
+      '',
+    ].join('\n'))
+    const shadow = parser.parseFile(file)
+    assert.deepEqual(shadow.nodes.map((n) => `${n.kind}:${n.label}`), ['start:Start', 'step:reserve', 'step:ship', 'end:End'])
+    assert.deepEqual(exactEdges(shadow), ['Start>reserve', 'reserve>ship', 'ship>End'])
+  })
+})
+
+describe('PythonParser break in a match in a loop, and a match in a match (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_match_break.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'loop:loop: item in event["items"]',
+      'condition:item["type"] == "box"',
+      'condition:item["size"] == "huge"',
+      'condition:item["size"] == "small"',
+      'step:small',
+      'step:boxed',
+      'condition:item["type"] == "stop"',
+      'step:stop',
+      'step:label',
+      'step:close',
+      'end:End',
+    ])
+  })
+
+  it('sends a break in a case to the end of the loop, and a case of the inner match on to the code after it', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>loop: item in event["items"]',
+      'loop: item in event["items"]>item["type"] == "box"',
+      'loop: item in event["items"]>close:done',
+      'item["type"] == "box">item["size"] == "huge":yes',
+      'item["type"] == "box">item["type"] == "stop":no',
+      'item["size"] == "huge">close:yes',
+      'item["size"] == "huge">item["size"] == "small":no',
+      'item["size"] == "small">small:yes',
+      'item["size"] == "small">loop: item in event["items"]:no~back',
+      'small>boxed',
+      'boxed>label',
+      'item["type"] == "stop">stop:yes',
+      'item["type"] == "stop">label:no',
+      'stop>close:break',
+      'label>loop: item in event["items"]:next~back',
+      'close>End',
+    ])
+  })
+
+  it('does not treat a match as a breakable region: a Python break leaves the loop', () => {
+    assert.ok(graph.nodes.every((n) => !n.breakable && !n.breaksSwitch))
+  })
+})

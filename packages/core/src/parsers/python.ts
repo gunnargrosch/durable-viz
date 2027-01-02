@@ -403,7 +403,7 @@ interface PythonHelper {
 /**
  * Find helper functions that accept DurableContext and contain durable calls.
  */
-function findHelperFunctions(source: string): Map<string, PythonHelper> {
+function findHelperFunctions(source: string, contextNames: string[] = []): Map<string, PythonHelper> {
   const helpers = new Map<string, PythonHelper>()
   // Match: def func_name(..., param: DurableContext, ...):
   const funcPattern = /def\s+(\w+)\s*\(([^)]*DurableContext[^)]*)\)[^:]*:/g
@@ -429,6 +429,30 @@ function findHelperFunctions(source: string): Map<string, PythonHelper> {
         contextParam,
         offset: lineOfSubstring(source, body),
       })
+    }
+  }
+
+  // A function with no annotation whose first parameter is passed the context where it is called:
+  // `charge(context, order)`. Its own first parameter then holds the context, so a function it passes
+  // that parameter to is found too.
+  const known = new Set([...contextNames, ...[...helpers.values()].map((helper) => helper.contextParam)])
+  for (let changed = true; changed;) {
+    changed = false
+    for (const found of source.matchAll(/(?:^|\n)[ \t]*(?:async\s+)?def\s+(\w+)\s*\(\s*(\w+)\s*(?::[^,)=]*)?(?=[,)=])/g)) {
+      const [, funcName, first] = found
+      if (helpers.has(funcName) || first === 'self' || first === 'cls') continue
+      const passed = new RegExp(`(?<![\\w.])(?<!def\\s+)${escapeRegExp(funcName)}\\s*\\(\\s*(?:${[...known].map(escapeRegExp).join('|')})\\s*[,)]`)
+      if (known.size === 0 || !passed.test(source)) continue
+      const open = found.index! + found[0].indexOf('(', found[0].indexOf(funcName))
+      const signatureEnd = skipSignature(source, open)
+      if (signatureEnd === -1) continue
+      const body = extractPythonBlock(source, signatureEnd)
+      const usesContext = Object.keys(PRIMITIVES).some((method) => body.includes(`${first}.${method}(`))
+        || new RegExp(`[\\w.]\\s*\\(\\s*${escapeRegExp(first)}\\s*[,)]`).test(body)
+      if (!usesContext) continue
+      helpers.set(funcName, { body, contextParam: first, offset: lineOfSubstring(source, body) })
+      known.add(first)
+      changed = true
     }
   }
 
@@ -1783,7 +1807,7 @@ function extractNodes(
           const first = blockFirstLine(colonLine)
           // A function with a DurableContext of its own is drawn where it runs, with the helpers it calls.
           const ownContext = helpers.has(/def\s+(\w+)/.exec(line)![1])
-          nodes.push(...extractNodes(defBody, contextNames, helpers, visited, source, baseLineOffset + first, microvm, microvmHandles, true, undefined, noInline || ownContext))
+          if (!ownContext) nodes.push(...extractNodes(defBody, contextNames, helpers, visited, source, baseLineOffset + first, microvm, microvmHandles, true, undefined, noInline))
           i = first + defBody.split('\n').length - 1
         }
         continue
@@ -1983,6 +2007,22 @@ function extractNodes(
           sourceLine: absLine,
         })
         break
+      }
+    }
+
+    // Several durable calls on one line, none of them behind `and`, `or` or `if`/`else`: every one is drawn,
+    // in source order (`a, b = context.step(...), context.step(...)`, `x = context.step(...) + context.step(...)`,
+    // `context.step(...); context.step(...)`).
+    if (!matched && !/^(?:async\s+)?(?:if|elif|else|while|for|match|with|try|except|finally|def|class|lambda|@)\b/.test(line)) {
+      const end = statementEnd(i)
+      const text = lines.slice(i, end + 1).map((l) => stripComment(l)).join('\n')
+      const here = callsIn(text).filter((call) => call.start <= lines[i].length)
+      if (here.length > 1) {
+        for (const call of here) {
+          nodes.push(...nodesOfText(text.slice(call.start, call.end), absLine + breaksBefore(text, call.start)))
+        }
+        i += breaksBefore(text, here[here.length - 1].end)
+        continue
       }
     }
 
@@ -2404,7 +2444,7 @@ export class PythonParser implements Parser {
     }
 
     const contextNames = findContextParam(source, handlerBody)
-    const helpers = findHelperFunctions(source)
+    const helpers = findHelperFunctions(source, contextNames)
     const microvm = findMicrovmInfo(source)
 
     const handlerOffset = lineOfSubstring(source, handlerBody)
