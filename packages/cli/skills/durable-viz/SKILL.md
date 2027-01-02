@@ -3,13 +3,13 @@ name: durable-viz
 description: Draws AWS Lambda durable function workflows as PNG or SVG images, Mermaid text or JSON with the durable-viz CLI, from handler source code (TypeScript, JavaScript, Python, Java, C#, Rust, Go) or from a deployed execution. Use when the user wants a diagram, flowchart or image of a Lambda durable function or workflow for documentation, a README, a pull request, a blog post or a presentation, or asks what a durable function does, step by step. Also use it when the user asks what a run of a deployed durable function did, where it stopped, or why an execution failed.
 compatibility: Needs Node.js 22 or later with npx. Images need Chrome, Edge or Chromium installed and network access to cdn.jsdelivr.net. Drawing a deployed execution needs AWS credentials.
 metadata:
-  version: "e50c48e374ce"
+  version: "16f2b67162e5"
   source: https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md
 ---
 
 # durable-viz
 
-This file is version `e50c48e374ce`, published at https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md. The same values are in the front matter as `metadata.version` and `metadata.source`, but your client may not show you the front matter.
+This file is version `16f2b67162e5`, published at https://raw.githubusercontent.com/gunnargrosch/durable-viz/main/packages/cli/skills/durable-viz/SKILL.md. The same values are in the front matter as `metadata.version` and `metadata.source`, but your client may not show you the front matter.
 
 ## Keep this file current
 
@@ -60,7 +60,7 @@ Options that change how it looks:
 - `--transparent` leaves out the background, so the image sits on a slide or page of any color. Pair it with `--theme` to match the surface: `--theme dark` for a dark slide, `--theme light` for a light one. For a colored background, try both and pick the one with more contrast.
 - `--scale 2` sets the pixels per diagram unit for a PNG, from 0.5 to 8. The default is 4, which is sharp and large. 2 is enough for a slide shown full screen and gives a smaller file. It doesn't apply to SVG, which is usually a few hundred KB.
 
-- `--label file`, `--label language` or `--label file,language` adds the handler's file name, its language or both above the diagram. Use it when the user compares handlers side by side, such as the same workflow in two languages. Leave it out otherwise.
+- `--label` adds the handler's file name and its language above the diagram, and `--label file` or `--label language` one of them. Put it last or give it a value, so it doesn't take the next argument as its value. Use it when the user compares handlers side by side, such as the same workflow in two languages. Leave it out otherwise.
 
 ```shell
 npx -y durable-viz@latest HANDLER -d LR --image OUT.png --theme dark --transparent --scale 2

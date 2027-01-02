@@ -88,13 +88,13 @@
           "type": "string",
           "enum": ["none", "file", "language", "file,language"],
           "enumDescriptions": [
-            "No file or language label. OTel, Telemetry and the run are still shown when there are any.",
+            "No file name or language. OTel, Telemetry and the run are still shown when there are any.",
             "The handler's file name, for example order_workflow.py.",
             "The handler's language, for example Python.",
             "Both the file name and the language."
           ],
           "default": "none",
-          "description": "What Save PNG adds above the diagram besides the OTel and Telemetry badges and the run line."
+          "description": "The first choice in the panel's Label menu: what Save PNG adds above the diagram besides the OTel and Telemetry badges and the run line. A choice made in the menu is remembered until this setting changes."
         },
         "durable-viz.aws.livePolling": {
           "type": "boolean",

@@ -103,16 +103,30 @@ describe('durable-viz --image', { skip: onWindows }, () => {
     const otel = resolve(__dirname, '../../../examples/order-workflow-otel.ts')
     const plain = run([otel, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
     assert.equal(plain.code, 0, plain.stderr)
-    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /let imageLabelData = \{"rows":\[\[\{"text":"OTel: invocation","style":"badge"\}\]\]\};/)
-    const labelled = run([otel, '--image', resolve(out, 'b.png'), '--label', 'file,language'], { DURABLE_VIZ_BROWSER: fake.path })
-    assert.equal(labelled.code, 0, labelled.stderr)
-    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /"text":"order-workflow-otel\.ts","style":"badge"\},\{"text":"TypeScript","style":"badge"\},\{"text":"OTel: invocation"/)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /let imageLabelData = \{"rows":\[\[\{"text":"OTel: invocation","style":"badge"\}\]\],"parts":\{"file":"order-workflow-otel\.ts","language":"TypeScript"\}\};/)
+    assert.match(page, /let imageLabelShow = \[\];/)
+    for (const [args, show] of [[['--label', 'language'], '["language"]'], [['--label'], '["file","language"]']] as const) {
+      const labelled = run([otel, '--image', resolve(out, 'b.png'), ...args], { DURABLE_VIZ_BROWSER: fake.path })
+      assert.equal(labelled.code, 0, labelled.stderr)
+      assert.ok(readFileSync(fake.pageCopy, 'utf-8').includes(`let imageLabelShow = ${show};`), args.join(' '))
+    }
   })
 
-  it('draws no label for a handler with nothing to show', () => {
-    const result = run([handler, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+  it('offers the file name and language in a Label menu next to Save PNG, with the --label choice selected', () => {
+    const result = run([handler, '--image', resolve(out, 'a.png'), '--label', 'file'], { DURABLE_VIZ_BROWSER: fake.path })
     assert.equal(result.code, 0, result.stderr)
-    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /let imageLabelData = null;/)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /<select id="image-label"[^>]*><option value="">No file label<\/option><option value="file" selected>Label: file name<\/option><option value="language">Label: language<\/option><option value="file,language">Label: file and language<\/option><\/select>\s*<button id="download-png">/)
+  })
+
+  it('draws no label and offers no menu for a run with no handler file', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-order-workflow.standard.json')
+    const result = run(['--history', history, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.doesNotMatch(page, /id="image-label"/)
+    assert.match(page, /let imageLabelData = \{"rows":\[\[\{"text":"[^"]+","style":"strong"\}/)
   })
 
   it('puts the run in the label of a run image', () => {

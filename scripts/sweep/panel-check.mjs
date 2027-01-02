@@ -70,9 +70,9 @@ for (const name of runs) {
   const overlay = rt.reconcile(graph, tree)
   const details = rt.overlayDetails(graph, overlay, tree)
   const banner = rt.runBannerHtml(tree, { titleHtml: tree.name ?? name, unmatched: overlay.unmatched.length, actions: '' })
-  // The Save PNG label, with the file name on as if durable-viz.imageLabel were "file".
-  const label = core.imageLabel(graph, { filePath: src, show: ['file'], runRows: rt.runImageLabelRows(tree, { unmatched: overlay.unmatched.length }) })
-  let html = ext.buildWebviewHtml(core.renderMermaid(graph, { direction: 'TD', style: 'card', overlay }), core.renderMermaid(graph, { direction: 'TD' }), graph.name, JSON.stringify({ graph, overlay }), 'TD', graph.otel, core.renderOtelTree(graph), banner, details, graph.telemetry, label)
+  // The Save PNG label, with File name chosen in the Label menu.
+  const label = core.imageLabel(graph, { filePath: src, runRows: rt.runImageLabelRows(tree, { unmatched: overlay.unmatched.length }) })
+  let html = ext.buildWebviewHtml(core.renderMermaid(graph, { direction: 'TD', style: 'card', overlay }), core.renderMermaid(graph, { direction: 'TD' }), graph.name, JSON.stringify({ graph, overlay }), 'TD', graph.otel, core.renderOtelTree(graph), banner, details, graph.telemetry, label, ['file'])
   // Messages to the extension are kept, so the Save PNG image can be read back.
   html = html.replace('<head>', '<head><script>window.sentMessages = []; window.acquireVsCodeApi = () => ({ postMessage(m) { window.sentMessages.push(m) }, setState() {}, getState() { return undefined } })</script>')
   html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '')

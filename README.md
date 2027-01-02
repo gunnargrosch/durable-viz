@@ -150,7 +150,7 @@ The diagram appears in a side panel. It auto-refreshes when you save the file.
 | **Auto-refresh** | Diagram updates on file save |
 | **Fit to view** | Fit button and auto-fit on open |
 | **Direction toggle** | Switch between top-down (TD) and left-right (LR) layout |
-| **Save PNG** | Export the diagram as a high-resolution PNG, with the OTel and Telemetry badges and the run above it. The `durable-viz.imageLabel` setting adds the file name, the language or both |
+| **Save PNG** | Export the diagram as a high-resolution PNG, with the OTel and Telemetry badges and the run above it. The **Label** menu next to it adds the file name, the language or both, and the panel remembers the choice |
 | **Source view** | View the raw Mermaid syntax or JSON graph |
 | **Execution** | Pick a deployed execution and draw it on the diagram |
 
@@ -208,7 +208,7 @@ Options:
   --theme <theme>               Colors for --image, light or dark (default: light)
   --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
   --transparent                 Leave the background out of --image
-  --label <parts>               Add the handler's file name, language or both above the diagram in an image
+  --label [parts]               Add the handler's file name, language or both (the default) above the diagram in an image
   --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
   --history <file>              Show an execution from a saved get-durable-execution-history file
   --function <name>             Show the newest execution of a durable function, by name or ARN
@@ -248,14 +248,14 @@ What the page shows around the diagram goes into the image as a label above it. 
 durable-viz handler.ts --image diagram.png
 durable-viz handler.ts -d LR --image diagram.svg
 durable-viz handler.ts --image slide.png --theme dark --transparent --scale 2
-durable-viz order_workflow.py --image order.png --label file,language
+durable-viz order_workflow.py --image order.png --label
 ```
 
 - `--direction LR` lays the flow out left to right, which suits a wide slide. The default is top to bottom.
 - `--theme light` or `--theme dark` picks the colors. Light is the default.
 - `--transparent` leaves the background out, so the image sits on a slide or page of any color.
 - `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
-- `--label file` adds the handler's file name (without its folders), `--label language` its language, and `--label file,language` both. Use it when images from several handlers sit side by side. It also applies to Save PNG on the `--open` page, and it needs a handler file.
+- `--label` adds the handler's file name (without its folders) and its language. `--label file` or `--label language` adds one of them. Use it when images from several handlers sit side by side. It needs a handler file. On the `--open` page, the **Label** menu next to **Save PNG** makes the same choice, and `--label` picks what it starts with.
 - `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
 
 **JSON** outputs the raw workflow graph (nodes, edges, source lines) for custom tooling.

@@ -5,7 +5,6 @@ import { resolve } from 'node:path'
 import { RustParser } from './rust.js'
 
 const parser = new RustParser()
-const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('RustParser', () => {

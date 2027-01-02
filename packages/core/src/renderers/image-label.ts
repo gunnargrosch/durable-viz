@@ -28,9 +28,14 @@ export interface ImageLabelItem {
   status?: string
 }
 
-/** Rows of items, drawn top to bottom above the diagram. */
+/**
+ * What an exported image can say above the diagram. `rows` are always drawn: the OTel and
+ * Telemetry badges, then the run. `parts` are the badges the user can add, the file name and
+ * the language, drawn first in the badge row when chosen (see composeImageLabel).
+ */
 export interface ImageLabel {
   rows: ImageLabelItem[][]
+  parts?: Partial<Record<ImageLabelKind, string>>
 }
 
 const LANGUAGES: Record<string, string> = {
@@ -64,42 +69,62 @@ export function parseImageLabelKinds(value: string): ImageLabelKind[] {
 }
 
 export interface ImageLabelOptions {
-  /** The handler file. Only its name is shown, never the folders it's in. */
+  /** The handler file. Only its name is offered, never the folders it's in. */
   filePath?: string
-  /** The optional parts to show. They need filePath. */
-  show?: readonly ImageLabelKind[]
   /** Rows that describe a run, from runImageLabelRows in @durable-viz/runtime. */
   runRows?: ImageLabelItem[][]
 }
 
 /**
- * What the label of an exported image says: a row of badges (the file name and language when
- * asked for, then OTel and Telemetry when the handler registers them), then the run rows.
- * Undefined when there's nothing to show, so the image is the diagram alone.
+ * What the label of an exported image can say: the OTel and Telemetry badges when the handler
+ * registers them, the run rows, and the file name and language as parts to add. Undefined when
+ * there's nothing to show or offer, so the image is the diagram alone.
  */
 export function imageLabel(graph: WorkflowGraph, options: ImageLabelOptions = {}): ImageLabel | undefined {
   const badges: ImageLabelItem[] = []
-  const show = options.show ?? []
-  if (options.filePath && show.includes('file')) badges.push({ text: basename(options.filePath), style: 'badge' })
-  if (options.filePath && show.includes('language')) {
-    const language = languageOf(options.filePath)
-    if (language) badges.push({ text: language, style: 'badge' })
-  }
   if (graph.otel) badges.push({ text: `OTel: ${otelModeLabel(graph.otel)}`, style: 'badge' })
   if (graph.telemetry) badges.push({ text: 'Telemetry', style: 'badge' })
   const rows = [...(badges.length ? [badges] : []), ...(options.runRows ?? [])].filter((row) => row.length > 0)
-  return rows.length ? { rows } : undefined
+  const parts: Partial<Record<ImageLabelKind, string>> = {}
+  if (options.filePath) {
+    parts.file = basename(options.filePath)
+    const language = languageOf(options.filePath)
+    if (language) parts.language = language
+  }
+  const hasParts = Object.keys(parts).length > 0
+  if (!rows.length && !hasParts) return undefined
+  return hasParts ? { rows, parts } : { rows }
 }
 
 /**
- * Browser code that draws an ImageLabel into an SVG being exported. It defines
- * `imageLabelSize(label, fontFamily)`, which returns the label's width and height in diagram
- * units, and `drawImageLabel(svg, label, x, y, fontFamily)`, which adds it to the svg with its
- * top left corner at x, y. Colors follow the page: text in the body color, pills outlined in
+ * The rows to draw for a label with the chosen parts: the file name, then the language, in
+ * front of the OTel and Telemetry badges (or in a row of their own above the run when there are
+ * none). Runs in the browser too, through imageLabelScript, so it uses nothing from outside.
+ */
+export function composeImageLabel(label: ImageLabel | null | undefined, show: readonly string[]): ImageLabelItem[][] {
+  if (!label) return []
+  const added: ImageLabelItem[] = []
+  const parts = label.parts || {}
+  if (show.indexOf('file') !== -1 && parts.file) added.push({ text: parts.file, style: 'badge' })
+  if (show.indexOf('language') !== -1 && parts.language) added.push({ text: parts.language, style: 'badge' })
+  const rows = label.rows.slice()
+  if (!added.length) return rows
+  const badgeRow = rows.length > 0 && rows[0].every((item) => item.style === 'badge')
+  if (badgeRow) rows[0] = added.concat(rows[0])
+  else rows.unshift(added)
+  return rows
+}
+
+/**
+ * Browser code that draws a label into an SVG being exported. It defines
+ * `composeImageLabel(label, show)` (as above), `imageLabelSize(rows, fontFamily)`, which returns
+ * the rows' width and height in diagram units, and `drawImageLabel(svg, rows, x, y, fontFamily)`,
+ * which adds them to the svg with their top left corner at x, y. Colors follow the page: text in the body color, pills outlined in
  * the same color at lower opacity, and run status colors as in the run banner.
  */
 export function imageLabelScript(): string {
   return `
+    const composeImageLabel = ${composeImageLabel.toString()};
     const LABEL_FONT_SIZE = 13;
     const LABEL_ROW_HEIGHT = 24;
     const LABEL_PILL_HEIGHT = 20;
@@ -118,22 +143,22 @@ export function imageLabelScript(): string {
       const text = Math.ceil(labelCanvas.measureText(item.text).width);
       return item.style === 'badge' || item.style === 'status' ? text + LABEL_PILL_PADDING * 2 : text;
     }
-    function imageLabelSize(label, fontFamily) {
-      if (!label || !label.rows.length) return { width: 0, height: 0 };
+    function imageLabelSize(rows, fontFamily) {
+      if (!rows.length) return { width: 0, height: 0 };
       let width = 0;
-      for (const row of label.rows) {
+      for (const row of rows) {
         const rowWidth = row.reduce((sum, item) => sum + labelItemWidth(item, fontFamily), 0) + LABEL_GAP * (row.length - 1);
         width = Math.max(width, rowWidth);
       }
-      return { width, height: label.rows.length * LABEL_ROW_HEIGHT + LABEL_MARGIN_BELOW };
+      return { width, height: rows.length * LABEL_ROW_HEIGHT + LABEL_MARGIN_BELOW };
     }
-    function drawImageLabel(svg, label, x, y, fontFamily) {
-      if (!label || !label.rows.length) return;
+    function drawImageLabel(svg, rows, x, y, fontFamily) {
+      if (!rows.length) return;
       const ns = 'http://www.w3.org/2000/svg';
       const fg = getComputedStyle(document.body).color;
       const group = document.createElementNS(ns, 'g');
       group.setAttribute('class', 'durable-viz-image-label');
-      label.rows.forEach((row, r) => {
+      rows.forEach((row, r) => {
         let left = x;
         const middle = y + r * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT / 2;
         for (const item of row) {

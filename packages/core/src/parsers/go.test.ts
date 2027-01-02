@@ -8,7 +8,6 @@ import { parseFile } from '../parser.js'
 import type { WorkflowNode } from '../graph.js'
 
 const parser = new GoParser()
-const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('GoParser', () => {

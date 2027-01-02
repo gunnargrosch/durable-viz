@@ -31,7 +31,7 @@ interface LivePage {
   retryMs: number
 }
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage, label?: ImageLabel): string {
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage, label?: ImageLabel, labelShow: readonly ImageLabelKind[] = []): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -41,6 +41,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
   const telemetryDetail = telemetry ? `records to ${telemetry.exporters.length ? telemetry.exporters.join(', ') : 'the default exporter'}, no spans` : ''
   const telemetryBadge = telemetry ? `<span class="otel-badge" title="Telemetry plugin: ${telemetryDetail}">Telemetry</span>` : ''
   const otelTab = otelTree ? '<button data-tab="otel">OTel</button>' : ''
+  const labelMenu = label?.parts ? imageLabelMenuHtml(label, labelShow) : ''
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -102,6 +103,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
       font-size: 0.9rem;
     }
     .controls button:hover { background: var(--dv-chrome-border); }
+    .controls select { background: var(--dv-chrome); border: 1px solid var(--dv-chrome-border); color: var(--dv-fg); padding: 0.3rem 0.4rem; border-radius: 6px; font-size: 0.9rem; cursor: pointer; }
     .controls span { color: var(--dv-chrome-muted); font-size: 0.8rem; }
     .diagram-container {
       flex: 1;
@@ -194,7 +196,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
       <button id="zoom-in">+</button>
       <button id="zoom-fit">Fit</button>
       <button id="toggle-direction">LR</button>
-      <button id="download-png">Save PNG</button>
+      ${labelMenu}<button id="download-png">Save PNG</button>
       <button id="toggle-source">Source</button>
     </div>
   </header>
@@ -377,13 +379,18 @@ ${run.panelScript}
     ${imageLabelScript()}
     // The label above the diagram in an exported image: badges and the run, see imageLabel. A live update replaces it.
     let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
+    // The parts the Label menu adds: file, language or both. --label sets the first choice.
+    let imageLabelShow = ${JSON.stringify(labelShow)};
+    const imageLabelMenu = document.getElementById('image-label');
+    if (imageLabelMenu) imageLabelMenu.onchange = () => { imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; };
     // The size of an exported image in diagram units: the diagram, the label above it and the padding.
     function exportBox(svg) {
       const vb = svg.viewBox.baseVal;
       const width = vb.width || svg.clientWidth;
       const height = vb.height || svg.clientHeight;
       const fontFamily = getComputedStyle(svg).fontFamily;
-      const label = imageLabelSize(imageLabelData, fontFamily);
+      const labelRows = composeImageLabel(imageLabelData, imageLabelShow);
+      const label = imageLabelSize(labelRows, fontFamily);
       // A label wider than the diagram widens the image, and the diagram stays centered under it.
       const contentWidth = Math.max(width, label.width);
       const x = vb.x - (contentWidth - width) / 2 - EXPORT_PADDING;
@@ -394,6 +401,7 @@ ${run.panelScript}
         height: height + label.height + EXPORT_PADDING * 2,
         labelX: x + EXPORT_PADDING,
         labelY: vb.y - label.height,
+        labelRows,
         fontFamily,
       };
     }
@@ -440,7 +448,7 @@ ${run.panelScript}
         background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
         clone.insertBefore(background, clone.firstChild);
       }
-      drawImageLabel(clone, imageLabelData, box.labelX, box.labelY, box.fontFamily);
+      drawImageLabel(clone, box.labelRows, box.labelX, box.labelY, box.fontFamily);
       return new XMLSerializer().serializeToString(clone);
     }
 
@@ -599,7 +607,7 @@ interface CliOptions {
   theme?: string
   scale?: string
   transparent?: boolean
-  label?: string
+  label?: string | true
   skill?: boolean
   skillVersion?: boolean
   durableExecutionArn?: string
@@ -613,16 +621,28 @@ interface CliOptions {
   dateFormat: string
 }
 
+/** The Label menu next to Save PNG: whether the image gets the file name, the language or both. */
+function imageLabelMenuHtml(label: ImageLabel, show: readonly ImageLabelKind[]): string {
+  const choices: Array<[string, string]> = [['', 'No file label'], ['file', 'Label: file name'], ['language', 'Label: language'], ['file,language', 'Label: file and language']]
+  const current = (['file', 'language'] as const).filter((kind) => show.includes(kind)).join(',')
+  const options = choices
+    .filter(([value]) => value.split(',').every((kind) => !kind || label.parts?.[kind as ImageLabelKind]))
+    .map(([value, text]) => `<option value="${value}"${value === current ? ' selected' : ''}>${text}</option>`)
+  return `<select id="image-label" title="What Save PNG adds above the diagram">${options.join('')}</select>\n      `
+}
+
 /**
  * Read --label. It only changes an image, so it needs --image or --open (whose Save PNG uses it),
  * and it names the handler file, so it needs one.
  */
 function parseLabelOption(options: CliOptions, file: string | undefined): ImageLabelKind[] | undefined {
   if (options.label === undefined) return undefined
+  // A bare --label adds both.
+  const value = options.label === true ? 'file,language' : options.label
   if (!options.image && !options.open) throw new UsageError('--label only changes an image, so it needs --image or --open.')
   if (!file) throw new UsageError('--label shows the handler file, so it needs a handler file.')
   try {
-    return parseImageLabelKinds(options.label)
+    return parseImageLabelKinds(value)
   } catch (error) {
     throw new UsageError((error as Error).message)
   }
@@ -768,8 +788,8 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
     if (options.open || options.image) {
       const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
       const title = options.name ?? basename(filePath, '.ts')
-      const label = imageLabel(graph, { filePath, show: labelKinds })
-      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry, undefined, label), image, options)
+      const label = imageLabel(graph, { filePath })
+      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry, undefined, label, labelKinds), image, options)
     } else {
       // Printed Mermaid goes into Markdown, where click callbacks do nothing.
       console.log(renderMermaid(graph, { direction, clicks: false }))
@@ -831,7 +851,6 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
       }
       const label = imageLabel(graph, {
         filePath,
-        show: labelKinds,
         runRows: runtime.runImageLabelRows(run.tree, { drift, unmatched: overlay.unmatched.length }),
       })
       return {
@@ -846,7 +865,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
       }
     }
     const pageOf = (view: ReturnType<typeof viewOf>, imageOptions?: ImageOptions, live?: LivePage) =>
-      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live, view.label)
+      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live, view.label, labelKinds)
 
     if (options.live && runtime.isExecutionActive(tree.status)) {
       await followRun(options, loaded, runtime, (run, following) => {
@@ -947,7 +966,7 @@ const program = new Command()
   .option('--theme <theme>', 'Colors for --image, light or dark (default: light)')
   .option('--scale <n>', 'Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)')
   .option('--transparent', 'Leave the background out of --image, so it sits on a slide or page of any color')
-  .option('--label <parts>', 'Add the handler file name, its language or both above the diagram in an image: file, language or file,language')
+  .option('--label [parts]', 'Add the handler file name, its language or both above the diagram in an image: file, language, or both when left out')
   .option('--durable-execution-arn <arn>', 'Show a deployed execution: Over the handler file when one is given, on its own otherwise')
   .option('--history <file>', 'Show an execution from a saved get-durable-execution-history JSON file instead of calling AWS')
   .option('--function <name>', 'Show the newest execution of a durable function, by name or ARN')
@@ -965,7 +984,7 @@ Examples:
   durable-viz handler.ts --image diagram.png            PNG for slides and documents
   durable-viz handler.ts -d LR --image diagram.svg      wide SVG for web pages
   durable-viz handler.ts --image d.png --theme dark --transparent --scale 2
-  durable-viz handler.py --image d.png --label file,language   file name and language above it
+  durable-viz handler.py --image d.png --label           file name and language above it
   durable-viz handler.ts --durable-execution-arn <arn> --image run.png
   durable-viz handler.ts --function orders --status FAILED --open
   durable-viz --function orders --list-executions
