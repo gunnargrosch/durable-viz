@@ -428,7 +428,9 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // nested operation, not from the container node itself.
   for (const edge of graph.edges) {
     // An error thrown inside a try block goes to its "on error" node (DV-47).
-    const to = edge.toError && topLevelTries.has(edge.to) ? `${edge.to}_error` : tryEntry.get(edge.to) ?? edge.to
+    // An edge into a try ends at its box, so it doesn't cross the box's "try" title on the way to the
+    // first operation. An error thrown inside goes to its "on error" node (DV-47).
+    const to = edge.toError && topLevelTries.has(edge.to) ? `${edge.to}_error` : tryEntry.has(edge.to) ? `sub_${edge.to}` : edge.to
     if (topLevelTries.has(edge.from)) {
       // The way into the block is drawn by the edges into the try. An error edge leaves the group.
       if (edge.to === graph.nodes[graph.nodes.findIndex((node) => node.id === edge.from) + 1]?.id && !edge.label) continue

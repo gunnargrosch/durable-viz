@@ -459,8 +459,8 @@ describe('renderMermaid try blocks (DV-38)', () => {
     assert.ok(!lines.some((line) => line.startsWith('try_1[')))
   })
 
-  it('should send the edge into the try to its first operation and draw the error edges from the on error node', () => {
-    assert.ok(lines.includes('node_start --> a'))
+  it('should end the edge into the try at its box and draw the error edges from the on error node', () => {
+    assert.ok(lines.includes('node_start --> sub_try_1'))
     assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;CallbackError&nbsp;&nbsp;| c'))
     assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;error&nbsp;&nbsp;| node_end'))
     assert.ok(lines.includes('b --> after'))
