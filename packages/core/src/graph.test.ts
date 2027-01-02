@@ -430,3 +430,11 @@ describe('a finally that only returns and throws reach (DV-60)', () => {
     assert.ok(!edges.includes('fin>after'))
   })
 })
+
+describe('a parallel that ends its branch (DV-52)', () => {
+  it('should send its branches to the loop its continue names, or to End when it exits', () => {
+    const par = (extra: Partial<WorkflowNode>) => makeNode('par', 'parallel', { branches: [{ name: 'b', dynamic: false, nodes: [makeNode('b')] }], exits: true, ...extra })
+    assert.ok(describeEdges(buildEdges([start, loopNode('loop', 2), makeNode('a'), par({ loopJump: 'continue' }), makeNode('after'), end])).includes('b>loop:next~back'))
+    assert.ok(describeEdges(buildEdges([start, par({}), makeNode('after'), end])).includes('b>end'))
+  })
+})

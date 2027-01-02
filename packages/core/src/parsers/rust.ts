@@ -896,6 +896,10 @@ interface Clause {
   loopJump?: { kind: 'continue' | 'break'; depth: number }
   /** The clause holds no durable calls and only passes an `Err` on, which `?` does too. */
   propagates?: boolean
+  /** The clause ends with a `return` at the top level of a helper fn: the helper ends, the run goes on (DV-56). */
+  helperReturn?: boolean
+  /** For a `let .. else` clause: the condition that lets the rest run, which a helper's early return wraps (DV-56). */
+  positive?: string
 }
 
 /** The loop a `continue` or `break` in the block being read refers to. */
@@ -906,7 +910,16 @@ interface JumpContext {
   parent?: JumpContext
   /** The block is the body of a helper fn read where it is called: its `return` ends the helper, not the run. */
   inHelper?: boolean
+  /** The block is the top level of that helper: an early `return` there rejoins after the call (DV-56). */
+  helperRoot?: boolean
 }
+
+/**
+ * A condition in a helper fn whose branch returns early, so the run goes on after the call (DV-56).
+ * `wrap`: a guard with no durable work, drawn as `not (cond)` around the rest of the helper.
+ * `skip`: a branch with durable work that rejoins after the helper, past the rest of it.
+ */
+const helperReturnMarks = new WeakMap<WorkflowNode, 'wrap' | 'skip'>()
 
 /**
  * `buildEdges` sends the ends of a parallel or combinator's branches on to what follows it, or to End
@@ -937,6 +950,84 @@ function retargetBranchEnds(nodes: WorkflowNode[], edges: WorkflowEdge[]): void 
   }
 }
 
+/**
+ * An early `return` at the top level of a helper fn ends the helper, and the run goes on after the
+ * call (DV-56). A guard becomes `not (cond)` around the rest of the helper; a branch with durable work
+ * rejoins after the helper, past the rest of it. The nodes after the condition are known only now.
+ */
+function closeHelperReturns(nodes: WorkflowNode[]): void {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const mark = helperReturnMarks.get(nodes[i])
+    if (!mark) continue
+    const node = nodes[i]
+    const rest = nodes.length - (i + 1 + (mark === 'wrap' ? 0 : node.thenCount ?? 1))
+    if (mark === 'wrap') {
+      if (rest <= 0) nodes.splice(i, 1)
+      else node.thenCount = rest
+    } else if (rest > 0) {
+      node.thenSkip = (node.thenSkip ?? 0) + rest
+    }
+  }
+}
+
+/**
+ * Remove the node at `index` from a flat list, and take it out of the count of every loop body, branch
+ * and try block that holds it.
+ */
+function removeFlat(list: WorkflowNode[], index: number): void {
+  for (let head = 0; head < index; head++) {
+    const node = list[head]
+    if (node.kind === 'loop') {
+      const count = Math.max(node.bodyCount ?? 1, 1)
+      if (index <= head + count) node.bodyCount = count - 1
+    } else if (node.kind === 'condition' && !node.thenExits) {
+      const thenCount = node.thenCount ?? 1
+      const skip = node.thenSkip ?? 0
+      if (index <= head + thenCount) node.thenCount = thenCount - 1
+      else if (index <= head + thenCount + skip) node.thenSkip = skip - 1
+    } else if (node.kind === 'try') {
+      const block = Math.max(node.bodyCount ?? 1, 1)
+      if (index <= head + block) {
+        node.bodyCount = block - 1
+      } else {
+        let start = head + block + 1
+        for (const clause of node.catches ?? []) {
+          if (index >= start && index < start + clause.count) {
+            clause.count--
+            break
+          }
+          start += clause.count
+        }
+      }
+    }
+  }
+  list.splice(index, 1)
+}
+
+/** Remove the loops and conditions of a flat list that are left with nothing to run. */
+function removeEmpty(list: WorkflowNode[]): void {
+  for (let k = list.length - 1; k >= 0; k--) {
+    const node = list[k]
+    const emptyLoop = node.kind === 'loop' && node.bodyCount === 0
+    const emptyCondition = node.kind === 'condition' && !node.thenExits && node.thenCount === 0 && !node.thenSkip
+    if (emptyLoop || emptyCondition) {
+      removeFlat(list, k)
+      k = list.length
+    }
+  }
+}
+
+/** The last `let name ...` statement of a text before an offset, wherever it sits in the text's blocks. */
+function lastLetBefore(text: string, name: string, before: number): { from: number; to: number } | undefined {
+  let found: { from: number; to: number } | undefined
+  for (const match of text.matchAll(new RegExp(`\\blet\\s+(?:mut\\s+)?${name}\\b[^=;]*=(?!=)`, 'g'))) {
+    if (match.index >= before) break
+    const from = match.index + match[0].length
+    found = { from, to: findStatementEnd(text, from) }
+  }
+  return found
+}
+
 /** A loop of a block with the nodes of its body, and where its body sits in the block's text. */
 interface LoopBody {
   loop: WorkflowNode
@@ -946,6 +1037,8 @@ interface LoopBody {
   /** Offset of the loop body's text in the block's text. */
   bodyStart: number
   text: string
+  /** Source line of the first character of `text`. */
+  baseLine: number
 }
 
 /** A closure declared with `let`, whose operations are drawn where it is called. */
@@ -964,13 +1057,20 @@ interface LocalClosure {
  * if or else if body has durable calls, the else gets a `not (...)` condition.
  */
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
+  // `if cond { return }` at the top of a helper: the rest of the helper runs when the condition is false.
+  if (chain.length === 1 && chain[0].helperReturn && chain[0].nodes.length === 0) {
+    const label = chain[0].positive ?? `not (${chain[0].condition ?? ''})`
+    const guard: WorkflowNode = { id: nextId('cond'), kind: 'condition', label, condition: label, thenCount: 0, thenReturns: false, sourceLine: chain[0].line }
+    helperReturnMarks.set(guard, 'wrap')
+    return [guard]
+  }
   const guarded = chain.filter((clause) => clause.kind !== 'else')
   // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
   // An `Err` arm that only returns the error is what `?` does, so it is not drawn as a condition.
   const isGuard = (clause: Clause) =>
     clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns && !clause.propagates
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump'] }[] = []
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump']; helperReturn?: boolean }[] = []
   let elseReturns = false
   let elseJump: Clause['loopJump']
 
@@ -1013,6 +1113,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       nodes: clause.nodes,
       returns: clause.returns,
       loopJump: clause.loopJump,
+      helperReturn: clause.helperReturn && clause.kind !== 'else',
     })
   }
 
@@ -1026,6 +1127,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
     }
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
+    if (segment.cond && segment.helperReturn) helperReturnMarks.set(segment.cond, 'skip')
     if (!segment.returns) return
     // Every way out of the branch ends the run, or jumps (DV-48): an if, loop or try that closes it too.
     const end = segment.loopJump?.kind ?? 'exit'
@@ -1068,6 +1170,8 @@ function extractNodes(
   offsets?: Map<WorkflowNode, number>,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
+  // The context of the blocks inside this one: a `return` there does not end the helper at its top level (DV-56).
+  const nested: JumpContext | undefined = jump?.helperRoot ? { ...jump, helperRoot: false } : jump
   // Loops read in this block, with the nodes of their bodies (DV-58).
   const loopBodies: LoopBody[] = []
   const lines = body.split('\n')
@@ -1111,7 +1215,7 @@ function extractNodes(
 
   /** Read an if / else if / else chain whose `if` keyword is at `ifOffset`. */
   /** How a block or expression ends: by a return, by a continue or break of the loop, or by passing an `Err` on. */
-  const endingOf = (text: string): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean } => {
+  const endingOf = (text: string): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean; helperReturn: boolean } => {
     const last = text.slice(lastStatementStart(text)).trim()
     const jumpEnd = jump ? /^(continue|break)(?:\s+'(\w+))?\s*;?$/.exec(last) : null
     const kind = jumpEnd?.[1] as 'continue' | 'break' | undefined
@@ -1130,6 +1234,7 @@ function extractNodes(
       returns: (/^return\b/.test(last) && !jump?.inHelper) || kind !== undefined,
       ...(kind && jump ? { loopJump: { kind, depth } } : {}),
       propagates: /^return\s+Err\b/.test(last) || /^Err\s*\(.*\)\s*\?\s*;?$/s.test(last),
+      helperReturn: jump?.helperRoot === true && /^return\b/.test(last) && !/^return\s+Err\b/.test(last),
     }
   }
 
@@ -1169,11 +1274,12 @@ function extractNodes(
         condition: chain.length === 0
           ? headerLabel(body.slice(cursor + 2, open), headerNodes)
           : body.slice(cursor + 2, open).replace(/\s+/g, ' ').trim(),
-        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open), scopeAt(open), jump),
+        nodes: extractNodes(clauseBody, contextNames, source, lineAt(open), scopeAt(open), nested),
         returns: ending.returns,
         line: lineAt(cursor),
         ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
         ...(ending.propagates ? { propagates: true } : {}),
+        ...(ending.helperReturn ? { helperReturn: true } : {}),
       })
       endOffset = close
 
@@ -1191,7 +1297,7 @@ function extractNodes(
           const elseEnding = endingOf(elseBody)
           chain.push({
             kind: 'else',
-            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse), scopeAt(afterElse), jump),
+            nodes: extractNodes(elseBody, contextNames, source, lineAt(afterElse), scopeAt(afterElse), nested),
             returns: elseEnding.returns,
             line: lineAt(close + 1 + elseMatch[0].search(/\S/)),
             ...(elseEnding.loopJump ? { loopJump: elseEnding.loopJump } : {}),
@@ -1263,7 +1369,7 @@ function extractNodes(
     }
     if (arms.length === 0) return undefined
 
-    const armNodes = arms.map((arm) => extractNodes(body.slice(arm.armStart, arm.armEnd), contextNames, source, lineAt(arm.armStart), scopeAt(arm.armStart), jump))
+    const armNodes = arms.map((arm) => extractNodes(body.slice(arm.armStart, arm.armEnd), contextNames, source, lineAt(arm.armStart), scopeAt(arm.armStart), nested))
     const chainNodes = armNodes.map((list) => list.length)
     const chainReturns = arms.map((arm) => endingOf(body.slice(arm.armStart, arm.armEnd)).returns)
     const chain: Clause[] = arms.map((arm, index) => {
@@ -1407,8 +1513,7 @@ function extractNodes(
 
   /**
    * The operations a loop pushes onto a list (`pending.push(ctx.step(..).future())` in a `for`), read
-   * as one dynamic branch each (DV-58). Only a loop whose body is plain operations is read; one with
-   * a condition, loop or try in it stays as it is.
+   * as one dynamic branch each (DV-58). A push inside an `if` or a nested loop of the body counts too.
    */
   const pushedInLoops = (name: string, after: number, before: number): { branches: WorkflowBranch[]; used: WorkflowNode[] } => {
     const branches: WorkflowBranch[] = []
@@ -1416,22 +1521,31 @@ function extractNodes(
     const pushCall = new RegExp(`(?<![\\w.])${name}\\s*\\.\\s*push\\s*\\(`, 'g')
     for (const loopBody of loopBodies) {
       if (loopBody.bodyStart < after || loopBody.bodyStart > before || !nodes.includes(loopBody.loop)) continue
-      if (loopBody.members.some((member) => ['condition', 'loop', 'try'].includes(member.kind))) continue
+      const lineOf = (offset: number): number => loopBody.baseLine + (loopBody.text.slice(0, offset).match(/\n/g)?.length ?? 0)
       for (const push of loopBody.text.matchAll(pushCall)) {
-        if (bracesOpenAt(loopBody.text, push.index) !== 0) continue
+        const top = bracesOpenAt(loopBody.text, push.index) === 0
         const open = push.index + push[0].length - 1
         const close = matchingClose(loopBody.text, open)
         if (close === -1) continue
         const argument = loopBody.text.slice(open + 1, close).trim()
+        // A variable pushed (`let timer = ctx.wait(..).future(); waits.push(timer);`) stands for the call that made it.
         const held = /^\w+$/.test(argument)
-          ? topLevelLets(loopBody.text).filter((statement) => statement.name === argument && statement.from < push.index).pop()
+          ? top
+            ? topLevelLets(loopBody.text).filter((statement) => statement.name === argument && statement.from < push.index).pop()
+            : lastLetBefore(loopBody.text, argument, push.index)
           : undefined
         const [from, to] = held ? [held.from, held.to] : [open, close]
         const member = loopBody.members.find((candidate) => {
-          const at = loopBody.offsets.get(candidate)
-          return at !== undefined && at >= from && at <= to
+          if (used.includes(candidate)) return false
+          if (top) {
+            const at = loopBody.offsets.get(candidate)
+            return at !== undefined && at >= from && at <= to
+          }
+          // Inside a condition or a nested loop the node has no offset here: it is found by its line.
+          return !['condition', 'loop', 'try'].includes(candidate.kind)
+            && candidate.sourceLine !== undefined && candidate.sourceLine >= lineOf(from) && candidate.sourceLine <= lineOf(to)
         })
-        if (!member || used.includes(member)) continue
+        if (!member) continue
         branches.push({ name: member.label, dynamic: true, nodes: [member] })
         used.push(member)
       }
@@ -1586,18 +1700,12 @@ function extractNodes(
   const withoutUsed = (used: WorkflowNode[]): void => {
     for (const node of used) {
       const index = nodes.indexOf(node)
-      if (index !== -1) nodes.splice(index, 1)
-      // A member taken out of a loop body leaves the loop one node shorter, or gone when it held only that.
+      if (index !== -1) removeFlat(nodes, index)
       const loopBody = loopBodies.find((candidate) => candidate.members.includes(node))
-      if (loopBody) {
-        loopBody.members.splice(loopBody.members.indexOf(node), 1)
-        loopBody.loop.bodyCount = loopBody.members.length
-        if (loopBody.members.length === 0) {
-          const at = nodes.indexOf(loopBody.loop)
-          if (at !== -1) nodes.splice(at, 1)
-        }
-      }
+      if (loopBody) loopBody.members.splice(loopBody.members.indexOf(node), 1)
     }
+    // A loop or condition left with nothing in it goes too.
+    removeEmpty(nodes)
     // Members started in an enclosing block leave the sequence that holds them.
     for (const node of outerUsed.splice(0)) outer?.remove(node)
   }
@@ -1626,6 +1734,34 @@ function extractNodes(
         nodes.push(...chainRead.headerNodes, ...emitClauseChain(chainRead.chain))
         // Land on the closing brace line; the for loop's i++ moves past it.
         i = lineIndexAt(chainRead.endOffset)
+        continue
+      }
+    }
+
+    // `let Some(x) = value else { continue };` runs its else block when the pattern doesn't match: a guard
+    // (DV-54). A durable call in the value runs before it.
+    if (/^let\s/.test(line)) {
+      const letStart = lineStarts[i] + (lines[i].length - lines[i].trimStart().length)
+      const open = findBlockOpen(body, letStart + 3)
+      const header = open === -1 ? '' : body.slice(letStart + 3, open)
+      const close = open === -1 ? -1 : matchingClose(body, open)
+      if (close !== -1 && /\belse\s*$/.test(header) && !isConsumed(letStart)) {
+        const value = header.replace(/\belse\s*$/, '')
+        const headerNodes = extractNodes(value, contextNames, source, absLine, scopeAt(letStart))
+        const elseBody = body.slice(open + 1, close)
+        const ending = endingOf(elseBody)
+        const matched = headerLabel(`let ${value.trim()}`, headerNodes).replace(/\s+/g, ' ').trim()
+        const label = `not (${matched})`
+        nodes.push(...headerNodes, ...emitClauseChain([{
+          kind: 'if',
+          condition: label,
+          nodes: extractNodes(elseBody, contextNames, source, lineAt(open), scopeAt(open), nested),
+          returns: ending.returns,
+          line: absLine,
+          ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
+          ...(ending.helperReturn ? { helperReturn: true, positive: matched } : {}),
+        }]))
+        i = Math.max(i, lineIndexAt(close))
         continue
       }
     }
@@ -1687,7 +1823,7 @@ function extractNodes(
           }
           nodes.push(loopNode)
           nodes.push(...bodyNodes)
-          loopBodies.push({ loop: loopNode, members: bodyNodes, offsets: bodyOffsets, bodyStart: braceIdx + 1, text: loopBody })
+          loopBodies.push({ loop: loopNode, members: bodyNodes, offsets: bodyOffsets, bodyStart: braceIdx + 1, text: loopBody, baseLine: lineAt(braceIdx) })
           // Land on the closing brace line; the for loop's i++ moves past it.
           i = Math.max(i, lineIndexAt(braceClose))
           continue
@@ -1739,7 +1875,7 @@ function extractNodes(
         if (!localCall || isConsumed(lineStarts[i] + localCall.index) || resolving.has(`closure:${localName}`)) continue
         resolving.add(`closure:${localName}`)
         try {
-          nodes.push(...extractNodes(local.text, contextNames, source, local.line, undefined, jump))
+          nodes.push(...extractNodes(local.text, contextNames, source, local.line, undefined, nested))
         } finally {
           resolving.delete(`closure:${localName}`)
         }
@@ -1751,7 +1887,7 @@ function extractNodes(
         const definition = helpers.get(helper.name) as RustFunction
         resolving.add(helper.name)
         try {
-          nodes.push(...extractNodes(extractBraceBlock(source, definition.bodyOpen), definition.contextNames, source, lineOfOffset(source, definition.bodyOpen), undefined, { inHelper: true }))
+          nodes.push(...extractNodes(extractBraceBlock(source, definition.bodyOpen), definition.contextNames, source, lineOfOffset(source, definition.bodyOpen), undefined, { inHelper: true, helperRoot: true }))
         } finally {
           resolving.delete(helper.name)
         }
@@ -1874,6 +2010,7 @@ function extractNodes(
   }
 
   groupStartedTogether()
+  if (jump?.helperRoot) closeHelperReturns(nodes)
   return nodes
 
   /**

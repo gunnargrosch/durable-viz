@@ -701,9 +701,12 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
 
     if (hasBranchLayout(current)) {
       // Fan out from parallel node to each branch start
-      const fanIn = thenTerminals.has(i) && endNode
+      // A fan-out that ends its branch goes to End, or to the loop its continue or break names.
+      const ends = thenTerminals.has(i) || current.exits === true
+      const fanJump = ends && current.loopJump ? jumpTarget(i, current.loopJump, current.jumpDepth) : undefined
+      const fanIn = fanJump ?? (ends && endNode
         ? { target: endNode, back: false }
-        : onward(i)
+        : onward(i))
       for (const branch of current.branches ?? []) {
         if (branch.nodes.length > 0) {
           // Skip edge label when it matches the target node label (avoids redundancy)
@@ -715,7 +718,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
           // on to the fan-in.
           const branchEnd: WorkflowNode = { id: `${current.id}__branch_end`, kind: 'end', label: 'End' }
           for (const edge of buildEdges([...branch.nodes, branchEnd])) {
-            if (edge.to === branchEnd.id) pushFlowEdge({ id: edge.from } as WorkflowNode, fanIn, edge.label)
+            if (edge.to === branchEnd.id) pushFlowEdge({ id: edge.from } as WorkflowNode, fanIn, edge.label ?? (fanJump && current.loopJump === 'break' ? 'break' : undefined))
             else edges.push(edge)
           }
         }
