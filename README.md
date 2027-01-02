@@ -394,7 +394,7 @@ Lambda only returns the deployment package (a bundle, jar or binary), not your s
 
 ### IAM permissions
 
-The read-only views need these actions on the functions you look at:
+The AWS identity you run durable-viz with (your CLI credentials, or the profile the VS Code extension uses) needs these actions. The Lambda functions themselves need nothing new. Scope the resource to the functions you look at:
 
 ```json
 {

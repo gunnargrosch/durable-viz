@@ -39,7 +39,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **Live updates.** While a run is still going, the panel follows it: Statuses, attempts and the details update in place, without losing your zoom. Uncheck **Live** in the banner to stop.
 - **Run details.** Click a node to see each run of it, its attempts and errors, and, on request, its input and result. Click Start or End, or **Details**, for the execution itself. Each node shows its status, attempts and time, and nodes and edges the run didn't reach are dimmed.
 - **Version check.** The banner shows the version the run used and when it was deployed, and warns when the handler changed after that.
-- **Read-only.** No callbacks are sent and nothing in your account changes. The [main README](https://github.com/gunnargrosch/durable-viz#iam-permissions) lists the IAM actions it needs.
+- **Read-only.** No callbacks are sent and nothing in your account changes. The [main README](https://github.com/gunnargrosch/durable-viz#iam-permissions) lists the IAM actions your AWS profile needs.
 - **Settings.** `durable-viz.aws.profile` and `durable-viz.aws.region` set the first choice when picking, `durable-viz.aws.livePolling` the default for **Live**, `durable-viz.dateFormat` switches dates to `2026-12-08 13:27:24`, and `durable-viz.imageLabel` sets the first choice of the **Label** menu.
 
 ### Build Mode
