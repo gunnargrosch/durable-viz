@@ -160,39 +160,39 @@
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: after-cb",
+    "wait:after-cb",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: after-cb",
+    "createCallback:event > wait:after-cb",
     "start:Start > createCallback:event",
-    "wait:wait: after-cb > end:End"
+    "wait:after-cb > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_replay_timeout.ts": {
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: after-cb",
+    "wait:after-cb",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: after-cb",
+    "createCallback:event > wait:after-cb",
     "start:Start > createCallback:event",
-    "wait:wait: after-cb > end:End"
+    "wait:after-cb > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_replay_with_wait.ts": {
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: after-cb",
+    "wait:after-cb",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: after-cb",
+    "createCallback:event > wait:after-cb",
     "start:Start > createCallback:event",
-    "wait:wait: after-cb > end:End"
+    "wait:after-cb > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_serdes_happy.ts": {
@@ -297,39 +297,39 @@
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: delay",
+    "wait:delay",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: delay",
+    "createCallback:event > wait:delay",
     "start:Start > createCallback:event",
-    "wait:wait: delay > end:End"
+    "wait:delay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_wait_success.ts": {
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: delay",
+    "wait:delay",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: delay",
+    "createCallback:event > wait:delay",
     "start:Start > createCallback:event",
-    "wait:wait: delay > end:End"
+    "wait:delay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_wait_timeout.ts": {
    "nodes": [
     "start:Start",
     "createCallback:event",
-    "wait:wait: delay",
+    "wait:delay",
     "end:End"
    ],
    "edges": [
-    "createCallback:event > wait:wait: delay",
+    "createCallback:event > wait:delay",
     "start:Start > createCallback:event",
-    "wait:wait: delay > end:End"
+    "wait:delay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/callback/callback_with_name.ts": {
@@ -2166,15 +2166,15 @@
      "node": "parallel:waits",
      "branches": [
       {
-       "branch": "wait: short",
+       "branch": "short",
        "nodes": [
-        "wait:wait: short"
+        "wait:short"
        ]
       },
       {
-       "branch": "wait: long",
+       "branch": "long",
        "nodes": [
-        "wait:wait: long"
+        "wait:long"
        ]
       }
      ]
@@ -2182,11 +2182,11 @@
     "end:End"
    ],
    "edges": [
-    "parallel:waits > wait:wait: long",
-    "parallel:waits > wait:wait: short",
+    "parallel:waits > wait:long",
+    "parallel:waits > wait:short",
     "start:Start > parallel:waits",
-    "wait:wait: long > end:End",
-    "wait:wait: short > end:End"
+    "wait:long > end:End",
+    "wait:short > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/step/step_and_wait_replay.ts": {
@@ -2461,25 +2461,25 @@
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/wait/wait_multiple_sequential.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: wait-1",
-    "wait:wait: wait-2",
+    "wait:wait-1",
+    "wait:wait-2",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: wait-1",
-    "wait:wait: wait-1 > wait:wait: wait-2",
-    "wait:wait: wait-2 > end:End"
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/wait/wait_with_name.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: custom_wait_name",
+    "wait:custom_wait_name",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: custom_wait_name",
-    "wait:wait: custom_wait_name > end:End"
+    "start:Start > wait:custom_wait_name",
+    "wait:custom_wait_name > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-conformance-tests/handlers/wait_for_callback/wait_for_callback_anonymous.ts": {
@@ -2883,16 +2883,16 @@
       }
      ]
     },
-    "wait:wait: pause",
+    "wait:pause",
     "end:End"
    ],
    "edges": [
     "promiseAll:promise.all > step:a",
     "promiseAll:promise.all > step:b",
     "start:Start > promiseAll:promise.all",
-    "step:a > wait:wait: pause",
-    "step:b > wait:wait: pause",
-    "wait:wait: pause > end:End"
+    "step:a > wait:pause",
+    "step:b > wait:pause",
+    "wait:pause > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/esm-examples/step/basic/step-basic.ts": {
@@ -2935,7 +2935,7 @@
      "node": "agentcore:word-counts",
      "children": [
       "agentcore:count-draft",
-      "wait:wait: pause",
+      "wait:pause",
       "agentcore:count-final"
      ]
     },
@@ -3018,15 +3018,15 @@
       "step:child-step-boom"
      ]
     },
-    "wait:wait: cooldown",
+    "wait:cooldown",
     "end:End"
    ],
    "edges": [
-    "runInChildContext:failing-branch > wait:wait: cooldown",
+    "runInChildContext:failing-branch > wait:cooldown",
     "start:Start > try:try",
     "try:try > runInChildContext:failing-branch",
-    "try:try > wait:wait: cooldown [error]",
-    "wait:wait: cooldown > end:End"
+    "try:try > wait:cooldown [error]",
+    "wait:cooldown > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/comprehensive-operations/comprehensive-operations.ts": {
@@ -3123,9 +3123,9 @@
      "node": "promiseAll:promise.all",
      "branches": [
       {
-       "branch": "wait: wait",
+       "branch": "wait",
        "nodes": [
-        "wait:wait: wait"
+        "wait:wait"
        ]
       }
      ]
@@ -3135,11 +3135,11 @@
    ],
    "edges": [
     "createCallback:callback > step:step",
-    "promiseAll:promise.all > wait:wait: wait",
+    "promiseAll:promise.all > wait:wait",
     "start:Start > createCallback:callback",
     "step:step > end:End",
     "step:step > promiseAll:promise.all",
-    "wait:wait: wait > step:step"
+    "wait:wait > step:step"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/concurrent/operations/concurrent-operations.ts": {
@@ -3155,7 +3155,7 @@
          "node": "runInChildContext:block-1",
          "children": [
           "step:step-1",
-          "wait:wait: wait-1"
+          "wait:wait-1"
          ]
         }
        ]
@@ -3167,7 +3167,7 @@
          "node": "runInChildContext:block-2",
          "children": [
           "step:step-2",
-          "wait:wait: wait-2"
+          "wait:wait-2"
          ]
         }
        ]
@@ -3191,21 +3191,21 @@
      "node": "promiseAll:Promise.all",
      "branches": [
       {
-       "branch": "wait: wait-1-second",
+       "branch": "wait-1-second",
        "nodes": [
-        "wait:wait: wait-1-second"
+        "wait:wait-1-second"
        ]
       },
       {
-       "branch": "wait: wait-5-seconds",
+       "branch": "wait-5-seconds",
        "nodes": [
-        "wait:wait: wait-5-seconds"
+        "wait:wait-5-seconds"
        ]
       },
       {
-       "branch": "wait: wait-10-seconds",
+       "branch": "wait-10-seconds",
        "nodes": [
-        "wait:wait: wait-10-seconds"
+        "wait:wait-10-seconds"
        ]
       }
      ]
@@ -3213,13 +3213,13 @@
     "end:End"
    ],
    "edges": [
-    "promiseAll:Promise.all > wait:wait: wait-1-second",
-    "promiseAll:Promise.all > wait:wait: wait-10-seconds",
-    "promiseAll:Promise.all > wait:wait: wait-5-seconds",
+    "promiseAll:Promise.all > wait:wait-1-second",
+    "promiseAll:Promise.all > wait:wait-10-seconds",
+    "promiseAll:Promise.all > wait:wait-5-seconds",
     "start:Start > promiseAll:Promise.all",
-    "wait:wait: wait-1-second > end:End",
-    "wait:wait: wait-10-seconds > end:End",
-    "wait:wait: wait-5-seconds > end:End"
+    "wait:wait-1-second > end:End",
+    "wait:wait-10-seconds > end:End",
+    "wait:wait-5-seconds > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/context-validation/parent-context-in-child/parent-context-in-child.ts": {
@@ -3243,13 +3243,13 @@
       "step:step-with-invalid-nested"
      ]
     },
-    "wait:wait: should-not-start",
+    "wait:should-not-start",
     "end:End"
    ],
    "edges": [
-    "runInChildContext:child-context > wait:wait: should-not-start",
+    "runInChildContext:child-context > wait:should-not-start",
     "start:Start > runInChildContext:child-context",
-    "wait:wait: should-not-start > end:End"
+    "wait:should-not-start > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/context-validation/parent-context-in-wait-condition/parent-context-in-wait-condition.ts": {
@@ -3261,13 +3261,13 @@
       "waitForCondition:wrong-wait-condition"
      ]
     },
-    "wait:wait: should-not-start",
+    "wait:should-not-start",
     "end:End"
    ],
    "edges": [
-    "runInChildContext:child-context > wait:wait: should-not-start",
+    "runInChildContext:child-context > wait:should-not-start",
     "start:Start > runInChildContext:child-context",
-    "wait:wait: should-not-start > end:End"
+    "wait:should-not-start > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/create-callback/concurrent/create-callback-concurrent.ts": {
@@ -3343,14 +3343,14 @@
     "start:Start",
     "step:fetch-data",
     "createCallback:process-user",
-    "wait:wait: initial-wait",
+    "wait:initial-wait",
     "end:End"
    ],
    "edges": [
-    "createCallback:process-user > wait:wait: initial-wait",
+    "createCallback:process-user > wait:initial-wait",
     "start:Start > step:fetch-data",
     "step:fetch-data > createCallback:process-user",
-    "wait:wait: initial-wait > end:End"
+    "wait:initial-wait > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/create-callback/serdes/create-callback-serdes.ts": {
@@ -3489,13 +3489,13 @@
        ]
       },
       {
-       "branch": "wait: wait-1",
+       "branch": "wait-1",
        "nodes": [
-        "wait:wait: wait-1",
-        "wait:wait: wait-2",
-        "wait:wait: wait-3",
-        "wait:wait: wait-4",
-        "wait:wait: wait-5"
+        "wait:wait-1",
+        "wait:wait-2",
+        "wait:wait-3",
+        "wait:wait-4",
+        "wait:wait-5"
        ]
       }
      ]
@@ -3504,14 +3504,14 @@
    ],
    "edges": [
     "parallel:parallel > step:long-running-step",
-    "parallel:parallel > wait:wait: wait-1",
+    "parallel:parallel > wait:wait-1",
     "start:Start > parallel:parallel",
     "step:long-running-step > end:End",
-    "wait:wait: wait-1 > wait:wait: wait-2",
-    "wait:wait: wait-2 > wait:wait: wait-3",
-    "wait:wait: wait-3 > wait:wait: wait-4",
-    "wait:wait: wait-4 > wait:wait: wait-5",
-    "wait:wait: wait-5 > end:End"
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > wait:wait-3",
+    "wait:wait-3 > wait:wait-4",
+    "wait:wait-4 > wait:wait-5",
+    "wait:wait-5 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/force-checkpointing/step-retry/force-checkpointing.ts": {
@@ -3587,12 +3587,12 @@
   "packages/aws-durable-execution-sdk-js-examples/src/examples/invoke/tenant-target/tenant-target.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: tenant-wait",
+    "wait:tenant-wait",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: tenant-wait",
-    "wait:wait: tenant-wait > end:End"
+    "start:Start > wait:tenant-wait",
+    "wait:tenant-wait > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/large-payload/large-payload.ts": {
@@ -3734,13 +3734,13 @@
    "nodes": [
     "start:Start",
     "map:summarized-map",
-    "wait:wait: after-map",
+    "wait:after-map",
     "end:End"
    ],
    "edges": [
-    "map:summarized-map > wait:wait: after-map",
+    "map:summarized-map > wait:after-map",
     "start:Start > map:summarized-map",
-    "wait:wait: after-map > end:End"
+    "wait:after-map > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/map/early-completion-suspends/map-early-completion-suspends.ts": {
@@ -3757,14 +3757,14 @@
       }
      ]
     },
-    "wait:wait: after-map",
+    "wait:after-map",
     "end:End"
    ],
    "edges": [
     "map:m > step:s [each item]",
     "start:Start > map:m",
-    "step:s > wait:wait: after-map",
-    "wait:wait: after-map > end:End"
+    "step:s > wait:after-map",
+    "wait:after-map > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/map/empty/map-empty.ts": {
@@ -3817,15 +3817,15 @@
      ]
     },
     "step:capture-errors",
-    "wait:wait: force-replay",
+    "wait:force-replay",
     "end:End"
    ],
    "edges": [
     "map:map-with-errors > step:process-item-? [each item]",
     "start:Start > map:map-with-errors",
-    "step:capture-errors > wait:wait: force-replay",
+    "step:capture-errors > wait:force-replay",
     "step:process-item-? > step:capture-errors",
-    "wait:wait: force-replay > end:End"
+    "wait:force-replay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/map/failure-threshold-exceeded-count/map-failure-threshold-exceeded-count.ts": {
@@ -3892,7 +3892,7 @@
      ]
     },
     "step:record-live-count",
-    "wait:wait: suspend",
+    "wait:suspend",
     "step:record-replayed-count",
     "end:End"
    ],
@@ -3901,10 +3901,10 @@
     "condition:noDurableOperation > step:resolve-? [no]",
     "map:resolve-pages > condition:noDurableOperation [each item]",
     "start:Start > map:resolve-pages",
-    "step:record-live-count > wait:wait: suspend",
+    "step:record-live-count > wait:suspend",
     "step:record-replayed-count > end:End",
     "step:resolve-? > step:record-live-count",
-    "wait:wait: suspend > step:record-replayed-count"
+    "wait:suspend > step:record-replayed-count"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/map/high-concurrency-invoke/map-high-concurrency-invoke.ts": {
@@ -3943,16 +3943,16 @@
       }
      ]
     },
-    "wait:wait: wait1",
-    "wait:wait: wait2",
+    "wait:wait1",
+    "wait:wait2",
     "end:End"
    ],
    "edges": [
     "map:large-scale-map > step:process-item-? [each item]",
     "start:Start > map:large-scale-map",
-    "step:process-item-? > wait:wait: wait1",
-    "wait:wait: wait1 > wait:wait: wait2",
-    "wait:wait: wait2 > end:End"
+    "step:process-item-? > wait:wait1",
+    "wait:wait1 > wait:wait2",
+    "wait:wait2 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/map/min-successful/map-min-successful.ts": {
@@ -4074,7 +4074,7 @@
      "node": "microvm:file-session",
      "children": [
       "microvm:write",
-      "wait:wait: pause",
+      "wait:pause",
       "microvm:read"
      ]
     },
@@ -4088,14 +4088,14 @@
   "packages/aws-durable-execution-sdk-js-examples/src/examples/multiple-waits/multiple-waits.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: wait-1",
-    "wait:wait: wait-2",
+    "wait:wait-1",
+    "wait:wait-2",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: wait-1",
-    "wait:wait: wait-1 > wait:wait: wait-2",
-    "wait:wait: wait-2 > end:End"
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/no-replay-execution/no-replay-execution.ts": {
@@ -4115,30 +4115,30 @@
    "nodes": [
     "start:Start",
     "step:capture-initial-carrier",
-    "wait:wait: resume-with-runtime-carrier",
+    "wait:resume-with-runtime-carrier",
     "step:capture-resumed-carrier",
     "end:End"
    ],
    "edges": [
     "start:Start > step:capture-initial-carrier",
-    "step:capture-initial-carrier > wait:wait: resume-with-runtime-carrier",
+    "step:capture-initial-carrier > wait:resume-with-runtime-carrier",
     "step:capture-resumed-carrier > end:End",
-    "wait:wait: resume-with-runtime-carrier > step:capture-resumed-carrier"
+    "wait:resume-with-runtime-carrier > step:capture-resumed-carrier"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/otel/unified-factory/otel-unified-factory.ts": {
    "nodes": [
     "start:Start",
     "step:prepare",
-    "wait:wait: pause",
+    "wait:pause",
     "step:finish",
     "end:End"
    ],
    "edges": [
     "start:Start > step:prepare",
     "step:finish > end:End",
-    "step:prepare > wait:wait: pause",
-    "wait:wait: pause > step:finish"
+    "step:prepare > wait:pause",
+    "wait:pause > step:finish"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/parallel/basic/parallel-basic.ts": {
@@ -4474,16 +4474,16 @@
       }
      ]
     },
-    "wait:wait: pause",
+    "wait:pause",
     "end:End"
    ],
    "edges": [
     "parallel:race > step:fast",
     "parallel:race > step:slow",
     "start:Start > parallel:race",
-    "step:fast > wait:wait: pause",
-    "step:slow > wait:wait: pause",
-    "wait:wait: pause > end:End"
+    "step:fast > wait:pause",
+    "step:slow > wait:pause",
+    "wait:pause > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/parallel/min-successful-with-callback/parallel-min-successful-callback.ts": {
@@ -4825,27 +4825,27 @@
      "node": "parallel:parent-block",
      "branches": [
       {
-       "branch": "wait: wait-1-second",
+       "branch": "wait-1-second",
        "nodes": [
-        "wait:wait: wait-1-second"
+        "wait:wait-1-second"
        ]
       },
       {
-       "branch": "wait: wait-1-second-again",
+       "branch": "wait-1-second-again",
        "nodes": [
-        "wait:wait: wait-1-second-again"
+        "wait:wait-1-second-again"
        ]
       },
       {
-       "branch": "wait: wait-2-seconds",
+       "branch": "wait-2-seconds",
        "nodes": [
-        "wait:wait: wait-2-seconds"
+        "wait:wait-2-seconds"
        ]
       },
       {
-       "branch": "wait: wait-3-seconds",
+       "branch": "wait-3-seconds",
        "nodes": [
-        "wait:wait: wait-3-seconds"
+        "wait:wait-3-seconds"
        ]
       }
      ]
@@ -4853,15 +4853,15 @@
     "end:End"
    ],
    "edges": [
-    "parallel:parent-block > wait:wait: wait-1-second",
-    "parallel:parent-block > wait:wait: wait-1-second-again",
-    "parallel:parent-block > wait:wait: wait-2-seconds",
-    "parallel:parent-block > wait:wait: wait-3-seconds",
+    "parallel:parent-block > wait:wait-1-second",
+    "parallel:parent-block > wait:wait-1-second-again",
+    "parallel:parent-block > wait:wait-2-seconds",
+    "parallel:parent-block > wait:wait-3-seconds",
     "start:Start > parallel:parent-block",
-    "wait:wait: wait-1-second > end:End",
-    "wait:wait: wait-1-second-again > end:End",
-    "wait:wait: wait-2-seconds > end:End",
-    "wait:wait: wait-3-seconds > end:End"
+    "wait:wait-1-second > end:End",
+    "wait:wait-1-second-again > end:End",
+    "wait:wait-2-seconds > end:End",
+    "wait:wait-3-seconds > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/pause-resume/pause-resume.ts": {
@@ -4924,15 +4924,15 @@
      "node": "promiseAll:promise.all",
      "branches": [
       {
-       "branch": "wait: wait-1",
+       "branch": "wait-1",
        "nodes": [
-        "wait:wait: wait-1"
+        "wait:wait-1"
        ]
       },
       {
-       "branch": "wait: wait-2",
+       "branch": "wait-2",
        "nodes": [
-        "wait:wait: wait-2"
+        "wait:wait-2"
        ]
       },
       {
@@ -4947,12 +4947,12 @@
    ],
    "edges": [
     "promiseAll:promise.all > step:wait-3",
-    "promiseAll:promise.all > wait:wait: wait-1",
-    "promiseAll:promise.all > wait:wait: wait-2",
+    "promiseAll:promise.all > wait:wait-1",
+    "promiseAll:promise.all > wait:wait-2",
     "start:Start > promiseAll:promise.all",
     "step:wait-3 > end:End",
-    "wait:wait: wait-1 > end:End",
-    "wait:wait: wait-2 > end:End"
+    "wait:wait-1 > end:End",
+    "wait:wait-2 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/promise/all/promise-all.ts": {
@@ -5151,15 +5151,15 @@
      "node": "promiseRace:promise.race",
      "branches": [
       {
-       "branch": "wait: wait-1",
+       "branch": "wait-1",
        "nodes": [
-        "wait:wait: wait-1"
+        "wait:wait-1"
        ]
       },
       {
-       "branch": "wait: wait-2",
+       "branch": "wait-2",
        "nodes": [
-        "wait:wait: wait-2"
+        "wait:wait-2"
        ]
       }
      ]
@@ -5168,13 +5168,13 @@
     "end:End"
    ],
    "edges": [
-    "promiseRace:promise.race > wait:wait: wait-1",
-    "promiseRace:promise.race > wait:wait: wait-2",
+    "promiseRace:promise.race > wait:wait-1",
+    "promiseRace:promise.race > wait:wait-2",
     "start:Start > step:step",
     "step:step > end:End",
     "step:step > promiseRace:promise.race",
-    "wait:wait: wait-1 > step:step",
-    "wait:wait: wait-2 > step:step"
+    "wait:wait-1 > step:step",
+    "wait:wait-2 > step:step"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/promise/race/promise-race.ts": {
@@ -5256,7 +5256,7 @@
       }
      ]
     },
-    "wait:wait: wait-after-basic",
+    "wait:wait-after-basic",
     "try:try",
     {
      "node": "promiseAll:promise.all",
@@ -5293,7 +5293,7 @@
       }
      ]
     },
-    "wait:wait: wait-middle",
+    "wait:wait-middle",
     "try:try",
     {
      "node": "promiseAny:promise.any",
@@ -5306,7 +5306,7 @@
       }
      ]
     },
-    "wait:wait: wait-before-final",
+    "wait:wait-before-final",
     "try:try",
     {
      "node": "promiseAll:promise.all",
@@ -5343,11 +5343,11 @@
     "promiseAny:promise.any > step:step4",
     "promiseAny:promise.any > step:step6",
     "start:Start > try:try",
-    "step:failure-step > wait:wait: wait-after-basic",
+    "step:failure-step > wait:wait-after-basic",
     "step:step1 > try:try",
     "step:step2 > try:try",
-    "step:step3 > wait:wait: wait-middle",
-    "step:step4 > wait:wait: wait-before-final",
+    "step:step3 > wait:wait-middle",
+    "step:step4 > wait:wait-before-final",
     "step:step5 > try:try",
     "step:step6 > step:success-step",
     "step:success-step > end:End",
@@ -5362,12 +5362,12 @@
     "try:try > try:try [error]",
     "try:try > try:try [error]",
     "try:try > try:try [error]",
-    "try:try > wait:wait: wait-after-basic [error]",
-    "try:try > wait:wait: wait-before-final [error]",
-    "try:try > wait:wait: wait-middle [error]",
-    "wait:wait: wait-after-basic > try:try",
-    "wait:wait: wait-before-final > try:try",
-    "wait:wait: wait-middle > try:try"
+    "try:try > wait:wait-after-basic [error]",
+    "try:try > wait:wait-before-final [error]",
+    "try:try > wait:wait-middle [error]",
+    "wait:wait-after-basic > try:try",
+    "wait:wait-before-final > try:try",
+    "wait:wait-middle > try:try"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/retry-exhaustion/retry-exhaustion.ts": {
@@ -5459,13 +5459,13 @@
       "step:generate-data-?"
      ]
     },
-    "wait:wait: post-processing-wait",
+    "wait:post-processing-wait",
     "end:End"
    ],
    "edges": [
-    "runInChildContext:large-data-processor > wait:wait: post-processing-wait",
+    "runInChildContext:large-data-processor > wait:post-processing-wait",
     "start:Start > runInChildContext:large-data-processor",
-    "wait:wait: post-processing-wait > end:End"
+    "wait:post-processing-wait > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/serdes-large-payload/run-in-child-context-serdes-large-payload.ts": {
@@ -5473,14 +5473,14 @@
     "start:Start",
     "runInChildContext:large-serdes-child",
     "step:capture-large-result",
-    "wait:wait: force-replay-large",
+    "wait:force-replay-large",
     "end:End"
    ],
    "edges": [
     "runInChildContext:large-serdes-child > step:capture-large-result",
     "start:Start > runInChildContext:large-serdes-child",
-    "step:capture-large-result > wait:wait: force-replay-large",
-    "wait:wait: force-replay-large > end:End"
+    "step:capture-large-result > wait:force-replay-large",
+    "wait:force-replay-large > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/serdes-virtual/run-in-child-context-serdes-virtual.ts": {
@@ -5493,14 +5493,14 @@
      ]
     },
     "step:capture-virtual-result",
-    "wait:wait: force-replay-virtual",
+    "wait:force-replay-virtual",
     "end:End"
    ],
    "edges": [
     "runInChildContext:virtual-serdes-child > step:capture-virtual-result",
     "start:Start > runInChildContext:virtual-serdes-child",
-    "step:capture-virtual-result > wait:wait: force-replay-virtual",
-    "wait:wait: force-replay-virtual > end:End"
+    "step:capture-virtual-result > wait:force-replay-virtual",
+    "wait:force-replay-virtual > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/serdes/run-in-child-context-serdes.ts": {
@@ -5513,14 +5513,14 @@
      ]
     },
     "step:capture-result",
-    "wait:wait: force-replay",
+    "wait:force-replay",
     "end:End"
    ],
    "edges": [
     "runInChildContext:serdes-child > step:capture-result",
     "start:Start > runInChildContext:serdes-child",
-    "step:capture-result > wait:wait: force-replay",
-    "wait:wait: force-replay > end:End"
+    "step:capture-result > wait:force-replay",
+    "wait:force-replay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/virtual/virtual-run-in-child-context.ts": {
@@ -5550,17 +5550,17 @@
      ]
     },
     "condition:!(error instanceof ChildContextError) && !(error instanceof StepError)",
-    "wait:wait: wait-after-failure",
+    "wait:wait-after-failure",
     "end:End"
    ],
    "edges": [
     "condition:!(error instanceof ChildContextError) && !(error instanceof StepError) > end:End [yes]",
-    "condition:!(error instanceof ChildContextError) && !(error instanceof StepError) > wait:wait: wait-after-failure [no]",
-    "runInChildContext:child-with-failure > wait:wait: wait-after-failure",
+    "condition:!(error instanceof ChildContextError) && !(error instanceof StepError) > wait:wait-after-failure [no]",
+    "runInChildContext:child-with-failure > wait:wait-after-failure",
     "start:Start > try:try",
     "try:try > condition:!(error instanceof ChildContextError) && !(error instanceof StepError) [error]",
     "try:try > runInChildContext:child-with-failure",
-    "wait:wait: wait-after-failure > end:End"
+    "wait:wait-after-failure > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/serde/basic/serde-basic.ts": {
@@ -5694,13 +5694,13 @@
     "start:Start",
     "waitForCondition:poll-until-ready",
     "step:record-first-run-state",
-    "wait:wait: force-replay",
+    "wait:force-replay",
     "end:End"
    ],
    "edges": [
     "start:Start > waitForCondition:poll-until-ready",
-    "step:record-first-run-state > wait:wait: force-replay",
-    "wait:wait: force-replay > end:End",
+    "step:record-first-run-state > wait:force-replay",
+    "wait:force-replay > end:End",
     "waitForCondition:poll-until-ready > step:record-first-run-state"
    ]
   },
@@ -5756,7 +5756,7 @@
     "start:Start",
     "step:count-items",
     "step:create-order-id",
-    "wait:wait: wait-for-warehouse",
+    "wait:wait-for-warehouse",
     "step:confirm-order",
     "end:End"
    ],
@@ -5764,8 +5764,8 @@
     "start:Start > step:count-items",
     "step:confirm-order > end:End",
     "step:count-items > step:create-order-id",
-    "step:create-order-id > wait:wait: wait-for-warehouse",
-    "wait:wait: wait-for-warehouse > step:confirm-order"
+    "step:create-order-id > wait:wait-for-warehouse",
+    "wait:wait-for-warehouse > step:confirm-order"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/step/interrupted-no-retry/step-interrupted-no-retry.ts": {
@@ -5915,7 +5915,7 @@
     {
      "node": "runInChildContext:child-context-with-callback",
      "children": [
-      "wait:wait: child-wait",
+      "wait:child-wait",
       "waitForCallback:child-callback-op"
      ]
     },
@@ -6021,37 +6021,37 @@
   "packages/aws-durable-execution-sdk-js-examples/src/examples/wait-for-callback/mixed-ops/wait-for-callback-mixed-ops.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: initial-wait",
+    "wait:initial-wait",
     "step:fetch-user-data",
     "waitForCallback:wait-for-callback",
-    "wait:wait: final-wait",
+    "wait:final-wait",
     "step:finalize-processing",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: initial-wait",
+    "start:Start > wait:initial-wait",
     "step:fetch-user-data > waitForCallback:wait-for-callback",
     "step:finalize-processing > end:End",
-    "wait:wait: final-wait > step:finalize-processing",
-    "wait:wait: initial-wait > step:fetch-user-data",
-    "waitForCallback:wait-for-callback > wait:wait: final-wait"
+    "wait:final-wait > step:finalize-processing",
+    "wait:initial-wait > step:fetch-user-data",
+    "waitForCallback:wait-for-callback > wait:final-wait"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/wait-for-callback/multiple-invocations/wait-for-callback-multiple-invocations.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: wait-invocation-1",
+    "wait:wait-invocation-1",
     "waitForCallback:first-callback",
     "step:process-callback-data",
-    "wait:wait: wait-invocation-2",
+    "wait:wait-invocation-2",
     "waitForCallback:second-callback",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: wait-invocation-1",
-    "step:process-callback-data > wait:wait: wait-invocation-2",
-    "wait:wait: wait-invocation-1 > waitForCallback:first-callback",
-    "wait:wait: wait-invocation-2 > waitForCallback:second-callback",
+    "start:Start > wait:wait-invocation-1",
+    "step:process-callback-data > wait:wait-invocation-2",
+    "wait:wait-invocation-1 > waitForCallback:first-callback",
+    "wait:wait-invocation-2 > waitForCallback:second-callback",
     "waitForCallback:first-callback > step:process-callback-data",
     "waitForCallback:second-callback > end:End"
    ]
@@ -6067,7 +6067,7 @@
       {
        "node": "runInChildContext:inner-child-context",
        "children": [
-        "wait:wait: deep-wait",
+        "wait:deep-wait",
         "waitForCallback:nested-callback-op"
        ]
       }
@@ -6170,23 +6170,23 @@
   "packages/aws-durable-execution-sdk-js-examples/src/examples/wait/configurable/wait-configurable.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: configurable-wait",
+    "wait:configurable-wait",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: configurable-wait",
-    "wait:wait: configurable-wait > end:End"
+    "start:Start > wait:configurable-wait",
+    "wait:configurable-wait > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/wait/named/wait-named.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: wait-2-seconds",
+    "wait:wait-2-seconds",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: wait-2-seconds",
-    "wait:wait: wait-2-seconds > end:End"
+    "start:Start > wait:wait-2-seconds",
+    "wait:wait-2-seconds > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/wait/unawaited/wait-unawaited.ts": {
@@ -6312,15 +6312,15 @@
    "nodes": [
     "start:Start",
     "step:llm.ask",
-    "wait:wait: pause",
+    "wait:pause",
     "step:llm.ask.team",
     "end:End"
    ],
    "edges": [
     "start:Start > step:llm.ask",
-    "step:llm.ask > wait:wait: pause",
+    "step:llm.ask > wait:pause",
     "step:llm.ask.team > end:End",
-    "wait:wait: pause > step:llm.ask.team"
+    "wait:pause > step:llm.ask.team"
    ]
   },
   "packages/aws-durable-execution-sdk-js-extensions/e2e/function.ts": {
@@ -6341,8 +6341,8 @@
      "node": "microvm:suspending",
      "children": [
       "microvm:remember",
-      "wait:wait: long-pause",
-      "wait:wait: second-pause",
+      "wait:long-pause",
+      "wait:second-pause",
       "microvm:recall"
      ]
     },
@@ -6351,7 +6351,7 @@
      "node": "microvm:pipeline",
      "children": [
       "microvm:write",
-      "wait:wait: pause",
+      "wait:pause",
       "microvm:read"
      ]
     },
@@ -6472,13 +6472,13 @@
    "nodes": [
     "start:Start",
     "step:record",
-    "wait:wait: replay",
+    "wait:replay",
     "end:End"
    ],
    "edges": [
     "start:Start > step:record",
-    "step:record > wait:wait: replay",
-    "wait:wait: replay > end:End"
+    "step:record > wait:replay",
+    "wait:replay > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-extensions/src/compute/microvm/__tests__/job-input-size.test.ts": {
@@ -6711,18 +6711,18 @@
     "invoke:failed-invoke",
     "step:saved",
     "condition:delivery !== \"live\"",
-    "wait:wait: intervening",
+    "wait:intervening",
     "createCallback:after-failure",
     "end:End"
    ],
    "edges": [
     "condition:delivery !== \"live\" > createCallback:after-failure [no]",
-    "condition:delivery !== \"live\" > wait:wait: intervening [yes]",
+    "condition:delivery !== \"live\" > wait:intervening [yes]",
     "createCallback:after-failure > end:End",
     "invoke:failed-invoke > step:saved",
     "start:Start > invoke:failed-invoke",
     "step:saved > condition:delivery !== \"live\"",
-    "wait:wait: intervening > createCallback:after-failure"
+    "wait:intervening > createCallback:after-failure"
    ]
   },
   "packages/aws-durable-execution-sdk-js-otel/src/__tests__/late-span-during-final-flush.integration.test.ts": {
@@ -6795,13 +6795,13 @@
    "nodes": [
     "start:Start",
     "step:work-once",
-    "wait:wait: suspend",
+    "wait:suspend",
     "end:End"
    ],
    "edges": [
     "start:Start > step:work-once",
-    "step:work-once > wait:wait: suspend",
-    "wait:wait: suspend > end:End"
+    "step:work-once > wait:suspend",
+    "wait:suspend > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-otel/src/__tests__/pending-replay-parent.integration.test.ts": {
@@ -6900,15 +6900,15 @@
    "nodes": [
     "start:Start",
     "step:work-once",
-    "wait:wait: suspend",
-    "wait:wait: suspend-again",
+    "wait:suspend",
+    "wait:suspend-again",
     "end:End"
    ],
    "edges": [
     "start:Start > step:work-once",
-    "step:work-once > wait:wait: suspend",
-    "wait:wait: suspend > wait:wait: suspend-again",
-    "wait:wait: suspend-again > end:End"
+    "step:work-once > wait:suspend",
+    "wait:suspend > wait:suspend-again",
+    "wait:suspend-again > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-otel/src/__tests__/terminal-failure-status.integration.test.ts": {
@@ -6930,7 +6930,7 @@
        "branch": "each item",
        "nodes": [
         "condition:item === waitingItem",
-        "wait:wait: hold-?"
+        "wait:hold-?"
        ]
       }
      ]
@@ -6939,10 +6939,10 @@
    ],
    "edges": [
     "condition:item === waitingItem > end:End [no]",
-    "condition:item === waitingItem > wait:wait: hold-? [yes]",
+    "condition:item === waitingItem > wait:hold-? [yes]",
     "map:items > condition:item === waitingItem [each item]",
     "start:Start > map:items",
-    "wait:wait: hold-? > end:End"
+    "wait:hold-? > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-otel/src/execution-plugin.ts": {
@@ -7021,7 +7021,7 @@
     "step:op",
     "condition:kind === \"wait\"",
     "condition:not (explicitContext)",
-    "wait:wait: op",
+    "wait:op",
     "condition:kind === \"invoke\"",
     "condition:not (explicitContext)",
     "invoke:op",
@@ -7039,7 +7039,7 @@
       {
        "branch": "mapFn",
        "nodes": [
-        "wait:wait: item-wait"
+        "wait:item-wait"
        ]
       }
      ]
@@ -7050,12 +7050,12 @@
     "condition:kind === \"callback\"",
     "condition:not (explicitContext)",
     "createCallback:op",
-    "wait:wait: pause",
+    "wait:pause",
     "end:End"
    ],
    "edges": [
     "condition:kind === \"callback\" > condition:not (explicitContext) [yes]",
-    "condition:kind === \"callback\" > wait:wait: pause [no]",
+    "condition:kind === \"callback\" > wait:pause [no]",
     "condition:kind === \"child\" > condition:kind === \"map\" [no]",
     "condition:kind === \"child\" > condition:not (explicitContext) [yes]",
     "condition:kind === \"invoke\" > condition:kind === \"waitForCondition\" [no]",
@@ -7076,27 +7076,27 @@
     "condition:not (explicitContext) > parallel:op [yes]",
     "condition:not (explicitContext) > runInChildContext:op [yes]",
     "condition:not (explicitContext) > step:op [yes]",
-    "condition:not (explicitContext) > wait:wait: op [yes]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
-    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:op [yes]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
+    "condition:not (explicitContext) > wait:pause [no]",
     "condition:not (explicitContext) > waitForCondition:op [yes]",
-    "createCallback:op > wait:wait: pause",
-    "invoke:op > wait:wait: pause",
-    "map:op > wait:wait: item-wait [mapFn]",
-    "parallel:op > wait:wait: pause",
-    "runInChildContext:op > wait:wait: pause",
+    "createCallback:op > wait:pause",
+    "invoke:op > wait:pause",
+    "map:op > wait:item-wait [mapFn]",
+    "parallel:op > wait:pause",
+    "runInChildContext:op > wait:pause",
     "start:Start > condition:kind === \"step\"",
-    "step:op > wait:wait: pause",
-    "wait:wait: item-wait > wait:wait: pause",
-    "wait:wait: op > wait:wait: pause",
-    "wait:wait: pause > end:End",
-    "waitForCondition:op > wait:wait: pause"
+    "step:op > wait:pause",
+    "wait:item-wait > wait:pause",
+    "wait:op > wait:pause",
+    "wait:pause > end:End",
+    "waitForCondition:op > wait:pause"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/invoke.integration.test.ts": {
@@ -7138,12 +7138,12 @@
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/pause-resume-execution-skip-time.integration.test.ts": {
    "nodes": [
     "start:Start",
-    "wait:wait: cool-down",
+    "wait:cool-down",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: cool-down",
-    "wait:wait: cool-down > end:End"
+    "start:Start > wait:cool-down",
+    "wait:cool-down > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/pause-resume-execution.integration.test.ts": {
@@ -7165,7 +7165,7 @@
     "step:saved",
     "try:try",
     "condition:kind === \"wait\"",
-    "wait:wait: external",
+    "wait:external",
     "condition:kind === \"invoke\"",
     "invoke:external",
     "createCallback:external",
@@ -7177,7 +7177,7 @@
     "condition:kind === \"invoke\" > createCallback:external [no]",
     "condition:kind === \"invoke\" > invoke:external [yes]",
     "condition:kind === \"wait\" > condition:kind === \"invoke\" [no]",
-    "condition:kind === \"wait\" > wait:wait: external [yes]",
+    "condition:kind === \"wait\" > wait:external [yes]",
     "createCallback:external > createCallback:resume-one",
     "createCallback:resume-one > createCallback:resume-two",
     "createCallback:resume-two > end:End",
@@ -7186,7 +7186,7 @@
     "step:saved > try:try",
     "try:try > condition:kind === \"wait\"",
     "try:try > createCallback:resume-one [error]",
-    "wait:wait: external > createCallback:resume-one"
+    "wait:external > createCallback:resume-one"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/replay-children-pruning.integration.test.ts": {
@@ -7199,13 +7199,13 @@
       "step:b"
      ]
     },
-    "wait:wait: pause",
+    "wait:pause",
     "end:End"
    ],
    "edges": [
-    "runInChildContext:sum > wait:wait: pause",
+    "runInChildContext:sum > wait:pause",
     "start:Start > runInChildContext:sum",
-    "wait:wait: pause > end:End"
+    "wait:pause > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/shared-logger-execution-identity.integration.test.ts": {
@@ -7226,17 +7226,17 @@
     "start:Start",
     "step:t0",
     "loop:loop: let i = 1; i <= 4; i++ x4",
-    "wait:wait: wait ?",
+    "wait:wait ?",
     "step:t?",
     "end:End"
    ],
    "edges": [
     "loop:loop: let i = 1; i <= 4; i++ x4 > end:End [done]",
-    "loop:loop: let i = 1; i <= 4; i++ x4 > wait:wait: wait ?",
+    "loop:loop: let i = 1; i <= 4; i++ x4 > wait:wait ?",
     "start:Start > step:t0",
     "step:t0 > loop:loop: let i = 1; i <= 4; i++ x4",
     "step:t? > loop:loop: let i = 1; i <= 4; i++ x4 [next] ~back",
-    "wait:wait: wait ? > step:t?"
+    "wait:wait ? > step:t?"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/step-on-pause.integration.test.ts": {
@@ -7267,13 +7267,13 @@
    "nodes": [
     "start:Start",
     "step:charge",
-    "wait:wait: pause",
+    "wait:pause",
     "end:End"
    ],
    "edges": [
     "start:Start > step:charge",
-    "step:charge > wait:wait: pause",
-    "wait:wait: pause > end:End"
+    "step:charge > wait:pause",
+    "wait:pause > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/wait-for-callback-operations.integration.test.ts": {

@@ -1126,15 +1126,15 @@
    "nodes": [
     "start:Start",
     "step:validate-item",
-    "wait:wait: rate-limit-delay",
+    "wait:rate-limit-delay",
     "step:update-catalog",
     "end:End"
    ],
    "edges": [
     "start:Start > step:validate-item",
     "step:update-catalog > end:End",
-    "step:validate-item > wait:wait: rate-limit-delay",
-    "wait:wait: rate-limit-delay > step:update-catalog"
+    "step:validate-item > wait:rate-limit-delay",
+    "wait:rate-limit-delay > step:update-catalog"
    ]
   },
   "stepfunction-durable-lambda-function/python/cdk/async-durable-lambda/async_durable_function_invocation.py": {

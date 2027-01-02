@@ -98,7 +98,7 @@ describe('TypeScriptParser', () => {
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
     assert.ok(child)
-    assert.deepEqual(child.children?.map((n) => n.label), ['nested-step', 'wait: nested-wait'])
+    assert.deepEqual(child.children?.map((n) => n.label), ['nested-step', 'nested-wait'])
 
     const retry = graph.nodes.find((n) => n.kind === 'withRetry')
     assert.ok(retry)
@@ -178,7 +178,7 @@ describe('TypeScriptParser', () => {
     assert.ok(session?.children)
     assert.deepEqual(session.children.map((n) => [n.label, n.kind, n.subType]), [
       ['write', 'microvm', 'MicrovmSessionJob'],
-      ['wait: pause', 'wait', undefined],
+      ['pause', 'wait', undefined],
       ['read', 'microvm', 'MicrovmSessionJob'],
     ])
 
@@ -186,7 +186,7 @@ describe('TypeScriptParser', () => {
       ['callback', 'launch', 'request', 'terminate'].includes(n.label)
     )
     assert.equal(internal.length, 0, 'Extension internals should not appear as user operations')
-    assert.ok(!graph.nodes.some((n) => n.kind === 'wait' && n.label === 'wait: pause'), 'Session operations should not leak to the top level')
+    assert.ok(!graph.nodes.some((n) => n.kind === 'wait' && n.label === 'pause'), 'Session operations should not leak to the top level')
   })
 
   it('resolves a named microvmSession handler and aliased imports', () => {
@@ -198,7 +198,7 @@ describe('TypeScriptParser', () => {
     assert.equal(session.subType, 'MicrovmSession')
     assert.deepEqual(session.children?.map((n) => [n.label, n.subType]), [
       ['build', 'MicrovmSessionJob'],
-      ['wait: cool-down', undefined],
+      ['cool-down', undefined],
       ['test', 'MicrovmSessionJob'],
     ])
   })
@@ -574,7 +574,7 @@ describe('TypeScriptParser extensions', () => {
     ])
     assert.deepEqual(nodes[1].children?.map((n) => [n.label, n.kind, n.subType]), [
       ['build', 'agentcore', 'AgentcoreSessionJob'],
-      ['wait: pause', 'wait', undefined],
+      ['pause', 'wait', undefined],
       ['test', 'agentcore', 'AgentcoreSessionJob'],
     ])
     assert.ok(!graph.nodes.some((n) => n.kind === 'wait'), 'Session operations should not leak to the top level')
@@ -785,7 +785,7 @@ describe('TypeScriptParser combinators', () => {
 
   it('removes members from the sequence and keeps the order of what is between', () => {
     const topLevel = graph.nodes.map((n) => n.label)
-    for (const member of ['check-inventory', 'fraud-screening', 'quote-dhl', 'send-sms', 'wait: wait-1-second', 'reserve-stock']) {
+    for (const member of ['check-inventory', 'fraud-screening', 'quote-dhl', 'send-sms', 'wait-1-second', 'reserve-stock']) {
       assert.ok(!topLevel.includes(member), `${member} should only be in a branch`)
     }
     assert.ok(topLevel.indexOf('audit-log') < topLevel.indexOf('validate-order'))
@@ -1470,7 +1470,7 @@ ${body}
     it('keeps a variable or a called function when it is the name', () => {
       assert.deepEqual(
         named.map((n) => n.label),
-        ['itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'wait: itemsName', 'itemsName', 'named-invoke'],
+        ['itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'itemsName', 'named-invoke'],
       )
     })
 
@@ -1491,7 +1491,7 @@ ${body}
   await context.wait({ seconds: 1 })`)
       assert.deepEqual(
         built.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').map((n) => n.label),
-        ['a', 'items-map', 'tpl-map', 'cb', 'wait: pause', 'wait'],
+        ['a', 'items-map', 'tpl-map', 'cb', 'pause', 'wait'],
       )
     })
 
@@ -1567,7 +1567,7 @@ describe('TypeScriptParser operations started together (DV-3)', () => {
     const node = group(graph.nodes)
     assert.deepEqual(members(node), [
       { name: 'charge', dynamic: false, nodes: ['charge'] },
-      { name: 'wait: cool-down', dynamic: false, nodes: ['wait: cool-down'] },
+      { name: 'cool-down', dynamic: false, nodes: ['cool-down'] },
       { name: 'score', dynamic: false, nodes: ['score'] },
     ])
     assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['step', 'wait', 'invoke'])
@@ -1577,8 +1577,8 @@ describe('TypeScriptParser operations started together (DV-3)', () => {
       'validate -> started together',
       'started together -> charge',
       'charge -> End',
-      'started together -> wait: cool-down',
-      'wait: cool-down -> End',
+      'started together -> cool-down',
+      'cool-down -> End',
       'started together -> score',
       'score -> End',
     ])

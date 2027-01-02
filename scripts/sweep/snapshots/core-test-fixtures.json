@@ -5010,7 +5010,7 @@
      "node": "agentcore:pipeline",
      "children": [
       "agentcore:build",
-      "wait:wait: pause",
+      "wait:pause",
       "agentcore:test"
      ]
     },
@@ -5668,9 +5668,9 @@
        ]
       },
       {
-       "branch": "wait: payment-deadline",
+       "branch": "payment-deadline",
        "nodes": [
-        "wait:wait: payment-deadline"
+        "wait:payment-deadline"
        ]
       }
      ]
@@ -5679,15 +5679,15 @@
      "node": "promiseAll:Promise.all",
      "branches": [
       {
-       "branch": "wait: wait-1-second",
+       "branch": "wait-1-second",
        "nodes": [
-        "wait:wait: wait-1-second"
+        "wait:wait-1-second"
        ]
       },
       {
-       "branch": "wait: wait-2-seconds",
+       "branch": "wait-2-seconds",
        "nodes": [
-        "wait:wait: wait-2-seconds"
+        "wait:wait-2-seconds"
        ]
       }
      ]
@@ -5696,9 +5696,9 @@
      "node": "promiseRace:Promise.race",
      "branches": [
       {
-       "branch": "wait: short-delay",
+       "branch": "short-delay",
        "nodes": [
-        "wait:wait: short-delay"
+        "wait:short-delay"
        ]
       },
       {
@@ -5785,8 +5785,8 @@
     "invoke:send-email > promiseAny:cheapest-carrier",
     "invoke:send-sms > promiseAny:cheapest-carrier",
     "invoke:ship-from-? > promiseAll:print-labels",
-    "promiseAll:Promise.all > wait:wait: wait-1-second",
-    "promiseAll:Promise.all > wait:wait: wait-2-seconds",
+    "promiseAll:Promise.all > wait:wait-1-second",
+    "promiseAll:Promise.all > wait:wait-2-seconds",
     "promiseAll:dispatch > invoke:ship-from-?",
     "promiseAll:pack-items > step:pack-?",
     "promiseAll:print-labels > invoke:label-?",
@@ -5801,8 +5801,8 @@
     "promiseAny:cheapest-carrier > step:quote-dhl",
     "promiseAny:cheapest-carrier > step:quote-ups",
     "promiseRace:Promise.race > step:poll-status",
-    "promiseRace:Promise.race > wait:wait: short-delay",
-    "promiseRace:payment-or-timeout > wait:wait: payment-deadline",
+    "promiseRace:Promise.race > wait:short-delay",
+    "promiseRace:payment-or-timeout > wait:payment-deadline",
     "promiseRace:payment-or-timeout > waitForCallback:payment-confirmation",
     "start:Start > step:audit-log",
     "step:audit-log > promiseAll:validate-order",
@@ -5814,10 +5814,10 @@
     "step:quote-dhl > promiseRace:payment-or-timeout",
     "step:quote-ups > promiseRace:payment-or-timeout",
     "step:reserve-stock > promiseAny:Promise.any",
-    "wait:wait: payment-deadline > promiseAll:Promise.all",
-    "wait:wait: short-delay > promiseAllSettled:Promise.allSettled",
-    "wait:wait: wait-1-second > promiseRace:Promise.race",
-    "wait:wait: wait-2-seconds > promiseRace:Promise.race",
+    "wait:payment-deadline > promiseAll:Promise.all",
+    "wait:short-delay > promiseAllSettled:Promise.allSettled",
+    "wait:wait-1-second > promiseRace:Promise.race",
+    "wait:wait-2-seconds > promiseRace:Promise.race",
     "waitForCallback:payment-confirmation > promiseAll:Promise.all"
    ]
   },
@@ -7082,7 +7082,7 @@
     "step:charge",
     "loop:loop: let attempt = 0; attempt < 3; attempt++ x3",
     "step:retry-?",
-    "wait:wait: backoff",
+    "wait:backoff",
     "loop:loop: true",
     "step:poll",
     "condition:done",
@@ -7120,11 +7120,11 @@
     "step:charge > loop:loop: const order of event.orders [next] ~back",
     "step:finish > end:End",
     "step:poll > condition:done",
-    "step:retry-? > wait:wait: backoff",
+    "step:retry-? > wait:backoff",
     "step:start > loop:loop: const order of event.orders",
     "step:validate > condition:order.startsWith('vip')",
     "step:vip-perk > step:charge",
-    "wait:wait: backoff > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [next] ~back"
+    "wait:backoff > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [next] ~back"
    ]
   },
   "microvm-handler-ref.ts": {
@@ -7134,7 +7134,7 @@
      "node": "microvm:ci-pipeline",
      "children": [
       "microvm:build",
-      "wait:wait: cool-down",
+      "wait:cool-down",
       "microvm:test"
      ]
     },
@@ -7195,7 +7195,7 @@
      "node": "microvm:pipeline",
      "children": [
       "microvm:write",
-      "wait:wait: pause",
+      "wait:pause",
       "microvm:read"
      ]
     },
@@ -7227,7 +7227,7 @@
      "node": "runInChildContext:nested-child",
      "children": [
       "step:nested-step",
-      "wait:wait: nested-wait"
+      "wait:nested-wait"
      ]
     },
     {
@@ -7504,7 +7504,7 @@
     "try:try",
     "step:validate-order",
     "condition:!validationResult.isValid",
-    "wait:wait: processing-delay",
+    "wait:processing-delay",
     "try:try",
     "step:check-cancellation",
     "condition:cancellationCheck.isCancelled",
@@ -7521,7 +7521,7 @@
     "condition:!paymentResult.paymentApproved > end:End [no]",
     "condition:!paymentResult.paymentApproved > try:try [yes]",
     "condition:!validationResult.isValid > end:End [yes]",
-    "condition:!validationResult.isValid > wait:wait: processing-delay [no]",
+    "condition:!validationResult.isValid > wait:processing-delay [no]",
     "condition:cancellationCheck.isCancelled > end:End [yes]",
     "condition:cancellationCheck.isCancelled > try:try [no]",
     "invoke:process-payment > condition:!paymentResult.paymentApproved",
@@ -7541,7 +7541,7 @@
     "try:try > step:compensate-release-inventory",
     "try:try > step:reserve-inventory",
     "try:try > step:validate-order",
-    "wait:wait: processing-delay > try:try"
+    "wait:processing-delay > try:try"
    ]
   },
   "published/sample-lambda-durable-functions/Industry Solutions/Retail/OrderProcessing/lib/lambda/payment-processor.ts": {
@@ -13091,7 +13091,7 @@
     "waitForCallback:itemsName",
     "waitForCondition:itemsName",
     "runInChildContext:itemsName",
-    "wait:wait: itemsName",
+    "wait:itemsName",
     "createCallback:itemsName",
     "invoke:named-invoke",
     "end:End"
@@ -13108,14 +13108,14 @@
     "parallel:parallel > parallel:parallel",
     "parallel:parallel > waitForCallback:waitForCallback",
     "runInChildContext:childContext > wait:wait",
-    "runInChildContext:itemsName > wait:wait: itemsName",
+    "runInChildContext:itemsName > wait:itemsName",
     "start:Start > map:map",
     "step:itemsName > parallel:itemsName",
     "step:per-item > map:map",
     "step:step > parallel:parallel",
     "step:step > step:step",
+    "wait:itemsName > createCallback:itemsName",
     "wait:wait > createCallback:createCallback",
-    "wait:wait: itemsName > createCallback:itemsName",
     "waitForCallback:itemsName > waitForCondition:itemsName",
     "waitForCallback:waitForCallback > waitForCallback:waitForCallback",
     "waitForCallback:waitForCallback > waitForCondition:waitForCondition",

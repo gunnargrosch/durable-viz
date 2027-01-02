@@ -541,14 +541,14 @@
   "10. Testing/d operation details assertion/index.js": {
    "nodes": [
     "start:Start",
-    "wait:wait: wait1",
+    "wait:wait1",
     "step:step1",
     "end:End"
    ],
    "edges": [
-    "start:Start > wait:wait: wait1",
+    "start:Start > wait:wait1",
     "step:step1 > end:End",
-    "wait:wait: wait1 > step:step1"
+    "wait:wait1 > step:step1"
    ]
   },
   "10. Testing/e callback assertion/index.js": {

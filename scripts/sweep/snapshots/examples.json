@@ -488,7 +488,7 @@
      "node": "agentcore:pipeline",
      "children": [
       "agentcore:build",
-      "wait:wait: pause",
+      "wait:pause",
       "agentcore:test"
      ]
     },
@@ -564,7 +564,7 @@
      "node": "microvm:pipeline",
      "children": [
       "microvm:write",
-      "wait:wait: pause",
+      "wait:pause",
       "microvm:read"
      ]
     },
@@ -586,7 +586,7 @@
     "waitForCallback:manager-approval",
     "step:charge-order",
     "loop:loop: let attempt = 0; attempt < 3; attempt++ x3",
-    "wait:wait: wait-for-settlement",
+    "wait:wait-for-settlement",
     "step:check-settlement",
     "step:send-summary",
     "end:End"
@@ -597,14 +597,14 @@
     "loop:loop: const order of event.orders > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [done]",
     "loop:loop: const order of event.orders > step:validate-order",
     "loop:loop: let attempt = 0; attempt < 3; attempt++ x3 > step:send-summary [done]",
-    "loop:loop: let attempt = 0; attempt < 3; attempt++ x3 > wait:wait: wait-for-settlement",
+    "loop:loop: let attempt = 0; attempt < 3; attempt++ x3 > wait:wait-for-settlement",
     "start:Start > step:load-batch",
     "step:charge-order > loop:loop: const order of event.orders [next] ~back",
     "step:check-settlement > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [next] ~back",
     "step:load-batch > loop:loop: const order of event.orders",
     "step:send-summary > end:End",
     "step:validate-order > condition:order.total > 10000",
-    "wait:wait: wait-for-settlement > step:check-settlement",
+    "wait:wait-for-settlement > step:check-settlement",
     "waitForCallback:manager-approval > step:charge-order"
    ]
   },
@@ -1256,9 +1256,9 @@
        ]
       },
       {
-       "branch": "wait: cool-down",
+       "branch": "cool-down",
        "nodes": [
-        "wait:wait: cool-down"
+        "wait:cool-down"
        ]
       },
       {
@@ -1280,12 +1280,12 @@
    "edges": [
     "promiseAll:started together > runInChildContext:inventory",
     "promiseAll:started together > step:charge-card",
-    "promiseAll:started together > wait:wait: cool-down",
+    "promiseAll:started together > wait:cool-down",
     "runInChildContext:inventory > step:ship",
     "start:Start > promiseAll:started together",
     "step:charge-card > step:ship",
     "step:ship > end:End",
-    "wait:wait: cool-down > step:ship"
+    "wait:cool-down > step:ship"
    ]
   },
   "started_together.go": {

@@ -2197,7 +2197,7 @@ function extractFromBlock(
         nodes.push({
           id: nextId('wait'),
           kind: 'wait',
-          label: name && !hasDuration ? `wait: ${name}` : 'wait',
+          label: name && !hasDuration ? name : 'wait',
           timeout: durationArg?.getText(),
           sourceLine: lineOf(call),
         })

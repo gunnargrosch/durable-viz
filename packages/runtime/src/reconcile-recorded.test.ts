@@ -45,7 +45,7 @@ function load(file: string): Run {
   const tries = graph.nodes.filter((node) => node.kind === 'try').map((node) => node.id)
   const name = (id: string): string => {
     const node = nodes.get(id)!
-    // The TypeScript parser labels a named wait "wait: cool-down".
+    // Older TypeScript labels were "wait: cool-down"; keep reading either form.
     return node.kind === 'try' ? `try${tries.indexOf(id) + 1}` : node.label.replace(/^wait: /, '')
   }
   const key = (from: string, to: string): string => `${name(from)}->${name(to)}`

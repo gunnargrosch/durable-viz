@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Pausing default retry strategies are read in every language that has them.** A step that inherits a handler's pausing default retry strategy is marked as pausing in Python, Java, Go and Rust, as in TypeScript. The .NET SDK has no pause feature.
 - **Java reads the config of the handler it draws.** A file with several `DurableConfig.builder()` chains used the last value of each setting for every handler.
 - **Python finds helpers passed the context.** A function called as `helper(context, ...)` is followed even without a `DurableContext` type on its parameter.
+- **A named TypeScript wait shows its name.** `context.wait('cool-down', ...)` was labelled `wait: cool-down`, unlike every other operation and language. It's now `cool-down`.
 
 ## [0.18.2] - 2027-01-01
 

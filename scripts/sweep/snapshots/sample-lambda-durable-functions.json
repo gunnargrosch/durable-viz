@@ -143,7 +143,7 @@
     "try:try",
     "step:validate-order",
     "condition:!validationResult.isValid",
-    "wait:wait: processing-delay",
+    "wait:processing-delay",
     "try:try",
     "step:check-cancellation",
     "condition:cancellationCheck.isCancelled",
@@ -160,7 +160,7 @@
     "condition:!paymentResult.paymentApproved > end:End [no]",
     "condition:!paymentResult.paymentApproved > try:try [yes]",
     "condition:!validationResult.isValid > end:End [yes]",
-    "condition:!validationResult.isValid > wait:wait: processing-delay [no]",
+    "condition:!validationResult.isValid > wait:processing-delay [no]",
     "condition:cancellationCheck.isCancelled > end:End [yes]",
     "condition:cancellationCheck.isCancelled > try:try [no]",
     "invoke:process-payment > condition:!paymentResult.paymentApproved",
@@ -180,7 +180,7 @@
     "try:try > step:compensate-release-inventory",
     "try:try > step:reserve-inventory",
     "try:try > step:validate-order",
-    "wait:wait: processing-delay > try:try"
+    "wait:processing-delay > try:try"
    ]
   },
   "Industry Solutions/Retail/OrderProcessing/lib/lambda/payment-processor.ts": {
