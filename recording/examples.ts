@@ -188,6 +188,18 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    // DV-18: where the .NET SDK throws a failed operation's error on replay.
+    file: 'DotnetReplay.cs',
+    extra: true,
+    runtime: 'csharp',
+    resource: 'CsDotnetReplay',
+    cases: [
+      { name: 'invoke-outside', input: { mode: 'invoke-outside' } },
+      { name: 'invoke-inside', input: { mode: 'invoke-inside' } },
+      { name: 'step-outside', input: { mode: 'step-outside' } },
+    ],
+  },
+  {
     file: 'TryBlocks.cs',
     extra: true,
     runtime: 'csharp',

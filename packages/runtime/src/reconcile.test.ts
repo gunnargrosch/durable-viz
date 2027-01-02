@@ -56,9 +56,9 @@ describe('reconcile on recorded runs of the examples', () => {
       assert.deepEqual(overlay.unmatched, [], 'should leave no run operation unmatched')
       const statuses = Object.values(overlay.nodes).map((node) => node.status)
       assert.ok(statuses.some((status) => status !== 'notRun'), 'should mark at least one node as run')
-      // Handlers in the member-fails and fail-second cases catch a failed operation and carry on, so their runs
+      // Handlers in the member-fails, fail-second and dotnet-replay cases catch a failed operation and carry on, so their runs
       // succeed with failed nodes.
-      if (overlay.executionStatus === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second')) {
+      if (overlay.executionStatus === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second') && !file.includes('dotnet-replay')) {
         assert.ok(!statuses.includes('failed'), 'a succeeded run should have no failed nodes')
       }
     })

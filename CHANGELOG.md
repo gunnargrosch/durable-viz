@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Rust's `tokio::try_join!` is a combinator.** Only `tokio::join!` was recognised, so handles passed to `try_join!` were drawn as plain awaits.
 - **A map over a function with no durable work draws no step inside it, in every language.** Python drew a step named `branch` (or after the function), Go a step `process item`, and TypeScript a step named after a function reference, though the run has no such step. Java, C# and Rust already drew the map on its own.
 - **An operation left open when a run ends isn't shown as running.** In a run that failed while a child context started alongside the failing step was still going, the context showed "running". Anything still open when the execution has ended is now "cancelled", or "stopped" for a stopped run.
+- **A run takes only the side of a condition it went.** In an `if` / `else if` chain, a condition whose "yes" side starts with a try drew both its "yes" and its "no" as taken, and a later condition the run never reached drew a taken edge when a step after the whole chain ran.
 
 ## [0.18.2] - 2027-01-01
 

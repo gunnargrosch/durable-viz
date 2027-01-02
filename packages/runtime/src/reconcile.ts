@@ -11,7 +11,7 @@
  */
 
 import { buildEdges, COMBINATOR_KINDS, edgeKey, isUnnamed } from '@durable-viz/core'
-import type { NodeKind, OverlayNode, RunOverlay, WorkflowBranch, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
+import type { NodeKind, OverlayNode, RunOverlay, WorkflowBranch, WorkflowEdge, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
 import { sumBatchFailures } from './batch.js'
 import { isExecutionActive } from './fold.js'
 import type { RunKind, RunNode, RunStatus, RunTree } from './types.js'
@@ -370,6 +370,58 @@ function takenEdges(
     }
     return operations ? 'notRun' : 'none'
   }
+  // The first operation of a try block, for a try node: the try leaves no history of its own.
+  const throughTry = (node: WorkflowNode | undefined): WorkflowNode | undefined => {
+    let current = node
+    const seen = new Set<string>()
+    while (current?.kind === 'try' && !seen.has(current.id)) {
+      seen.add(current.id)
+      const into = edges.find((candidate) => candidate.from === current!.id && candidate.label === undefined)
+      current = into ? byId.get(into.to) : undefined
+    }
+    return current
+  }
+  // How often an operation ran, or 1 for a container with something run inside it.
+  const opCount = (node: WorkflowNode) => runCount(node) || (hasRunInside(node) ? 1 : 0)
+  // Operations reachable from a node by forward edges (no loop back edges).
+  const operationsAfter = (id: string): WorkflowNode[] => {
+    const seen = new Set<string>([id])
+    const queue = [id]
+    const found: WorkflowNode[] = []
+    while (queue.length > 0) {
+      const current = queue.shift() as string
+      for (const candidate of edges) {
+        if (candidate.from !== current || candidate.style === 'back' || seen.has(candidate.to)) continue
+        seen.add(candidate.to)
+        queue.push(candidate.to)
+        const node = byId.get(candidate.to)
+        if (node && !isControl(node)) found.push(node)
+      }
+    }
+    return found
+  }
+  /**
+   * Whether a condition's "no" edge was taken. It was when what it leads to ran more often than the
+   * "yes" side, which also covers a condition in a loop that went both ways. When it leads to another
+   * condition, a loop or a try, which have no history, the operations only reachable that way count.
+   * A "yes" side made only of control nodes leaves no evidence either way.
+   */
+  const noTaken = (edge: WorkflowEdge): boolean => {
+    const yes = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'yes')
+    // A try has no history of its own: its first operation says whether the branch ran.
+    const yesTarget = yes ? throughTry(byId.get(yes.to)) : undefined
+    if (!yesTarget || isControl(yesTarget)) return true
+    const yesCount = opCount(yesTarget)
+    const noTarget = throughTry(byId.get(edge.to))
+    if (!noTarget) return false
+    if (!isControl(noTarget)) return opCount(noTarget) > yesCount
+    if (noTarget.kind === 'end') return yesCount === 0
+    const onYesSide = new Set([yesTarget.id, ...operationsAfter(yesTarget.id).map((node) => node.id)])
+    const onlyNo = operationsAfter(noTarget.id).filter((node) => !onYesSide.has(node.id))
+    if (yesCount === 0) return after(noTarget.id) === 'ran'
+    return onlyNo.some((node) => opCount(node) > yesCount)
+  }
+
   // Control nodes are reached through their predecessors. Repeat until nothing changes.
   let changed = true
   while (changed) {
@@ -383,6 +435,7 @@ function takenEdges(
       if (source && !isControl(source) && unfinished(source)) continue
       if (source?.kind === 'condition' && target.kind !== 'end' && after(target.id) === 'notRun') continue
       if (isErrorEdge(edge) && !blockFailed(edge.from)) continue
+      if (source?.kind === 'condition' && edge.label === 'no' && target.kind !== 'end' && !noTaken(edge)) continue
       reached.add(target.id)
       changed = true
     }
@@ -429,22 +482,14 @@ function takenEdges(
     const owner = blockOwner.get(edge.from)
     if (owner && failed(owner) && !allNodes([owner]).some((node) => node.id === edge.to)) continue
     if (source?.kind === 'condition' && edge.label === 'no') {
-      const yes = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'yes')
-      const yesCount = yes ? count(yes.to) : 0
-      const yesTarget = yes ? byId.get(yes.to) : undefined
-      // A then-branch made only of control nodes leaves no evidence either way.
-      if (yesTarget && isControl(yesTarget)) {
-        taken.push(edgeKey(edge))
-      } else if (count(edge.to) > yesCount) {
-        taken.push(edgeKey(edge))
-      }
+      if (noTaken(edge)) taken.push(edgeKey(edge))
       continue
     }
     // A guard clause ends the run on "yes". End is reached by the normal flow too, so the "yes"
     // edge counts only when the run did not go on to the "no" node.
     if (source?.kind === 'condition' && edge.label === 'yes' && byId.get(edge.to)?.kind === 'end') {
       const no = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'no')
-      const noTarget = no ? byId.get(no.to) : undefined
+      const noTarget = no ? throughTry(byId.get(no.to)) : undefined
       if (noTarget && !isControl(noTarget) && count(noTarget.id) > 0) continue
       // The "no" side leads to another condition or a loop, which has no history of its own.
       // The run went that way if an operation past it ran.

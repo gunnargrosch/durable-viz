@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { parseFile, type RunOverlay, type WorkflowNode } from '@durable-viz/core'
+import { parseFile, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '@durable-viz/core'
 import { foldHistory } from './fold.js'
 import { reconcile } from './reconcile.js'
 import type { ExecutionSummary, HistoryEvent } from './types.js'
@@ -19,6 +19,7 @@ interface Fixture {
 }
 
 interface Run {
+  graph: WorkflowGraph
   overlay: RunOverlay
   /** Status by label. A try node has no status of its own. */
   status: (label: string) => string | undefined
@@ -51,6 +52,7 @@ function load(file: string): Run {
   const takenKeys = new Set(overlay.takenEdges)
   const byLabel = (label: string): WorkflowNode | undefined => [...nodes.values()].find((node) => name(node.id) === label)
   return {
+    graph,
     overlay,
     status: (label) => overlay.nodes[byLabel(label)?.id ?? '']?.status,
     taken: graph.edges.filter((edge) => takenKeys.has(`${edge.from}->${edge.to}`)).map((edge) => key(edge.from, edge.to)),
@@ -154,3 +156,38 @@ for (const prefix of startedRuns) {
     })
   })
 }
+
+describe('reconcile the recorded .NET replay runs (DV-18)', () => {
+  // Where the .NET SDK throws a failed operation's error after the function suspends: at the line
+  // that starts the operation. Each case names its operations apart (DV-43).
+  const status = (file: string) => load(file)
+
+  it('should fail the run when the invoke started before the try fails, with the catch never reached', () => {
+    const run = status('cs-dotnet-replay.invoke-outside.json')
+    assert.equal(run.overlay.executionStatus, 'FAILED')
+    assert.equal(run.status('hold-payment-outside'), 'failed')
+    assert.equal(run.status('record-outcome'), 'notRun')
+  })
+
+  it('should catch the same failure when the invoke starts inside the try', () => {
+    const run = status('cs-dotnet-replay.invoke-inside.json')
+    assert.equal(run.overlay.executionStatus, 'SUCCEEDED')
+    assert.equal(run.status('hold-payment-inside'), 'failed')
+    assert.equal(run.status('record-outcome'), 'succeeded')
+  })
+
+  it('should take only the side of each condition the run went, through a branch that starts with a try (DV-44)', () => {
+    const run = status('cs-dotnet-replay.invoke-inside.json')
+    const conditions = run.graph.nodes.filter((node) => node.kind === 'condition')
+    const takenOut = conditions.map((node) => run.graph.edges.filter((edge) => edge.from === node.id && run.overlay.takenEdges.includes(`${edge.from}->${edge.to}`)).map((edge) => edge.label))
+    assert.deepEqual(takenOut, [['no'], ['yes'], []])
+  })
+
+  it('should fail the run when a step started before the try fails and the function suspends in between', () => {
+    const run = status('cs-dotnet-replay.step-outside.json')
+    assert.equal(run.overlay.executionStatus, 'FAILED')
+    assert.equal(run.status('charge-card'), 'failed')
+    assert.equal(run.status('settle'), 'succeeded')
+    assert.equal(run.status('record-outcome'), 'notRun')
+  })
+})

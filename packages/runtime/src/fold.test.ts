@@ -59,7 +59,7 @@ describe('foldHistory on recorded histories', () => {
         if (tree.status !== 'RUNNING') {
           assert.ok(!['running', 'retrying', 'waiting', 'callback'].includes(node.status), `${node.kind} ${node.name ?? node.id} is ${node.status} in a ${tree.status} execution`)
         }
-        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second')) {
+        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second') && !file.includes('dotnet-replay')) {
           assert.equal(node.status, 'succeeded', `${node.kind} ${node.name ?? node.id} should have succeeded`)
         }
         if (node.kind === 'branch') assert.equal(walkRun(tree.root).find((n) => n.id === node.parentId)?.kind, 'parallel')
