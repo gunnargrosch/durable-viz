@@ -616,7 +616,7 @@ describe('PythonParser handler defaults and unreadable options', () => {
       graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
       [
         ['inherits', 'AtMostOncePerRetry', 'RetryPresets.none'],
-        ['own-retry', 'AtMostOncePerRetry', undefined],
+        ['own-retry', 'AtMostOncePerRetry', 'RetryPresets.default'],
         ['config-variable', undefined, undefined],
       ],
     )
@@ -2329,5 +2329,20 @@ describe('PythonParser virtual child context and retry strategy (DV-73, DV-75)',
   it('labels the strategy of a retry block, and leaves a block without one unlabelled', () => {
     assert.equal(byLabel('with-strategy')?.retryStrategy, 'create_retry_strategy')
     assert.equal(byLabel('default-strategy')?.retryStrategy, undefined)
+  })
+})
+
+describe('PythonParser the retry strategy of a step (DV-78)', () => {
+  it('reads the name in the step\'s own config, custom for a lambda, and nothing when there is none', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'python_step_retry_strategy.py'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.retryStrategy]),
+      [
+        ['preset', 'RetryPresets.none'],
+        ['factory', 'create_retry_strategy'],
+        ['inline', 'custom'],
+        ['none', undefined],
+      ],
+    )
   })
 })

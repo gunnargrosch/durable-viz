@@ -6,20 +6,20 @@
     "mode": "fail-second"
   },
   "execution": {
-    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-try-blocks:1/durable-execution/fail-second-1798848545157/34c09679-08ae-33b4-b694-dc5e11c0b128",
-    "DurableExecutionName": "fail-second-1798848545157",
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-try-blocks:2/durable-execution/fail-second-1798888591817/f79344ac-89c1-325e-b59f-2448856cb157",
+    "DurableExecutionName": "fail-second-1798888591817",
     "Status": "SUCCEEDED",
-    "Version": "1",
-    "StartTimestamp": "2027-01-02T00:09:05.488Z",
-    "EndTimestamp": "2027-01-02T00:09:08.524Z"
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T11:16:32.004Z",
+    "EndTimestamp": "2027-01-02T11:16:35.114Z"
   },
   "events": [
     {
       "EventType": "ExecutionStarted",
       "EventId": 1,
-      "Id": "34c09679-08ae-33b4-b694-dc5e11c0b128",
-      "Name": "fail-second-1798848545157",
-      "EventTimestamp": "2027-01-02T00:09:05.488Z",
+      "Id": "f79344ac-89c1-325e-b59f-2448856cb157",
+      "Name": "fail-second-1798888591817",
+      "EventTimestamp": "2027-01-02T11:16:32.004Z",
       "ExecutionStartedDetails": {
         "Input": {
           "Truncated": true
@@ -33,7 +33,7 @@
       "EventId": 2,
       "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
       "Name": "reserve-stock",
-      "EventTimestamp": "2027-01-02T00:09:07.810Z",
+      "EventTimestamp": "2027-01-02T11:16:34.467Z",
       "StepStartedDetails": {}
     },
     {
@@ -42,7 +42,7 @@
       "EventId": 3,
       "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
       "Name": "reserve-stock",
-      "EventTimestamp": "2027-01-02T00:09:08.034Z",
+      "EventTimestamp": "2027-01-02T11:16:34.686Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -58,7 +58,7 @@
       "EventId": 4,
       "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
       "Name": "charge-card",
-      "EventTimestamp": "2027-01-02T00:09:08.071Z",
+      "EventTimestamp": "2027-01-02T11:16:34.716Z",
       "StepStartedDetails": {}
     },
     {
@@ -67,7 +67,7 @@
       "EventId": 5,
       "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
       "Name": "charge-card",
-      "EventTimestamp": "2027-01-02T00:09:08.225Z",
+      "EventTimestamp": "2027-01-02T11:16:34.843Z",
       "StepFailedDetails": {
         "Error": {
           "Truncated": true
@@ -83,7 +83,7 @@
       "EventId": 6,
       "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
       "Name": "release-stock",
-      "EventTimestamp": "2027-01-02T00:09:08.255Z",
+      "EventTimestamp": "2027-01-02T11:16:34.877Z",
       "StepStartedDetails": {}
     },
     {
@@ -92,7 +92,7 @@
       "EventId": 7,
       "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
       "Name": "release-stock",
-      "EventTimestamp": "2027-01-02T00:09:08.281Z",
+      "EventTimestamp": "2027-01-02T11:16:34.897Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -108,7 +108,7 @@
       "EventId": 8,
       "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       "Name": "record-order",
-      "EventTimestamp": "2027-01-02T00:09:08.308Z",
+      "EventTimestamp": "2027-01-02T11:16:34.920Z",
       "StepStartedDetails": {}
     },
     {
@@ -117,7 +117,7 @@
       "EventId": 9,
       "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       "Name": "record-order",
-      "EventTimestamp": "2027-01-02T00:09:08.333Z",
+      "EventTimestamp": "2027-01-02T11:16:34.942Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -133,7 +133,7 @@
       "EventId": 10,
       "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
       "Name": "notify-customer",
-      "EventTimestamp": "2027-01-02T00:09:08.358Z",
+      "EventTimestamp": "2027-01-02T11:16:34.976Z",
       "StepStartedDetails": {}
     },
     {
@@ -142,7 +142,7 @@
       "EventId": 11,
       "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
       "Name": "notify-customer",
-      "EventTimestamp": "2027-01-02T00:09:08.386Z",
+      "EventTimestamp": "2027-01-02T11:16:35.000Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -158,7 +158,7 @@
       "EventId": 12,
       "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
       "Name": "finish",
-      "EventTimestamp": "2027-01-02T00:09:08.411Z",
+      "EventTimestamp": "2027-01-02T11:16:35.022Z",
       "StepStartedDetails": {}
     },
     {
@@ -167,7 +167,7 @@
       "EventId": 13,
       "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
       "Name": "finish",
-      "EventTimestamp": "2027-01-02T00:09:08.440Z",
+      "EventTimestamp": "2027-01-02T11:16:35.043Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -180,19 +180,19 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 14,
-      "EventTimestamp": "2027-01-02T00:09:08.524Z",
+      "EventTimestamp": "2027-01-02T11:16:35.114Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T00:09:05.544Z",
-        "EndTimestamp": "2027-01-02T00:09:08.519Z",
-        "RequestId": "69eb36a1-de77-4761-a5c6-e2b9e99cda71"
+        "StartTimestamp": "2027-01-02T11:16:32.051Z",
+        "EndTimestamp": "2027-01-02T11:16:35.110Z",
+        "RequestId": "cf7441b8-3761-41df-903a-fd0bbac6c804"
       }
     },
     {
       "EventType": "ExecutionSucceeded",
       "EventId": 15,
-      "Id": "34c09679-08ae-33b4-b694-dc5e11c0b128",
-      "Name": "fail-second-1798848545157",
-      "EventTimestamp": "2027-01-02T00:09:08.524Z",
+      "Id": "f79344ac-89c1-325e-b59f-2448856cb157",
+      "Name": "fail-second-1798888591817",
+      "EventTimestamp": "2027-01-02T11:16:35.114Z",
       "ExecutionSucceededDetails": {
         "Result": {
           "Truncated": true

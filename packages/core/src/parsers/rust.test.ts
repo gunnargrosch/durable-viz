@@ -106,7 +106,7 @@ describe('RustParser', () => {
   })
 
   it('parses parallel_mixed with BranchSet branches', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_parallel_mixed.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_parallel_mixed_old.rs'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)

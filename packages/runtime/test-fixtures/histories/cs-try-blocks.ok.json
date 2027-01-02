@@ -6,20 +6,20 @@
     "mode": "ok"
   },
   "execution": {
-    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-try-blocks:1/durable-execution/ok-1798848545157/7ba7c503-b54f-331d-bfd3-69c1e86e541a",
-    "DurableExecutionName": "ok-1798848545157",
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-try-blocks:2/durable-execution/ok-1798888591818/9b58108d-f31e-3e5c-b459-65196a9ee52d",
+    "DurableExecutionName": "ok-1798888591818",
     "Status": "SUCCEEDED",
-    "Version": "1",
-    "StartTimestamp": "2027-01-02T00:09:05.487Z",
-    "EndTimestamp": "2027-01-02T00:09:07.714Z"
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T11:16:32.006Z",
+    "EndTimestamp": "2027-01-02T11:16:34.844Z"
   },
   "events": [
     {
       "EventType": "ExecutionStarted",
       "EventId": 1,
-      "Id": "7ba7c503-b54f-331d-bfd3-69c1e86e541a",
-      "Name": "ok-1798848545157",
-      "EventTimestamp": "2027-01-02T00:09:05.487Z",
+      "Id": "9b58108d-f31e-3e5c-b459-65196a9ee52d",
+      "Name": "ok-1798888591818",
+      "EventTimestamp": "2027-01-02T11:16:32.006Z",
       "ExecutionStartedDetails": {
         "Input": {
           "Truncated": true
@@ -33,7 +33,7 @@
       "EventId": 2,
       "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
       "Name": "reserve-stock",
-      "EventTimestamp": "2027-01-02T00:09:07.275Z",
+      "EventTimestamp": "2027-01-02T11:16:34.318Z",
       "StepStartedDetails": {}
     },
     {
@@ -42,7 +42,7 @@
       "EventId": 3,
       "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
       "Name": "reserve-stock",
-      "EventTimestamp": "2027-01-02T00:09:07.444Z",
+      "EventTimestamp": "2027-01-02T11:16:34.522Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -58,7 +58,7 @@
       "EventId": 4,
       "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
       "Name": "charge-card",
-      "EventTimestamp": "2027-01-02T00:09:07.475Z",
+      "EventTimestamp": "2027-01-02T11:16:34.551Z",
       "StepStartedDetails": {}
     },
     {
@@ -67,7 +67,7 @@
       "EventId": 5,
       "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
       "Name": "charge-card",
-      "EventTimestamp": "2027-01-02T00:09:07.508Z",
+      "EventTimestamp": "2027-01-02T11:16:34.585Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -83,7 +83,7 @@
       "EventId": 6,
       "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
       "Name": "record-order",
-      "EventTimestamp": "2027-01-02T00:09:07.529Z",
+      "EventTimestamp": "2027-01-02T11:16:34.617Z",
       "StepStartedDetails": {}
     },
     {
@@ -92,7 +92,7 @@
       "EventId": 7,
       "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
       "Name": "record-order",
-      "EventTimestamp": "2027-01-02T00:09:07.551Z",
+      "EventTimestamp": "2027-01-02T11:16:34.643Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -108,7 +108,7 @@
       "EventId": 8,
       "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       "Name": "notify-customer",
-      "EventTimestamp": "2027-01-02T00:09:07.575Z",
+      "EventTimestamp": "2027-01-02T11:16:34.670Z",
       "StepStartedDetails": {}
     },
     {
@@ -117,7 +117,7 @@
       "EventId": 9,
       "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       "Name": "notify-customer",
-      "EventTimestamp": "2027-01-02T00:09:07.598Z",
+      "EventTimestamp": "2027-01-02T11:16:34.695Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -133,7 +133,7 @@
       "EventId": 10,
       "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
       "Name": "finish",
-      "EventTimestamp": "2027-01-02T00:09:07.621Z",
+      "EventTimestamp": "2027-01-02T11:16:34.722Z",
       "StepStartedDetails": {}
     },
     {
@@ -142,7 +142,7 @@
       "EventId": 11,
       "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
       "Name": "finish",
-      "EventTimestamp": "2027-01-02T00:09:07.644Z",
+      "EventTimestamp": "2027-01-02T11:16:34.752Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -155,19 +155,19 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 12,
-      "EventTimestamp": "2027-01-02T00:09:07.714Z",
+      "EventTimestamp": "2027-01-02T11:16:34.844Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T00:09:05.534Z",
-        "EndTimestamp": "2027-01-02T00:09:07.710Z",
-        "RequestId": "915b6da4-9b9d-4784-a282-3bea0e8836a8"
+        "StartTimestamp": "2027-01-02T11:16:32.056Z",
+        "EndTimestamp": "2027-01-02T11:16:34.841Z",
+        "RequestId": "06f49cfa-4ff2-4ccc-adc1-d38bd2debc9a"
       }
     },
     {
       "EventType": "ExecutionSucceeded",
       "EventId": 13,
-      "Id": "7ba7c503-b54f-331d-bfd3-69c1e86e541a",
-      "Name": "ok-1798848545157",
-      "EventTimestamp": "2027-01-02T00:09:07.714Z",
+      "Id": "9b58108d-f31e-3e5c-b459-65196a9ee52d",
+      "Name": "ok-1798888591818",
+      "EventTimestamp": "2027-01-02T11:16:34.844Z",
       "ExecutionSucceededDetails": {
         "Result": {
           "Truncated": true

@@ -2,17 +2,27 @@
 //!
 //! Run: npx durable-viz examples/order_parallel_mixed.rs --open
 
+use std::collections::HashMap;
+use std::time::Duration;
+
 use aws_durable_execution_sdk as durable;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+struct ApprovalResult {
+    approved: bool,
+}
 
 async fn handler(
-    event: serde_json::Value,
+    _event: serde_json::Value,
     ctx: durable::DurableContext,
 ) -> Result<serde_json::Value, durable::BoxError> {
+    // Each branch keeps its own result type, and into_result reads it back.
     let mut branches = durable::BranchSet::new();
 
     let profile = branches.add("load-profile", |child| async move {
         child
-            .step(|_| async { Ok("customer-1".to_owned()) })
+            .step(|_| async { Ok(HashMap::from([("customerId".to_owned(), "c-1".to_owned())])) })
             .name("load-profile")
             .sub_type(durable::OperationSubType::new("ProfileLookup").unwrap())
             .await
@@ -27,15 +37,36 @@ async fn handler(
             .map_err(Into::into)
     });
 
+    let reservation = branches.add("reserve-inventory", |child| async move {
+        child
+            .wait(Duration::from_secs(2))
+            .name("inventory-delay")
+            .await?;
+        child
+            .step(|_| async { Ok("reserved".to_owned()) })
+            .name("reserve-inventory")
+            .await
+            .map_err(Into::into)
+    });
+
     ctx.parallel_mixed(branches)
         .name("load-order")
-        .max_concurrency(2)
+        .max_concurrency(3)
+        .await?;
+
+    let customer = profile.into_result()?;
+    let count = order_count.into_result()?;
+    let inventory = reservation.into_result()?;
+
+    // The approval comes after the fan-out has finished.
+    ctx.wait_for_callback::<ApprovalResult>(|_step_ctx, _callback_id| async move { Ok(()) })
+        .name("manager-approval")
         .await?;
 
     Ok(serde_json::json!({
-        "customer": profile.into_result()?,
-        "orders": order_count.into_result()?,
-        "event": event,
+        "customer": customer["customerId"],
+        "orders": count,
+        "inventory": inventory,
     }))
 }
 

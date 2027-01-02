@@ -146,7 +146,7 @@ describe('GoParser', () => {
   })
 
   it('parses ParallelMixed with NewTypedBranch branches', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_parallel_mixed.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_parallel_mixed_old.go'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -442,7 +442,7 @@ describe('GoParser parallel and map branches', () => {
   })
 
   it('gives ParallelMixed branches a source line and no duplicated top-level steps', () => {
-    const mixed = parser.parseFile(resolve(examplesDir, 'order_parallel_mixed.go'))
+    const mixed = parser.parseFile(resolve(fixturesDir, 'go_order_parallel_mixed_old.go'))
     const node = mixed.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(node?.branches?.map((b) => b.name), ['load-profile', 'count-orders', 'reserve-inventory'])
     assert.ok(node?.branches?.every((b) => b.nodes.every((n) => n.sourceLine)))

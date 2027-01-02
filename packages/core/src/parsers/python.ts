@@ -2119,6 +2119,7 @@ function extractNodes(
           if (config.stepSemantics) node.stepSemantics = config.stepSemantics
           if (config.semanticsExplicit || config.opaqueConfig) node.semanticsExplicit = true
           if (config.retryExplicit || config.opaqueConfig) node.retryExplicit = true
+          if (config.retryStrategy) node.retryStrategy = config.retryStrategy
           if (config.subType) node.subType = config.subType
           if (callCanPause(lines, i, source)) node.pauses = true
         }
@@ -2286,6 +2287,8 @@ interface PythonConfigFlags {
   semanticsExplicit?: boolean
   /** The call sets its own `retry_strategy`. */
   retryExplicit?: boolean
+  /** The label of the call's own `retry_strategy`: a name, or `custom` for a lambda (DV-78). */
+  retryStrategy?: string
   /** The call takes a config the parser cannot read (a variable, `**kwargs`), so handler defaults must not apply. */
   opaqueConfig?: boolean
   tenantId?: string
@@ -2338,6 +2341,8 @@ function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlag
   }
 
   if (/["']?\bretry_strategy["']?\s*[=:]/.test(searchText)) flags.retryExplicit = true
+  const retry = searchText.match(/["']?\bretry_strategy["']?\s*[=:]\s*([A-Za-z_][\w.]*)/)?.[1]
+  if (retry) flags.retryStrategy = retry === 'lambda' ? 'custom' : retry
   if (/\*\*\w/.test(searchText) || /\bconfig\s*=\s*(?!None\b)(?!\{)(?![A-Za-z_][\w.]*\s*\()/.test(searchText)) flags.opaqueConfig = true
 
   const tenant = searchText.match(/["']?\s*tenant_id\s*["']?\s*[=:]\s*["']([^"']+)["']/)

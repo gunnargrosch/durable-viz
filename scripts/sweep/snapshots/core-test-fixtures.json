@@ -4661,6 +4661,21 @@
     "waitForCondition:poll > condition:input.containsKey(\"notify\")"
    ]
   },
+  "JavaStepRetryStrategy.java": {
+   "nodes": [
+    "start:Start",
+    "step:inline",
+    "step:by-variable",
+    "step:none",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:inline",
+    "step:by-variable > step:none",
+    "step:inline > step:by-variable",
+    "step:none > end:End"
+   ]
+  },
   "JavaStepSemantics.java": {
    "nodes": [
     "start:Start",
@@ -7166,6 +7181,48 @@
   },
   "go_no_entry.go": {
    "error": "No durable.Start() entry point found in <file>"
+  },
+  "go_order_parallel_mixed_old.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:load-order",
+     "branches": [
+      {
+       "branch": "load-profile",
+       "nodes": [
+        "step:load-profile"
+       ]
+      },
+      {
+       "branch": "count-orders",
+       "nodes": [
+        "step:count-orders"
+       ]
+      },
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "wait:inventory-delay",
+        "step:reserve-inventory"
+       ]
+      }
+     ]
+    },
+    "waitForCallback:manager-approval",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:load-order > step:count-orders",
+    "parallel:load-order > step:load-profile",
+    "parallel:load-order > wait:inventory-delay [reserve-inventory]",
+    "start:Start > parallel:load-order",
+    "step:count-orders > waitForCallback:manager-approval",
+    "step:load-profile > waitForCallback:manager-approval",
+    "step:reserve-inventory > waitForCallback:manager-approval",
+    "wait:inventory-delay > step:reserve-inventory",
+    "waitForCallback:manager-approval > end:End"
+   ]
   },
   "go_order_workflow_config_old.go": {
    "nodes": [
@@ -10364,6 +10421,23 @@
     "step:work > loop:loop: more_work [next] ~back"
    ]
   },
+  "python_step_retry_strategy.py": {
+   "nodes": [
+    "start:Start",
+    "step:preset",
+    "step:factory",
+    "step:inline",
+    "step:none",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:preset",
+    "step:factory > step:inline",
+    "step:inline > step:none",
+    "step:none > end:End",
+    "step:preset > step:factory"
+   ]
+  },
   "python_step_semantics.py": {
    "nodes": [
     "start:Start",
@@ -12091,6 +12165,36 @@
     "step:score-risk > step:record"
    ]
   },
+  "rust_order_parallel_mixed_old.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:load-order",
+     "branches": [
+      {
+       "branch": "load-profile",
+       "nodes": [
+        "step:load-profile"
+       ]
+      },
+      {
+       "branch": "count-orders",
+       "nodes": [
+        "step:count-orders"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:load-order > step:count-orders",
+    "parallel:load-order > step:load-profile",
+    "start:Start > parallel:load-order",
+    "step:count-orders > end:End",
+    "step:load-profile > end:End"
+   ]
+  },
   "rust_order_workflow_config_old.rs": {
    "nodes": [
     "start:Start",
@@ -13707,6 +13811,25 @@
     "runInChildContext:payment > step:ship",
     "start:Start > promiseAll:started together",
     "step:ship > end:End"
+   ]
+  },
+  "typescript_step_retry_strategy.ts": {
+   "nodes": [
+    "start:Start",
+    "step:inline",
+    "step:inline-async",
+    "step:inline-function",
+    "step:by-name",
+    "step:none",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:inline",
+    "step:by-name > step:none",
+    "step:inline > step:inline-async",
+    "step:inline-async > step:inline-function",
+    "step:inline-function > step:by-name",
+    "step:none > end:End"
    ]
   },
   "typescript_step_semantics.ts": {

@@ -24,7 +24,7 @@ public class Function
 
     private async Task<Output> Workflow(Input input, IDurableContext ctx)
     {
-        // The second step fails, and the catch compensates. The step doesn't retry.
+        // The second step fails, and the typed clause compensates. The step doesn't retry.
         try
         {
             await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; return "reserved"; }, name: "reserve-stock");
@@ -35,9 +35,13 @@ public class Function
                 return "charged";
             }, name: "charge-card", config: new StepConfig { RetryStrategy = RetryStrategy.None });
         }
-        catch (Exception)
+        catch (StepException)
         {
             await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; return "released"; }, name: "release-stock");
+        }
+        catch (Exception)
+        {
+            await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; return "cancelled"; }, name: "cancel-order");
         }
 
         await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; return "recorded"; }, name: "record-order");
@@ -52,7 +56,7 @@ public class Function
                 return "notified";
             }, name: "notify-customer", config: new StepConfig { RetryStrategy = RetryStrategy.None });
         }
-        catch (Exception)
+        catch (StepException)
         {
             throw;
         }

@@ -498,6 +498,7 @@
     "step:reserve-stock",
     "step:charge-card",
     "step:release-stock",
+    "step:cancel-order",
     "step:record-order",
     "try:try",
     "step:notify-customer",
@@ -506,15 +507,17 @@
    ],
    "edges": [
     "start:Start > try:try",
+    "step:cancel-order > step:record-order",
     "step:charge-card > step:record-order",
     "step:finish > end:End",
     "step:notify-customer > step:finish",
     "step:record-order > try:try",
     "step:release-stock > step:record-order",
     "step:reserve-stock > step:charge-card",
-    "try:try > end:End [Exception]",
+    "try:try > end:End [StepException]",
+    "try:try > step:cancel-order [Exception]",
     "try:try > step:notify-customer",
-    "try:try > step:release-stock [Exception]",
+    "try:try > step:release-stock [StepException]",
     "try:try > step:reserve-stock"
    ]
   },
@@ -1179,17 +1182,29 @@
        "nodes": [
         "step:count-orders"
        ]
+      },
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "wait:inventory-delay",
+        "step:reserve-inventory"
+       ]
       }
      ]
     },
+    "waitForCallback:manager-approval",
     "end:End"
    ],
    "edges": [
     "parallel:load-order > step:count-orders",
     "parallel:load-order > step:load-profile",
+    "parallel:load-order > wait:inventory-delay [reserve-inventory]",
     "start:Start > parallel:load-order",
-    "step:count-orders > end:End",
-    "step:load-profile > end:End"
+    "step:count-orders > waitForCallback:manager-approval",
+    "step:load-profile > waitForCallback:manager-approval",
+    "step:reserve-inventory > waitForCallback:manager-approval",
+    "wait:inventory-delay > step:reserve-inventory",
+    "waitForCallback:manager-approval > end:End"
    ]
   },
   "order_workflow.go": {

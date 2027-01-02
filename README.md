@@ -623,18 +623,18 @@ The `examples/` directory contains sample handlers for each language:
 | `OrderParallel.cs` | C# | step, parallel of four invokes, step |
 | `OrderWorkflowConfig.cs` | C# | step, map, invoke, runInChildContext, waitForCondition, createCallback, Task.WhenAll, config features (no retry block in the .NET SDK) |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
-| `TryBlocks.cs` | C# | step, try/catch drawn as a group with error edges |
+| `TryBlocks.cs` | C# | step, try/catch with typed and bare clauses |
 | `StartedTogether.cs` | C# | step, wait, runInChildContext started together and awaited one at a time |
 | `order_workflow.rs` | Rust | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.rs` | Rust | step, parallel of four invokes, step |
 | `order_workflow_config.rs` | Rust | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, try_join_all, config features |
-| `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet, step, subtypes |
+| `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet (step, wait, step branches), waitForCallback, step subtype |
 | `order_batch_loop.rs` | Rust | step, wait, waitForCallback, condition, loop |
 | `started_together.rs` | Rust | step, wait, child context started with `.spawn()` and awaited one at a time |
 | `order_workflow.go` | Go | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.go` | Go | step, parallel of four invokes, step |
 | `order_workflow_config.go` | Go | step, map, invoke, RunInChildContext, Retry, WaitForCondition, CreateCallback, Join, config features |
-| `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch, step, wait, waitForCallback, subtypes |
+| `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch (step, wait, step branches), waitForCallback, step subtype |
 | `order_batch_loop.go` | Go | step, wait, waitForCallback, condition, loop |
 | `started_together.go` | Go | StepAsync, WaitAsync, RunInChildContextAsync started together |
 
