@@ -1224,6 +1224,58 @@ function readIfChain(
   return chain
 }
 
+/** The label on a statement (`sw: switch (...)`), or undefined. */
+function labelOf(statement: Node): string | undefined {
+  const parent = statement.getParent()
+  return parent && Node.isLabeledStatement(parent) ? parent.getLabel().getText() : undefined
+}
+
+/**
+ * The statements of an `if (x) { ...; break }` with no else whose `break` leaves the enclosing `switch` or
+ * labeled block (`label`, or a plain `break` when `plainBreak` is set), without the break. Otherwise undefined.
+ */
+function leavingIf(node: Node, label: string | undefined, plainBreak: boolean): Node[] | undefined {
+  if (!Node.isIfStatement(node) || node.getElseStatement()) return undefined
+  const then = node.getThenStatement()
+  const list = Node.isBlock(then) ? then.getStatements() : [then]
+  const last = list[list.length - 1]
+  if (!last || !Node.isBreakStatement(last)) return undefined
+  const named = last.getLabel()?.getText()
+  if (named === undefined ? !plainBreak : named !== label) return undefined
+  return list.slice(0, -1)
+}
+
+/**
+ * Read statements of a `switch` case or a labeled block in which an `if (x) { ...; break }` leaves the
+ * statement (DV-55, DV-52). What follows that `if` runs only when `x` is false: it is the "no" side, or
+ * for a guard with no durable work the "yes" side of `!x`. Read again for any later such `if`.
+ */
+function readLeavingGuards(
+  statements: Node[],
+  label: string | undefined,
+  plainBreak: boolean,
+  extractClause: (body: Node | Node[]) => { nodes: WorkflowNode[] },
+): { nodes: WorkflowNode[]; guarded: boolean } {
+  const at = statements.findIndex((node) => leavingIf(node, label, plainBreak) !== undefined)
+  if (at < 0) return { nodes: extractClause(statements).nodes, guarded: false }
+  const guard = statements[at] as IfStatement
+  const before = extractClause(statements.slice(0, at)).nodes
+  const test = extractClause([guard.getExpression()]).nodes
+  const rest = statements.slice(at + 1)
+  const then = extractClause(leavingIf(guard, label, plainBreak) as Node[]).nodes
+  const after = readLeavingGuards(rest, label, plainBreak, extractClause).nodes
+  const text = conditionLabel(guard.getExpression())
+  const chain: Clause[] = []
+  if (then.length > 0) {
+    chain.push({ kind: 'if', condition: text, nodes: then, line: lineOf(guard) })
+    if (after.length > 0) chain.push({ kind: 'else', nodes: after, end: endOfStatements(rest), line: lineOf(guard) })
+  } else {
+    const negated = /^[\w$.?]+$/.test(text) ? `!${text}` : `!(${text})`
+    chain.push({ kind: 'if', condition: negated, nodes: after, end: endOfStatements(rest), line: lineOf(guard) })
+  }
+  return { nodes: [...before, ...test, ...emitClauseChain(chain)], guarded: true }
+}
+
 /**
  * Read a `switch` as a chain: each case (or run of empty cases that share a body) is a condition on
  * the value, and `default` is the `else`. A case that ends with `break` rejoins the flow after the
@@ -1241,32 +1293,8 @@ function readSwitch(
   const pre = extractClause([statement.getExpression()]).nodes
   const inSource: Array<{ entry: Clause; statements: Node[] }> = []
 
-  /** An `if (x) break` with no else: the case goes on only when `x` is false. */
-  const breakGuard = (node: Node): IfStatement | undefined => {
-    if (!Node.isIfStatement(node) || node.getElseStatement()) return undefined
-    const then = node.getThenStatement()
-    const inner = Node.isBlock(then) && then.getStatements().length === 1 ? then.getStatements()[0] : then
-    return Node.isBreakStatement(inner) && !inner.getLabel() ? node : undefined
-  }
-  /**
-   * The nodes of a case's statements. An `if (x) break` in them leaves the switch, so what follows it is the
-   * "yes" side of `if (!x)` (DV-55), read again for any later break guard.
-   */
-  const caseNodes = (statements: Node[]): { nodes: WorkflowNode[]; guarded: boolean } => {
-    const at = statements.findIndex((node) => breakGuard(node))
-    if (at < 0) return { nodes: extractClause(statements).nodes, guarded: false }
-    const guard = breakGuard(statements[at]) as IfStatement
-    const before = extractClause(statements.slice(0, at)).nodes
-    const test = extractClause([guard.getExpression()]).nodes
-    const rest = statements.slice(at + 1)
-    const after = caseNodes(rest).nodes
-    const text = conditionLabel(guard.getExpression())
-    const label = /^[\w$.?]+$/.test(text) ? `!${text}` : `!(${text})`
-    return {
-      nodes: [...before, ...test, ...emitClauseChain([{ kind: 'if', condition: label, nodes: after, end: endOfStatements(rest), line: lineOf(guard) }])],
-      guarded: true,
-    }
-  }
+  const switchLabel = labelOf(statement)
+  const caseNodes = (statements: Node[]) => readLeavingGuards(statements, switchLabel, true, extractClause)
   for (const clause of statement.getClauses()) {
     if (Node.isCaseClause(clause)) labels.push(`${subject} === ${conditionLabel(clause.getExpression())}`)
     else hasDefault = true
@@ -1740,6 +1768,15 @@ function extractFromBlock(
       continue
     }
 
+    // `blk: { ... if (x) break blk ... }`: what follows the `if` runs only when `x` is false (DV-52)
+    if (Node.isBlock(stmt) && Node.isLabeledStatement(stmt.getParent())) {
+      const read = readLeavingGuards(stmt.getStatements(), labelOf(stmt), false, extractClause)
+      if (read.guarded) {
+        nodes.push(...read.nodes)
+        continue
+      }
+    }
+
     // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
       const clauses = readIfChain(stmt as IfStatement, extractClause)
@@ -1793,6 +1830,11 @@ function extractFromBlock(
       // The finally block is drawn once, after the clauses (`finallyCount`): a return or throw in the block or
       // a catch goes through it before the run ends (DV-60).
       const finallyCount = finallyNodes.length > 0 ? { finallyCount: finallyNodes.length } : {}
+      // A finally that ends with `return` or `throw` overrides the path: its last unit ends the run on every path.
+      const finallyEnds = finallyBlock && finallyNodes.length > 0 ? endOfBody(finallyBlock) : undefined
+      const markFinally = () => {
+        if (finallyEnds) markRangeEnd(finallyNodes, finallyEnds.end, finallyEnds.throws, finallyEnds.depth)
+      }
 
       if (tryNodes.length > 0 && catchClause && catchBlock) {
         // Any operation in the try block can fail into the catch (DV-38): a try node groups the block.
@@ -1808,6 +1850,7 @@ function extractFromBlock(
             if (catchEnds.depth) clause.jumpDepth = catchEnds.depth
           }
         }
+        markFinally()
         nodes.push({
           id: nextId('try'),
           kind: 'try',
@@ -1824,6 +1867,7 @@ function extractFromBlock(
         const leaves = tryNodes.some((node) => node.exits || node.thenExits || node.elseReturns)
         if (finallyNodes.length > 0 && leaves) {
           if (tryEnds) markRangeEnd(tryNodes, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          markFinally()
           nodes.push({
             id: nextId('try'),
             kind: 'try',
@@ -1835,21 +1879,44 @@ function extractFromBlock(
           }, ...tryNodes, ...finallyNodes)
         } else {
           const flat = [...tryNodes, ...finallyNodes]
-          if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          if (finallyEnds) markFinally()
+          else if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
           nodes.push(...flat)
         }
       } else if (catchClause && catchBlock && catchNodes.length > 0) {
         // A try with no durable work but a catch with work: the catch stays a branch, so its operations are drawn.
-        // There is no try node to carry the finally block, so a catch that ends the run gets its own copy of it.
-        nodes.push(...emitClauseChain([{
-          kind: 'catch',
-          condition: 'on error',
-          nodes: catchEnds && finallyNodes.length > 0 ? [...catchNodes, ...extractClause(finallyBlock!).nodes] : catchNodes,
-          end: catchEnds,
-          line: lineOf(catchClause),
-        }]))
-        nodes.push(...finallyNodes)
+        const chain = emitClauseChain([{ kind: 'catch', condition: 'on error', nodes: catchNodes, end: catchEnds, line: lineOf(catchClause) }])
+        if (finallyNodes.length > 0 && (catchEnds || tryEnds)) {
+          // A path that leaves (return, throw, continue, break) has to go through the finally, and a path that
+          // doesn't carries on past it: one finally, drawn once. There is no try block to group, so a try
+          // node (`catches: []`) holds the "on error" condition and the catch as its block, and its `no` side
+          // is the try block that ran without error.
+          const cond = chain[0]
+          if (tryEnds) {
+            if (tryEnds.end === 'exit') {
+              cond.elseReturns = true
+              if (tryEnds.throws) cond.elseThrows = true
+            } else {
+              cond.elseJump = tryEnds.end
+              if (tryEnds.depth) cond.jumpDepth = tryEnds.depth
+            }
+          }
+          markFinally()
+          nodes.push({
+            id: nextId('try'),
+            kind: 'try',
+            label: 'try',
+            bodyCount: chain.length,
+            catches: [],
+            ...finallyCount,
+            sourceLine: lineOf(tryStmt),
+          }, ...chain, ...finallyNodes)
+        } else {
+          markFinally()
+          nodes.push(...chain, ...finallyNodes)
+        }
       } else {
+        markFinally()
         nodes.push(...finallyNodes)
       }
       continue

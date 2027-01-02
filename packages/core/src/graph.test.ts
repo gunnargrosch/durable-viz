@@ -438,3 +438,15 @@ describe('a parallel that ends its branch (DV-52)', () => {
     assert.ok(describeEdges(buildEdges([start, par({}), makeNode('after'), end])).includes('b>end'))
   })
 })
+
+describe('a continue or break out of a try with a finally (DV-60)', () => {
+  it('should go through the finally, then to the loop', () => {
+    const tryNode = makeNode('try', 'try', { label: 'try', bodyCount: 2, catches: [{ label: 'error', count: 1 }], finallyCount: 1 })
+    const guard = makeNode('guard', 'condition', { thenExits: true, loopJump: 'continue' })
+    const nodes = [start, loopNode('loop', 6), tryNode, guard, makeNode('a'), makeNode('c'), makeNode('fin'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.ok(edges.includes('guard>fin:yes'))
+    assert.ok(edges.includes('fin>loop:next~back'))
+    assert.ok(edges.includes('fin>after'))
+  })
+})

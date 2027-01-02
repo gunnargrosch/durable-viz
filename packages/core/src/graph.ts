@@ -516,6 +516,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   const finallyExits = new Set<number>()
   // Edges into a finally made by a return or throw, as opposed to the normal way out of the try.
   const exitEdgesIntoFinally = new Set<WorkflowEdge>()
+  // Jumps that went into a finally, to be carried on from its last node, and the nodes they came from.
+  const finallyJumps = new Map<string, { from: number; flow: { target: WorkflowNode; back: boolean }; label?: string }>()
+  const jumpSources = new Set<string>()
 
   for (let i = 0; i < nodes.length; i++) {
     if (nodes[i].kind === 'condition' && nodes[i].thenExits) {
@@ -641,8 +644,16 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     // A labeled jump to an outer loop climbs one enclosing loop per level (DV-52).
     for (let level = 0; level < depth && loop >= 0; level++) loop = enclosingLoop(loop)
     if (loop < 0) return undefined
-    if (jump === 'continue') return { target: nodes[loop], back: true }
-    return flowAfter(loopEnds.get(loop) as number, loop) ?? (endNode ? { target: endNode, back: false } : undefined)
+    const flow = jump === 'continue'
+      ? { target: nodes[loop], back: true }
+      : flowAfter(loopEnds.get(loop) as number, loop) ?? (endNode ? { target: endNode, back: false } : undefined)
+    // A jump out of a try with a finally, inside the loop, goes through the finally first (DV-60).
+    let cover: (typeof finallies)[number] | undefined
+    for (const f of finallies) if (f.first > loop && f.first <= index && index <= f.last && (!cover || f.first > cover.first)) cover = f
+    if (!cover || !flow || !nodes[cover.finallyStart]) return flow
+    finallyJumps.set(`${cover.finallyEnd}|${flow.target.id}`, { from: cover.finallyEnd, flow, label: jump === 'break' ? 'break' : undefined })
+    jumpSources.add(nodes[index].id)
+    return { target: nodes[cover.finallyStart], back: false }
   }
 
   const pushFlowEdge = (from: WorkflowNode, flow: { target: WorkflowNode; back: boolean } | undefined, label?: string) => {
@@ -812,17 +823,24 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     }
   }
 
+  // A jump that went through a finally carries on from its last node (DV-60).
+  for (const { from, flow, label } of finallyJumps.values()) {
+    if (!edges.some((edge) => edge.from === nodes[from].id && edge.to === flow.target.id)) pushFlowEdge(nodes[from], flow, label)
+  }
   // A finally that a return or throw went through ends the run after it too (DV-60). When every way
   // into it is a return or throw, it doesn't go on to what follows the try.
   for (const f of finallies) {
-    if (!finallyExits.has(f.finallyEnd)) continue
+    const jumpedThrough = [...finallyJumps.values()].filter((jump) => jump.from === f.finallyEnd)
+    if (!finallyExits.has(f.finallyEnd) && jumpedThrough.length === 0) continue
     const last = nodes[f.finallyEnd]
     if (!last || !endNode || last.id === endNode.id) continue
     const into = edges.filter((edge) => edge.to === nodes[f.finallyStart].id)
-    if (into.length > 0 && into.every((edge) => exitEdgesIntoFinally.has(edge))) {
-      for (let k = edges.length - 1; k >= 0; k--) if (edges[k].from === last.id && edges[k].to !== endNode.id) edges.splice(k, 1)
+    if (into.length > 0 && into.every((edge) => exitEdgesIntoFinally.has(edge) || jumpSources.has(edge.from))) {
+      // Only returns, throws and jumps reach it: keep just their ways on.
+      const keep = new Set([endNode.id, ...jumpedThrough.map((jump) => jump.flow.target.id)])
+      for (let k = edges.length - 1; k >= 0; k--) if (edges[k].from === last.id && !keep.has(edges[k].to)) edges.splice(k, 1)
     }
-    if (!edges.some((edge) => edge.from === last.id && edge.to === endNode.id)) edges.push({ from: last.id, to: endNode.id })
+    if (finallyExits.has(f.finallyEnd) && !edges.some((edge) => edge.from === last.id && edge.to === endNode.id)) edges.push({ from: last.id, to: endNode.id })
   }
 
   // The last node has no node after it. At the top level it's End. In a child context, a branch
