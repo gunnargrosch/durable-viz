@@ -1,5 +1,6 @@
 // Recording-only handler for DV-18: where the .NET SDK throws a failed operation's error after
-// the function suspends and replays. The input's Mode picks the case. Each case names its
+// the function suspends and replays (https://github.com/aws/aws-lambda-dotnet/issues/2650).
+// The input's Mode picks the case. Each case names its
 // operations apart: the history can't tell two operations with the same name in different
 // branches apart, so the overlay would match both to the first. Not part of ../examples.
 
