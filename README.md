@@ -59,32 +59,29 @@ npx durable-viz examples/microvm.ts --open
 npx durable-viz examples/agentcore.ts --open
 npx durable-viz examples/ai.ts --open
 npx durable-viz examples/order-batch-loop.ts --open
-npx durable-viz examples/order_workflow_otel.ts --open
+npx durable-viz examples/order-workflow-otel.ts --open
 
 # Python
 npx durable-viz examples/order_workflow.py --open
 npx durable-viz examples/order_parallel.py --open
-npx durable-viz examples/order_processor.py --open
 npx durable-viz examples/microvm.py --open
 npx durable-viz examples/agentcore.py --open
 npx durable-viz examples/ai.py --open
 npx durable-viz examples/order_workflow_config.py --open
 npx durable-viz examples/order_batch_loop.py --open
-npx durable-viz examples/order_processor_otel.py --open
+npx durable-viz examples/order_workflow_otel.py --open
 
 # Java
 npx durable-viz examples/OrderWorkflow.java --open
 npx durable-viz examples/OrderParallel.java --open
-npx durable-viz examples/OrderProcessor.java --open
 npx durable-viz examples/OrderWorkflowConfig.java --open
 npx durable-viz examples/OrderBatchLoop.java --open
-npx durable-viz examples/OrderProcessorOtel.java --open
+npx durable-viz examples/OrderWorkflowOtel.java --open
 
 # C# (.NET)
 npx durable-viz examples/OrderWorkflow.cs --open
 npx durable-viz examples/OrderParallel.cs --open
 npx durable-viz examples/OrderWorkflowConfig.cs --open
-npx durable-viz examples/OrderProcessor.cs --open
 npx durable-viz examples/OrderBatchLoop.cs --open
 
 # Rust
@@ -603,30 +600,27 @@ The `examples/` directory contains sample handlers for each language:
 | `agentcore.ts` | TypeScript | agentcore, agentcoreSession, session.invoke, wait |
 | `ai.ts` | TypeScript | decider and llm steps |
 | `order-batch-loop.ts` | TypeScript | step, wait, waitForCallback, condition, loop |
-| `order_workflow_otel.ts` | TypeScript | step, waitForCallback, OTel plugin registration |
+| `order-workflow-otel.ts` | TypeScript | step, waitForCallback, step, OTel plugin registration |
 | `try-blocks.ts` | TypeScript | step, try/catch drawn as a group with error edges |
 | `started-together.ts` | TypeScript | step, wait, runInChildContext started together and awaited one at a time |
 | `order_workflow.py` | Python | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.py` | Python | step, parallel of four invokes, step |
-| `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
 | `order_workflow_config.py` | Python | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, config features (no combinator in the Python SDK) |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
 | `agentcore.py` | Python | agentcore, agentcore_session, session.invoke, wait |
 | `ai.py` | Python | decider and llm steps |
 | `order_batch_loop.py` | Python | step, wait, waitForCallback, condition, loop |
-| `order_processor_otel.py` | Python | step, waitForCallback, OTel plugin registration |
+| `order_workflow_otel.py` | Python | step, waitForCallback, step, OTel plugin registration |
 | `try_blocks.py` | Python | step, try/except with typed and bare clauses |
 | `OrderWorkflow.java` | Java | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderParallel.java` | Java | step, parallel of four invokes, step |
-| `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderWorkflowConfig.java` | Java | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, allOf, config features (no subtype option in the Java SDK) |
 | `OrderBatchLoop.java` | Java | step, wait, waitForCallback, condition, loop |
-| `OrderProcessorOtel.java` | Java | step, wait, waitForCallback, OTel plugin registration |
+| `OrderWorkflowOtel.java` | Java | step, waitForCallback, step, OTel plugin registration |
 | `TryBlocks.java` | Java | step, try/catch with typed and bare clauses |
 | `StartedTogether.java` | Java | stepAsync, waitAsync, runInChildContextAsync started together |
 | `OrderWorkflow.cs` | C# | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderParallel.cs` | C# | step, parallel of four invokes, step |
-| `OrderProcessor.cs` | C# | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderWorkflowConfig.cs` | C# | step, map, invoke, runInChildContext, waitForCondition, createCallback, Task.WhenAll, config features (no retry block in the .NET SDK) |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
 | `TryBlocks.cs` | C# | step, try/catch drawn as a group with error edges |

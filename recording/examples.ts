@@ -110,9 +110,22 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
-    file: 'order_workflow_otel.ts',
+    file: 'order-workflow-otel.ts',
     runtime: 'typescript',
     resource: 'TsOrderWorkflowOtel',
+    cases: [{ name: 'standard', input: { orderId: 'ord-1001' } }],
+  },
+  {
+    file: 'order_workflow_otel.py',
+    runtime: 'python',
+    resource: 'PyOrderWorkflowOtel',
+    cases: [{ name: 'standard', input: { orderId: 'ord-1001' } }],
+  },
+  {
+    file: 'OrderWorkflowOtel.java',
+    runtime: 'java',
+    resource: 'JavaOrderWorkflowOtel',
+    handler: 'com.example.orders.OrderWorkflowOtel',
     cases: [{ name: 'standard', input: { orderId: 'ord-1001' } }],
   },
   {
@@ -283,21 +296,6 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
-    file: 'order_processor.py',
-    runtime: 'python',
-    resource: 'PyOrderProcessor',
-    cases: [
-      { name: 'standard', input: { order_id: 'ord-1001', amount: 120, email: 'buyer@example.com' } },
-      { name: 'approved', input: { order_id: 'ord-1002', amount: 15000, email: 'buyer@example.com' } },
-    ],
-  },
-  {
-    file: 'order_processor_otel.py',
-    runtime: 'python',
-    resource: 'PyOrderProcessorOtel',
-    cases: [{ name: 'standard', input: { order_id: 'ord-1001' } }],
-  },
-  {
     file: 'order_workflow_config.py',
     runtime: 'python',
     resource: 'PyOrderWorkflowConfig',
@@ -355,16 +353,6 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
-    file: 'OrderProcessor.cs',
-    runtime: 'csharp',
-    resource: 'CsOrderProcessor',
-    handler: 'OrderProcessor::OrderProcessor.Function::Handler',
-    cases: [
-      { name: 'standard', input: { OrderId: 'ord-1001', Items: ['book'], Total: 120 } },
-      { name: 'rejected', input: { OrderId: 'ord-1002', Items: ['tv'], Total: 15000 }, callbacks: 'reject' },
-    ],
-  },
-  {
     file: 'OrderParallel.cs',
     runtime: 'csharp',
     resource: 'CsOrderParallel',
@@ -400,16 +388,6 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
-    file: 'OrderProcessor.java',
-    runtime: 'java',
-    resource: 'JavaOrderProcessor',
-    handler: 'com.example.orders.OrderProcessor',
-    cases: [
-      { name: 'standard', input: { id: 'ord-1001', total: 120 } },
-      { name: 'approved', input: { id: 'ord-1002', total: 15000 } },
-    ],
-  },
-  {
     file: 'OrderParallel.java',
     runtime: 'java',
     resource: 'JavaOrderParallel',
@@ -432,13 +410,6 @@ export const EXAMPLES: Example[] = [
       { name: 'standard', input: order },
       { name: 'callback-failed', input: order, callbacks: 'fail' },
     ],
-  },
-  {
-    file: 'OrderProcessorOtel.java',
-    runtime: 'java',
-    resource: 'JavaOrderProcessorOtel',
-    handler: 'com.example.orders.OrderProcessorOtel',
-    cases: [{ name: 'standard', input: { id: 'ord-1001' } }],
   },
   {
     file: 'order_workflow.rs',

@@ -9,14 +9,13 @@ import { buildEdges } from '../graph.js'
 import type { WorkflowNode } from '../graph.js'
 
 const parser = new JavaParser()
-const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('JavaParser', () => {
   it('parses the OrderProcessor example', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
-    assert.equal(graph.name, 'OrderProcessor')
+    assert.equal(graph.name, 'JavaOrderProcessorOld')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -30,7 +29,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts step names from string literals', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     const stepLabels = graph.nodes
       .filter((n) => n.kind === 'step')
@@ -41,7 +40,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts invoke target', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke')
     assert.ok(invoke)
@@ -49,7 +48,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts parallel branches', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel)
@@ -63,7 +62,7 @@ describe('JavaParser', () => {
   })
 
   it('detects condition with waitForCallback', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition)
@@ -75,7 +74,7 @@ describe('JavaParser', () => {
   })
 
   it('includes source line numbers', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     const nodesWithLines = graph.nodes.filter((n) => n.sourceLine != null)
     assert.ok(nodesWithLines.length >= 5, `Expected at least 5 nodes with source lines, got ${nodesWithLines.length}`)
@@ -121,7 +120,7 @@ describe('JavaParser', () => {
   })
 
   it('generates valid edges', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
 
     assert.ok(graph.edges.length > 0)
 
@@ -134,7 +133,7 @@ describe('JavaParser', () => {
 
   it('throws for non-durable files', () => {
     assert.throws(
-      () => parser.parseFile(resolve(examplesDir, 'order_processor.py')),
+      () => parser.parseFile(resolve(fixturesDir, 'order_processor_old.py')),
       /No DurableHandler/
     )
   })
@@ -371,7 +370,7 @@ describe('JavaParser parallel and map branches', () => {
   })
 
   it('shows the steps inside the branches of the OrderProcessor example', () => {
-    const order = parser.parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const order = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
     const orderParallel = order.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(orderParallel?.branches?.map((b) => b.nodes.map((n) => n.label)), [['reserve'], ['charge']])
     assert.ok(!order.nodes.some((n) => n.label === 'reserve' || n.label === 'charge'))

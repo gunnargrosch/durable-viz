@@ -164,7 +164,7 @@ describe('RustParser', () => {
 
   it('throws for non-durable files', () => {
     assert.throws(
-      () => parser.parseFile(resolve(examplesDir, 'order_processor.py')),
+      () => parser.parseFile(resolve(fixturesDir, 'order_processor_old.py')),
       /No .*run\(\) entry point/
     )
   })

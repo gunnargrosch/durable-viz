@@ -1,25 +1,25 @@
 {
-  "example": "order_workflow_otel.ts",
+  "example": "order-workflow-otel.ts",
   "runtime": "typescript",
   "case": "standard",
   "input": {
     "orderId": "ord-1001"
   },
   "execution": {
-    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-order-workflow-otel:2/durable-execution/standard-1796748374411/6f19f8f0-bbaa-32ca-abaf-ec26b98a313a",
-    "DurableExecutionName": "standard-1796748374411",
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-order-workflow-otel:1/durable-execution/standard-1798887582585/d899c284-f247-3715-92b0-8111e66b8f16",
+    "DurableExecutionName": "standard-1798887582585",
     "Status": "SUCCEEDED",
-    "Version": "2",
-    "StartTimestamp": "2026-12-08T16:46:17.122Z",
-    "EndTimestamp": "2026-12-08T16:46:20.428Z"
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T10:59:42.770Z",
+    "EndTimestamp": "2027-01-02T10:59:45.067Z"
   },
   "events": [
     {
       "EventType": "ExecutionStarted",
       "EventId": 1,
-      "Id": "6f19f8f0-bbaa-32ca-abaf-ec26b98a313a",
-      "Name": "standard-1796748374411",
-      "EventTimestamp": "2026-12-08T16:46:17.122Z",
+      "Id": "d899c284-f247-3715-92b0-8111e66b8f16",
+      "Name": "standard-1798887582585",
+      "EventTimestamp": "2027-01-02T10:59:42.770Z",
       "ExecutionStartedDetails": {
         "Input": {
           "Truncated": true
@@ -32,8 +32,8 @@
       "SubType": "Step",
       "EventId": 2,
       "Id": "c4ca4238a0b92382",
-      "Name": "load-order",
-      "EventTimestamp": "2026-12-08T16:46:18.593Z",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-02T10:59:43.624Z",
       "StepStartedDetails": {}
     },
     {
@@ -41,8 +41,8 @@
       "SubType": "Step",
       "EventId": 3,
       "Id": "c4ca4238a0b92382",
-      "Name": "load-order",
-      "EventTimestamp": "2026-12-08T16:46:18.593Z",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-02T10:59:43.624Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -58,7 +58,7 @@
       "EventId": 4,
       "Id": "c81e728d9d4c2f63",
       "Name": "manager-approval",
-      "EventTimestamp": "2026-12-08T16:46:18.662Z",
+      "EventTimestamp": "2027-01-02T10:59:43.693Z",
       "ContextStartedDetails": {}
     },
     {
@@ -66,7 +66,7 @@
       "SubType": "Callback",
       "EventId": 5,
       "Id": "8fbdbf5573b18fae",
-      "EventTimestamp": "2026-12-08T16:46:18.662Z",
+      "EventTimestamp": "2027-01-02T10:59:43.693Z",
       "ParentId": "c81e728d9d4c2f63",
       "CallbackStartedDetails": {
         "CallbackId": "callback-1"
@@ -77,7 +77,7 @@
       "SubType": "Step",
       "EventId": 6,
       "Id": "3c46a0407be60a1f",
-      "EventTimestamp": "2026-12-08T16:46:18.701Z",
+      "EventTimestamp": "2027-01-02T10:59:43.722Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepStartedDetails": {}
     },
@@ -86,7 +86,7 @@
       "SubType": "Step",
       "EventId": 7,
       "Id": "3c46a0407be60a1f",
-      "EventTimestamp": "2026-12-08T16:46:18.701Z",
+      "EventTimestamp": "2027-01-02T10:59:43.722Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepSucceededDetails": {
         "Result": {
@@ -100,11 +100,11 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 8,
-      "EventTimestamp": "2026-12-08T16:46:18.730Z",
+      "EventTimestamp": "2027-01-02T10:59:43.741Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2026-12-08T16:46:17.170Z",
-        "EndTimestamp": "2026-12-08T16:46:18.725Z",
-        "RequestId": "24a91d8f-7754-41bd-9627-d7d4aadf5078"
+        "StartTimestamp": "2027-01-02T10:59:42.845Z",
+        "EndTimestamp": "2027-01-02T10:59:43.737Z",
+        "RequestId": "479e3010-0232-46ea-9e8b-d4cdc519df5a"
       }
     },
     {
@@ -112,7 +112,7 @@
       "SubType": "Callback",
       "EventId": 9,
       "Id": "8fbdbf5573b18fae",
-      "EventTimestamp": "2026-12-08T16:46:20.321Z",
+      "EventTimestamp": "2027-01-02T10:59:44.955Z",
       "ParentId": "c81e728d9d4c2f63",
       "CallbackSucceededDetails": {
         "Result": {
@@ -126,7 +126,7 @@
       "EventId": 10,
       "Id": "c81e728d9d4c2f63",
       "Name": "manager-approval",
-      "EventTimestamp": "2026-12-08T16:46:20.411Z",
+      "EventTimestamp": "2027-01-02T10:59:45.050Z",
       "ContextSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -138,8 +138,8 @@
       "SubType": "Step",
       "EventId": 11,
       "Id": "eccbc87e4b5ce2fe",
-      "Name": "publish-order",
-      "EventTimestamp": "2026-12-08T16:46:20.411Z",
+      "Name": "fulfill-order",
+      "EventTimestamp": "2027-01-02T10:59:45.050Z",
       "StepStartedDetails": {}
     },
     {
@@ -147,8 +147,8 @@
       "SubType": "Step",
       "EventId": 12,
       "Id": "eccbc87e4b5ce2fe",
-      "Name": "publish-order",
-      "EventTimestamp": "2026-12-08T16:46:20.411Z",
+      "Name": "fulfill-order",
+      "EventTimestamp": "2027-01-02T10:59:45.050Z",
       "StepSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -161,19 +161,19 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 13,
-      "EventTimestamp": "2026-12-08T16:46:20.428Z",
+      "EventTimestamp": "2027-01-02T10:59:45.067Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2026-12-08T16:46:20.360Z",
-        "EndTimestamp": "2026-12-08T16:46:20.424Z",
-        "RequestId": "6168b6e7-0a92-479e-8e17-fc5cc915aa77"
+        "StartTimestamp": "2027-01-02T10:59:45.004Z",
+        "EndTimestamp": "2027-01-02T10:59:45.064Z",
+        "RequestId": "3111cf87-6caf-48ed-a259-20f616b03658"
       }
     },
     {
       "EventType": "ExecutionSucceeded",
       "EventId": 14,
-      "Id": "6f19f8f0-bbaa-32ca-abaf-ec26b98a313a",
-      "Name": "standard-1796748374411",
-      "EventTimestamp": "2026-12-08T16:46:20.428Z",
+      "Id": "d899c284-f247-3715-92b0-8111e66b8f16",
+      "Name": "standard-1798887582585",
+      "EventTimestamp": "2027-01-02T10:59:45.067Z",
       "ExecutionSucceededDetails": {
         "Result": {
           "Truncated": true

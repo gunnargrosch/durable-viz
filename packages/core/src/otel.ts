@@ -64,8 +64,8 @@ function collectTypeScriptSignals(source: string): OtelSignals {
     modes.add('invocation')
   }
 
-  for (const match of source.matchAll(/createOtelPluginFactory\s*\(([\s\S]*?)\)/g)) {
-    if (/mode\s*:\s*['"]invocation['"]/.test(match[1])) modes.add('invocation')
+  for (const args of callArguments(source, /createOtelPluginFactory\s*\(/g, SLASH_SYNTAX)) {
+    if (/mode\s*:\s*['"]invocation['"]/.test(args)) modes.add('invocation')
     else modes.add('execution')
   }
 
@@ -314,8 +314,8 @@ function collectPythonSignals(source: string): OtelSignals {
   if (/InvocationOtelPluginFactory|INVOCATION_OTEL_PLUGIN_FACTORY/.test(source)) {
     modes.add('invocation')
   }
-  for (const match of source.matchAll(/create_otel_plugin_factory\s*\(([\s\S]*?)\)/g)) {
-    if (/mode\s*=\s*['"]invocation['"]/.test(match[1])) modes.add('invocation')
+  for (const args of callArguments(source, /create_otel_plugin_factory\s*\(/g, PYTHON_SYNTAX)) {
+    if (/mode\s*=\s*['"]invocation['"]/.test(args)) modes.add('invocation')
     else modes.add('execution')
   }
 
@@ -432,8 +432,8 @@ function collectJavaSignals(source: string): OtelSignals {
   if (/ExecutionOtelPlugin|Mode\.EXECUTION/.test(source)) {
     modes.add('execution')
   }
-  for (const match of source.matchAll(/(?:^|[^A-Za-z])OtelPlugin\.factory\s*\(([^)]*)\)/g)) {
-    if (/Mode\.INVOCATION/.test(match[1])) modes.add('invocation')
+  for (const args of callArguments(source, /(?:^|[^A-Za-z])OtelPlugin\.factory\s*\(/g, JAVA_SYNTAX)) {
+    if (/Mode\.INVOCATION/.test(args)) modes.add('invocation')
     else modes.add('execution')
   }
 
@@ -508,6 +508,20 @@ function findClosingBracket(source: string, openIndex: number, syntax: ScanSynta
     i++
   }
   return -1
+}
+
+/**
+ * The argument text of every call that `opening` finds (a pattern that ends at the open parenthesis).
+ * The parenthesis is matched with a scan, so a nested call such as `OtelPluginConfig(...)` or
+ * `OtelPluginConfig.builder()` ahead of the mode does not end the arguments early.
+ */
+function callArguments(source: string, opening: RegExp, syntax: ScanSyntax): string[] {
+  const calls: string[] = []
+  for (const match of source.matchAll(opening)) {
+    const open = match.index + match[0].length - 1
+    calls.push(extractBalanced(source, open, syntax))
+  }
+  return calls
 }
 
 /** The text between the bracket at `openIndex` and its partner. An unclosed bracket runs to the end. */

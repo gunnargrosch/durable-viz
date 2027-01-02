@@ -9,14 +9,13 @@ import { isUnnamed } from '../otel.js'
 import { buildEdges, type WorkflowEdge, type WorkflowNode } from '../graph.js'
 
 const parser = new PythonParser()
-const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('PythonParser', () => {
   it('parses the order processor example', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
-    assert.equal(graph.name, 'order_processor')
+    assert.equal(graph.name, 'order_processor_old')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -28,7 +27,7 @@ describe('PythonParser', () => {
   })
 
   it('extracts step names from name= arguments', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
     const stepLabels = graph.nodes
       .filter((n) => n.kind === 'step')
@@ -57,7 +56,7 @@ describe('PythonParser', () => {
   })
 
   it('follows helper functions with DurableContext', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke')
     assert.ok(invoke, 'Should find invoke from fulfill_order helper')
@@ -66,7 +65,7 @@ describe('PythonParser', () => {
   })
 
   it('detects condition with create_callback', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
     const condition = graph.nodes.find((n) => n.kind === 'condition')
     assert.ok(condition)
@@ -77,7 +76,7 @@ describe('PythonParser', () => {
   })
 
   it('includes source line numbers', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
     const nodesWithLines = graph.nodes.filter((n) => n.sourceLine != null)
     assert.ok(nodesWithLines.length >= 4, `Expected at least 4 nodes with source lines, got ${nodesWithLines.length}`)
@@ -91,7 +90,7 @@ describe('PythonParser', () => {
     // Python has no closing brace, so End must land on the last statement,
     // not on a trailing blank line after it.
     assert.equal(end!.sourceLine, 83, 'End should land on the last statement')
-    const lines = readFileSync(resolve(examplesDir, 'order_processor.py'), 'utf-8').split('\n')
+    const lines = readFileSync(resolve(fixturesDir, 'order_processor_old.py'), 'utf-8').split('\n')
     assert.notEqual(lines[end!.sourceLine! - 1].trim(), '')
   })
 
@@ -150,7 +149,7 @@ describe('PythonParser', () => {
   })
 
   it('generates valid edges', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_old.py'))
 
     assert.ok(graph.edges.length > 0)
 
@@ -163,7 +162,7 @@ describe('PythonParser', () => {
 
   it('throws for non-durable files', () => {
     assert.throws(
-      () => parser.parseFile(resolve(examplesDir, 'OrderProcessor.java')),
+      () => parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java')),
       /No @durable_execution/
     )
   })

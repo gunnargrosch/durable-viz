@@ -9,7 +9,6 @@ import { isUnnamed } from '../otel.js'
 import { buildEdges, type WorkflowEdge, type WorkflowNode } from '../graph.js'
 
 const parser = new CSharpParser()
-const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
 const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('CSharpParser', () => {
@@ -29,9 +28,9 @@ describe('CSharpParser', () => {
   })
 
   it('parses the OrderProcessor example (class-library model)', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderProcessorOld.cs'))
 
-    assert.equal(graph.name, 'OrderProcessor')
+    assert.equal(graph.name, 'CSharpOrderProcessorOld')
 
     const kinds = graph.nodes.map((n) => n.kind)
     assert.ok(kinds.includes('start'))
@@ -95,7 +94,7 @@ describe('CSharpParser', () => {
   })
 
   it('extracts invoke target', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderProcessorOld.cs'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke')
     assert.ok(invoke)
@@ -104,7 +103,7 @@ describe('CSharpParser', () => {
   })
 
   it('includes source line numbers', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderProcessorOld.cs'))
 
     const nodesWithLines = graph.nodes.filter((n) => n.sourceLine != null)
     assert.ok(nodesWithLines.length >= 5, `Expected at least 5 nodes with source lines, got ${nodesWithLines.length}`)
@@ -143,7 +142,7 @@ describe('CSharpParser', () => {
   })
 
   it('generates valid edges', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderProcessorOld.cs'))
 
     assert.ok(graph.edges.length > 0)
 
@@ -178,13 +177,13 @@ describe('CSharpParser', () => {
 
   it('throws for non-durable files', () => {
     assert.throws(
-      () => parser.parseFile(resolve(examplesDir, 'order_processor.py')),
+      () => parser.parseFile(resolve(fixturesDir, 'order_processor_old.py')),
       /No DurableFunction\.WrapAsync/
     )
   })
 
   it('parses WaitAsync with TimeSpan argument', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessor.cs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpOrderProcessorOld.cs'))
 
     const wait = graph.nodes.find((n) => n.kind === 'wait')
     assert.ok(wait)

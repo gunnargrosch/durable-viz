@@ -1239,6 +1239,52 @@
     "start:Start > parallel:p"
    ]
   },
+  "CSharpOrderProcessorOld.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    "wait:shipping-delay",
+    "condition:order.Total > 10000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.Approved",
+    "invoke:fulfillment-service",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.Approved > end:End [yes]",
+    "condition:!approval.Approved > invoke:fulfillment-service [no]",
+    "condition:order.Total > 10000 > invoke:fulfillment-service [no]",
+    "condition:order.Total > 10000 > waitForCallback:manager-approval [yes]",
+    "invoke:fulfillment-service > step:send-confirmation",
+    "parallel:prepare-order > step:process-payment",
+    "parallel:prepare-order > step:reserve-inventory",
+    "start:Start > step:validate-order",
+    "step:process-payment > wait:shipping-delay",
+    "step:reserve-inventory > wait:shipping-delay",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "wait:shipping-delay > condition:order.Total > 10000",
+    "waitForCallback:manager-approval > condition:!approval.Approved"
+   ]
+  },
   "CSharpOrderWorkflowOld.cs": {
    "nodes": [
     "start:Start",
@@ -3983,6 +4029,52 @@
     "step:send-confirmation > end:End",
     "step:validate-order > parallel:prepare",
     "withRetry:retry-fulfillment > runInChildContext:isolated-logic"
+   ]
+  },
+  "JavaOrderProcessorOld.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:charge"
+       ]
+      }
+     ]
+    },
+    "wait:shipping-delay",
+    "invoke:fulfillment-service",
+    "condition:order.getTotal() > 10000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.isApproved()",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.isApproved() > end:End [yes]",
+    "condition:!approval.isApproved() > step:send-confirmation [no]",
+    "condition:order.getTotal() > 10000 > step:send-confirmation [no]",
+    "condition:order.getTotal() > 10000 > waitForCallback:manager-approval [yes]",
+    "invoke:fulfillment-service > condition:order.getTotal() > 10000",
+    "parallel:prepare > step:charge [process-payment]",
+    "parallel:prepare > step:reserve [reserve-inventory]",
+    "start:Start > step:validate-order",
+    "step:charge > wait:shipping-delay",
+    "step:reserve > wait:shipping-delay",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare",
+    "wait:shipping-delay > invoke:fulfillment-service",
+    "waitForCallback:manager-approval > condition:!approval.isApproved()"
    ]
   },
   "JavaParallelBranches.java": {
@@ -7780,6 +7872,60 @@
     "step:send-confirmation > end:End",
     "step:validate-order > parallel:prepare-order",
     "withRetry:retry-fulfillment > step:send-confirmation"
+   ]
+  },
+  "order-workflow-otel-old.ts": {
+   "nodes": [
+    "start:Start",
+    "step:load-order",
+    "waitForCallback:manager-approval",
+    "step:publish-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load-order",
+    "step:load-order > waitForCallback:manager-approval",
+    "step:publish-order > end:End",
+    "waitForCallback:manager-approval > step:publish-order"
+   ]
+  },
+  "order_processor_old.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    "step:process_payment",
+    "wait:warehouse_delay",
+    "condition:event[\"amount\"] > 10000",
+    "createCallback:manager_approval",
+    "invoke:invoke_fulfillment",
+    "step:send_confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"amount\"] > 10000 > createCallback:manager_approval [yes]",
+    "condition:event[\"amount\"] > 10000 > invoke:invoke_fulfillment [no]",
+    "createCallback:manager_approval > invoke:invoke_fulfillment",
+    "invoke:invoke_fulfillment > step:send_confirmation",
+    "start:Start > step:validate_order",
+    "step:process_payment > wait:warehouse_delay",
+    "step:send_confirmation > end:End",
+    "step:validate_order > step:process_payment",
+    "wait:warehouse_delay > condition:event[\"amount\"] > 10000"
+   ]
+  },
+  "order_processor_otel_old.py": {
+   "nodes": [
+    "start:Start",
+    "step:load-order",
+    "waitForCallback:manager-approval",
+    "step:publish-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load-order",
+    "step:load-order > waitForCallback:manager-approval",
+    "step:publish-order > end:End",
+    "waitForCallback:manager-approval > step:publish-order"
    ]
   },
   "order_processor_with_retry_old.py": {

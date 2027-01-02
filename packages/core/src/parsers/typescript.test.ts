@@ -142,7 +142,7 @@ describe('TypeScriptParser', () => {
   it('throws for non-durable files', () => {
     // The examples directory has a Python file with no withDurableExecution
     assert.throws(
-      () => parser.parseFile(resolve(examplesDir, 'order_processor.py')),
+      () => parser.parseFile(resolve(fixturesDir, 'order_processor_old.py')),
       /No withDurableExecution/
     )
   })

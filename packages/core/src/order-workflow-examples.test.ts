@@ -180,3 +180,34 @@ describe('order-workflow-config examples (DV-70)', () => {
     })
   }
 })
+
+const otelFiles = ['order-workflow-otel.ts', 'order_workflow_otel.py', 'OrderWorkflowOtel.java']
+
+describe('order-workflow-otel examples (DV-70)', () => {
+  for (const fileName of otelFiles) {
+    describe(fileName, () => {
+      const graph = parseFile(resolve(examplesDir, fileName))
+
+      it('should draw validate-order, the manager-approval callback and fulfill-order in order', () => {
+        assert.deepEqual(
+          graph.nodes.map((n) => `${n.kind}:${n.label}`),
+          [
+            'start:Start',
+            'step:validate-order',
+            'waitForCallback:manager-approval',
+            'step:fulfill-order',
+            'end:End',
+          ],
+        )
+      })
+
+      it('should read the plugin in invocation mode with the OrderWorkflow span name', () => {
+        assert.equal(graph.otel?.mode, 'invocation')
+        assert.equal(graph.otel?.workflowSpanName, 'OrderWorkflow')
+        assert.equal(graph.otel?.source, 'code')
+        assert.equal(graph.otel?.modes, undefined)
+        assert.equal(graph.otel?.environmentVariable, undefined)
+      })
+    })
+  }
+})

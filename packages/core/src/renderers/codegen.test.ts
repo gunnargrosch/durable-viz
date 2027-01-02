@@ -909,7 +909,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates Python from order processor', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parseFile(resolve(fixturesDir, 'order_processor_old.py'))
     const code = generateCode(graph, { language: 'python' })
 
     assert.ok(code.includes('@durable_execution'), 'Should generate decorator')
@@ -919,7 +919,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates Java from OrderProcessor', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
     const code = generateCode(graph, { language: 'java' })
 
     assert.ok(code.includes('extends DurableHandler'), 'Should generate class')

@@ -105,9 +105,9 @@ describe('reconcile guard clauses', () => {
   const cases: [string, string, boolean | null][] = [
     ['ts-order-workflow.rejected.json', '!approval.approved', true],
     ['ts-order-workflow.approved.json', '!approval.approved', false],
-    ['java-order-processor.approved.json', '!approval.isApproved()', false],
-    ['cs-order-processor.rejected.json', '!approval.Approved', true],
-    ['cs-order-processor.standard.json', '!approval.Approved', null],
+    ['java-order-processor-old.approved.json', '!approval.isApproved()', false],
+    ['cs-order-processor-old.rejected.json', '!approval.Approved', true],
+    ['cs-order-processor-old.standard.json', '!approval.Approved', null],
   ]
   for (const [file, label, returned] of cases) {
     it(`${file}: takes the yes edge to End only when the guard returned`, () => {

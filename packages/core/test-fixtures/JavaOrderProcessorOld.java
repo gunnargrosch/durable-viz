@@ -8,7 +8,7 @@ import software.amazon.lambda.durable.DurableContext;
 import software.amazon.lambda.durable.config.CallbackConfig;
 import software.amazon.lambda.durable.config.WaitForCallbackConfig;
 
-public class OrderProcessor extends DurableHandler<Order, OrderResult> {
+public class JavaOrderProcessorOld extends DurableHandler<Order, OrderResult> {
 
     private final OrderService orderService = new OrderService();
     private final InventoryService inventoryService = new InventoryService();
