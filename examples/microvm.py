@@ -28,7 +28,7 @@ def handler(event: dict, context: DurableContext) -> dict:
                 timeout=Duration.from_minutes(5),
             ),
         )
-        session_context.wait(Duration.from_seconds(5), name="pause")
+        session_context.wait(Duration.from_seconds(10), name="pause")
         return vm.invoke(
             session_context,
             "read",

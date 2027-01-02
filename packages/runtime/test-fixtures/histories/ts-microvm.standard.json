@@ -6,20 +6,20 @@
     "key": "build-42"
   },
   "execution": {
-    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-microvm:1/durable-execution/standard-1798857943157/70f48993-2010-3330-a824-eed9dd16281d",
-    "DurableExecutionName": "standard-1798857943157",
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-microvm:2/durable-execution/standard-1798891609565/8399486a-92c0-39b0-8bf3-06edc343b53a",
+    "DurableExecutionName": "standard-1798891609565",
     "Status": "SUCCEEDED",
-    "Version": "1",
-    "StartTimestamp": "2027-01-02T02:45:43.505Z",
-    "EndTimestamp": "2027-01-02T02:45:59.203Z"
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T12:06:49.757Z",
+    "EndTimestamp": "2027-01-02T12:07:05.186Z"
   },
   "events": [
     {
       "EventType": "ExecutionStarted",
       "EventId": 1,
-      "Id": "70f48993-2010-3330-a824-eed9dd16281d",
-      "Name": "standard-1798857943157",
-      "EventTimestamp": "2027-01-02T02:45:43.505Z",
+      "Id": "8399486a-92c0-39b0-8bf3-06edc343b53a",
+      "Name": "standard-1798891609565",
+      "EventTimestamp": "2027-01-02T12:06:49.757Z",
       "ExecutionStartedDetails": {
         "Input": {
           "Truncated": true
@@ -33,7 +33,7 @@
       "EventId": 2,
       "Id": "c4ca4238a0b92382",
       "Name": "build",
-      "EventTimestamp": "2027-01-02T02:45:44.251Z",
+      "EventTimestamp": "2027-01-02T12:06:50.615Z",
       "ContextStartedDetails": {}
     },
     {
@@ -42,7 +42,7 @@
       "EventId": 3,
       "Id": "ea66c06c1e1c05fa",
       "Name": "build.callback",
-      "EventTimestamp": "2027-01-02T02:45:44.251Z",
+      "EventTimestamp": "2027-01-02T12:06:50.615Z",
       "ParentId": "c4ca4238a0b92382",
       "CallbackStartedDetails": {
         "CallbackId": "callback-1",
@@ -55,7 +55,7 @@
       "EventId": 4,
       "Id": "98c6f2c2287f4c73",
       "Name": "build.launch",
-      "EventTimestamp": "2027-01-02T02:45:44.358Z",
+      "EventTimestamp": "2027-01-02T12:06:50.720Z",
       "ParentId": "c4ca4238a0b92382",
       "StepStartedDetails": {}
     },
@@ -65,7 +65,7 @@
       "EventId": 5,
       "Id": "98c6f2c2287f4c73",
       "Name": "build.launch",
-      "EventTimestamp": "2027-01-02T02:45:44.495Z",
+      "EventTimestamp": "2027-01-02T12:06:50.985Z",
       "ParentId": "c4ca4238a0b92382",
       "StepSucceededDetails": {
         "Result": {
@@ -79,11 +79,11 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 6,
-      "EventTimestamp": "2027-01-02T02:45:44.517Z",
+      "EventTimestamp": "2027-01-02T12:06:51.008Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T02:45:43.559Z",
-        "EndTimestamp": "2027-01-02T02:45:44.511Z",
-        "RequestId": "6773854d-2ef0-42c7-8f0e-e3d32e14f940"
+        "StartTimestamp": "2027-01-02T12:06:49.804Z",
+        "EndTimestamp": "2027-01-02T12:06:51.001Z",
+        "RequestId": "635e61a4-bc4e-468e-b9b6-6f7b8d754561"
       }
     },
     {
@@ -92,7 +92,7 @@
       "EventId": 7,
       "Id": "ea66c06c1e1c05fa",
       "Name": "build.callback",
-      "EventTimestamp": "2027-01-02T02:45:46.149Z",
+      "EventTimestamp": "2027-01-02T12:06:52.860Z",
       "ParentId": "c4ca4238a0b92382",
       "CallbackSucceededDetails": {
         "Result": {
@@ -106,7 +106,7 @@
       "EventId": 8,
       "Id": "13cee27a2bd93915",
       "Name": "build.terminate",
-      "EventTimestamp": "2027-01-02T02:45:46.257Z",
+      "EventTimestamp": "2027-01-02T12:06:52.999Z",
       "ParentId": "c4ca4238a0b92382",
       "StepStartedDetails": {}
     },
@@ -116,7 +116,7 @@
       "EventId": 9,
       "Id": "13cee27a2bd93915",
       "Name": "build.terminate",
-      "EventTimestamp": "2027-01-02T02:45:46.310Z",
+      "EventTimestamp": "2027-01-02T12:06:53.027Z",
       "ParentId": "c4ca4238a0b92382",
       "StepSucceededDetails": {
         "Result": {
@@ -133,7 +133,7 @@
       "EventId": 10,
       "Id": "c4ca4238a0b92382",
       "Name": "build",
-      "EventTimestamp": "2027-01-02T02:45:46.350Z",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
       "ContextSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -146,7 +146,7 @@
       "EventId": 11,
       "Id": "c81e728d9d4c2f63",
       "Name": "pipeline",
-      "EventTimestamp": "2027-01-02T02:45:46.350Z",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
       "ContextStartedDetails": {}
     },
     {
@@ -155,7 +155,7 @@
       "EventId": 12,
       "Id": "8fbdbf5573b18fae",
       "Name": "pipeline.session",
-      "EventTimestamp": "2027-01-02T02:45:46.350Z",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepStartedDetails": {}
     },
@@ -165,7 +165,7 @@
       "EventId": 13,
       "Id": "8fbdbf5573b18fae",
       "Name": "pipeline.session",
-      "EventTimestamp": "2027-01-02T02:45:46.350Z",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepSucceededDetails": {
         "Result": {
@@ -182,7 +182,7 @@
       "EventId": 14,
       "Id": "3c46a0407be60a1f",
       "Name": "pipeline.launch",
-      "EventTimestamp": "2027-01-02T02:45:46.389Z",
+      "EventTimestamp": "2027-01-02T12:06:53.089Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepStartedDetails": {}
     },
@@ -192,7 +192,7 @@
       "EventId": 15,
       "Id": "3c46a0407be60a1f",
       "Name": "pipeline.launch",
-      "EventTimestamp": "2027-01-02T02:45:46.480Z",
+      "EventTimestamp": "2027-01-02T12:06:53.239Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepSucceededDetails": {
         "Result": {
@@ -209,7 +209,7 @@
       "EventId": 16,
       "Id": "c22c60349630d688",
       "Name": "write",
-      "EventTimestamp": "2027-01-02T02:45:46.508Z",
+      "EventTimestamp": "2027-01-02T12:06:53.266Z",
       "ParentId": "c81e728d9d4c2f63",
       "ContextStartedDetails": {}
     },
@@ -219,7 +219,7 @@
       "EventId": 17,
       "Id": "cefadbd4e385ee74",
       "Name": "write.callback",
-      "EventTimestamp": "2027-01-02T02:45:46.508Z",
+      "EventTimestamp": "2027-01-02T12:06:53.266Z",
       "ParentId": "c22c60349630d688",
       "CallbackStartedDetails": {
         "CallbackId": "callback-2",
@@ -232,7 +232,7 @@
       "EventId": 18,
       "Id": "28a8bf2a9960ee86",
       "Name": "write.request",
-      "EventTimestamp": "2027-01-02T02:45:46.542Z",
+      "EventTimestamp": "2027-01-02T12:06:53.297Z",
       "ParentId": "c22c60349630d688",
       "StepStartedDetails": {}
     },
@@ -242,7 +242,7 @@
       "EventId": 19,
       "Id": "28a8bf2a9960ee86",
       "Name": "write.request",
-      "EventTimestamp": "2027-01-02T02:45:47.820Z",
+      "EventTimestamp": "2027-01-02T12:06:54.648Z",
       "ParentId": "c22c60349630d688",
       "StepSucceededDetails": {
         "Result": {
@@ -256,11 +256,11 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 20,
-      "EventTimestamp": "2027-01-02T02:45:47.865Z",
+      "EventTimestamp": "2027-01-02T12:06:54.672Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T02:45:46.201Z",
-        "EndTimestamp": "2027-01-02T02:45:47.860Z",
-        "RequestId": "7e9ada33-067b-497b-993a-3b6556ba09d7"
+        "StartTimestamp": "2027-01-02T12:06:52.899Z",
+        "EndTimestamp": "2027-01-02T12:06:54.663Z",
+        "RequestId": "a8fc1df1-ce8f-4f8e-927b-f0714030ccb3"
       }
     },
     {
@@ -269,7 +269,7 @@
       "EventId": 21,
       "Id": "cefadbd4e385ee74",
       "Name": "write.callback",
-      "EventTimestamp": "2027-01-02T02:45:48.642Z",
+      "EventTimestamp": "2027-01-02T12:06:54.675Z",
       "ParentId": "c22c60349630d688",
       "CallbackSucceededDetails": {
         "Result": {
@@ -283,7 +283,7 @@
       "EventId": 22,
       "Id": "c22c60349630d688",
       "Name": "write",
-      "EventTimestamp": "2027-01-02T02:45:48.722Z",
+      "EventTimestamp": "2027-01-02T12:06:54.744Z",
       "ParentId": "c81e728d9d4c2f63",
       "ContextSucceededDetails": {
         "Result": {
@@ -297,21 +297,21 @@
       "EventId": 23,
       "Id": "620726cce3cbc8c5",
       "Name": "pause",
-      "EventTimestamp": "2027-01-02T02:45:48.722Z",
+      "EventTimestamp": "2027-01-02T12:06:54.744Z",
       "ParentId": "c81e728d9d4c2f63",
       "WaitStartedDetails": {
         "Duration": 10,
-        "ScheduledEndTimestamp": "2027-01-02T02:45:58.722Z"
+        "ScheduledEndTimestamp": "2027-01-02T12:07:04.744Z"
       }
     },
     {
       "EventType": "InvocationCompleted",
       "EventId": 24,
-      "EventTimestamp": "2027-01-02T02:45:48.740Z",
+      "EventTimestamp": "2027-01-02T12:06:54.761Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T02:45:48.677Z",
-        "EndTimestamp": "2027-01-02T02:45:48.736Z",
-        "RequestId": "37773675-ed90-4507-bfb0-8a617ae69f59"
+        "StartTimestamp": "2027-01-02T12:06:54.712Z",
+        "EndTimestamp": "2027-01-02T12:06:54.758Z",
+        "RequestId": "4661e0ec-1225-44d4-867f-0823db26c714"
       }
     },
     {
@@ -320,7 +320,7 @@
       "EventId": 25,
       "Id": "620726cce3cbc8c5",
       "Name": "pause",
-      "EventTimestamp": "2027-01-02T02:45:58.723Z",
+      "EventTimestamp": "2027-01-02T12:07:04.744Z",
       "ParentId": "c81e728d9d4c2f63",
       "WaitSucceededDetails": {
         "Duration": 10
@@ -332,7 +332,7 @@
       "EventId": 26,
       "Id": "2db0874cc1843a75",
       "Name": "read",
-      "EventTimestamp": "2027-01-02T02:45:58.843Z",
+      "EventTimestamp": "2027-01-02T12:07:04.830Z",
       "ParentId": "c81e728d9d4c2f63",
       "ContextStartedDetails": {}
     },
@@ -342,7 +342,7 @@
       "EventId": 27,
       "Id": "18e8e1e1b8434524",
       "Name": "read.callback",
-      "EventTimestamp": "2027-01-02T02:45:58.843Z",
+      "EventTimestamp": "2027-01-02T12:07:04.830Z",
       "ParentId": "2db0874cc1843a75",
       "CallbackStartedDetails": {
         "CallbackId": "callback-3",
@@ -355,7 +355,7 @@
       "EventId": 28,
       "Id": "3ebfbce991195c75",
       "Name": "read.request",
-      "EventTimestamp": "2027-01-02T02:45:58.869Z",
+      "EventTimestamp": "2027-01-02T12:07:04.857Z",
       "ParentId": "2db0874cc1843a75",
       "StepStartedDetails": {}
     },
@@ -365,7 +365,7 @@
       "EventId": 29,
       "Id": "3ebfbce991195c75",
       "Name": "read.request",
-      "EventTimestamp": "2027-01-02T02:45:58.944Z",
+      "EventTimestamp": "2027-01-02T12:07:04.930Z",
       "ParentId": "2db0874cc1843a75",
       "StepSucceededDetails": {
         "Result": {
@@ -377,22 +377,12 @@
       }
     },
     {
-      "EventType": "InvocationCompleted",
-      "EventId": 30,
-      "EventTimestamp": "2027-01-02T02:45:58.961Z",
-      "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T02:45:58.807Z",
-        "EndTimestamp": "2027-01-02T02:45:58.957Z",
-        "RequestId": "644ad9b3-c850-40f4-9c71-71de3d0f6764"
-      }
-    },
-    {
       "EventType": "CallbackSucceeded",
       "SubType": "MicrovmCallback",
-      "EventId": 31,
+      "EventId": 30,
       "Id": "18e8e1e1b8434524",
       "Name": "read.callback",
-      "EventTimestamp": "2027-01-02T02:45:58.966Z",
+      "EventTimestamp": "2027-01-02T12:07:04.941Z",
       "ParentId": "2db0874cc1843a75",
       "CallbackSucceededDetails": {
         "Result": {
@@ -401,12 +391,22 @@
       }
     },
     {
+      "EventType": "InvocationCompleted",
+      "EventId": 31,
+      "EventTimestamp": "2027-01-02T12:07:04.963Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:07:04.781Z",
+        "EndTimestamp": "2027-01-02T12:07:04.959Z",
+        "RequestId": "7dd6e918-2a67-47a6-8774-c0125af46362"
+      }
+    },
+    {
       "EventType": "ContextSucceeded",
       "SubType": "MicrovmSessionJob",
       "EventId": 32,
       "Id": "2db0874cc1843a75",
       "Name": "read",
-      "EventTimestamp": "2027-01-02T02:45:59.048Z",
+      "EventTimestamp": "2027-01-02T12:07:05.046Z",
       "ParentId": "c81e728d9d4c2f63",
       "ContextSucceededDetails": {
         "Result": {
@@ -420,7 +420,7 @@
       "EventId": 33,
       "Id": "d9639340c2f0051c",
       "Name": "pipeline.terminate",
-      "EventTimestamp": "2027-01-02T02:45:59.048Z",
+      "EventTimestamp": "2027-01-02T12:07:05.046Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepStartedDetails": {}
     },
@@ -430,7 +430,7 @@
       "EventId": 34,
       "Id": "d9639340c2f0051c",
       "Name": "pipeline.terminate",
-      "EventTimestamp": "2027-01-02T02:45:59.152Z",
+      "EventTimestamp": "2027-01-02T12:07:05.148Z",
       "ParentId": "c81e728d9d4c2f63",
       "StepSucceededDetails": {
         "Result": {
@@ -447,7 +447,7 @@
       "EventId": 35,
       "Id": "c81e728d9d4c2f63",
       "Name": "pipeline",
-      "EventTimestamp": "2027-01-02T02:45:59.175Z",
+      "EventTimestamp": "2027-01-02T12:07:05.170Z",
       "ContextSucceededDetails": {
         "Result": {
           "Truncated": true
@@ -457,19 +457,19 @@
     {
       "EventType": "InvocationCompleted",
       "EventId": 36,
-      "EventTimestamp": "2027-01-02T02:45:59.203Z",
+      "EventTimestamp": "2027-01-02T12:07:05.186Z",
       "InvocationCompletedDetails": {
-        "StartTimestamp": "2027-01-02T02:45:59.015Z",
-        "EndTimestamp": "2027-01-02T02:45:59.199Z",
-        "RequestId": "64917689-0e2c-4c41-a877-85da986c7ee9"
+        "StartTimestamp": "2027-01-02T12:07:05.000Z",
+        "EndTimestamp": "2027-01-02T12:07:05.182Z",
+        "RequestId": "0d7630ea-da61-4aae-a72a-3584fac848d5"
       }
     },
     {
       "EventType": "ExecutionSucceeded",
       "EventId": 37,
-      "Id": "70f48993-2010-3330-a824-eed9dd16281d",
-      "Name": "standard-1798857943157",
-      "EventTimestamp": "2027-01-02T02:45:59.203Z",
+      "Id": "8399486a-92c0-39b0-8bf3-06edc343b53a",
+      "Name": "standard-1798891609565",
+      "EventTimestamp": "2027-01-02T12:07:05.186Z",
       "ExecutionSucceededDetails": {
         "Result": {
           "Truncated": true

@@ -6,8 +6,8 @@
  * One worker serves both examples:
  *   /write and a default job without `wrote` -> writes /tmp/session/<key>.txt and returns { key, wrote: true }
  *   /read and a default job with `wrote`      -> reads that file back
- * The Python example sends its session jobs to /write and /read. The TypeScript example sends
- * them to the default handler. The first job of a session writes a file and the second reads it,
+ * Both examples send their session jobs to /write and /read, and their build job to the default
+ * handler. The first job of a session writes a file and the second reads it,
  * so the session shows that its jobs share one MicroVM.
  */
 

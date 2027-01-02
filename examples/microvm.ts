@@ -19,10 +19,12 @@ export const handler = withDurableExecution(async (event: { key: string }, conte
     timeout: { minutes: 10 },
   }, async (vm, sessionContext) => {
     const written = await vm.invoke(sessionContext, 'write', { key: event.key }, {
+      path: '/write',
       timeout: { minutes: 5 },
     })
     await sessionContext.wait('pause', { seconds: 10 })
     return vm.invoke(sessionContext, 'read', written, {
+      path: '/read',
       timeout: { minutes: 5 },
     })
   })
