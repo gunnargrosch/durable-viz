@@ -302,6 +302,7 @@ function takenEdges(
   finished: boolean,
   unfinished: (node: WorkflowNode) => boolean = () => false,
   failed: (node: WorkflowNode) => boolean = () => false,
+  failedRun = false,
 ): string[] {
   const hasRunInside = (node: WorkflowNode): boolean =>
     allNodes(node.children ?? []).some((child) => runCount(child) > 0)
@@ -319,7 +320,8 @@ function takenEdges(
   const collectTries = (list: WorkflowNode[]) => {
     list.forEach((node, index) => {
       if (node.kind === 'try') {
-        const block = list.slice(index + 1, index + 1 + Math.max(node.bodyCount ?? 1, 1))
+        // The nodes an error can come from: the block without a Python else clause (DV-49).
+        const block = list.slice(index + 1, index + 1 + Math.max((node.bodyCount ?? 1) - (node.elseCount ?? 0), 1))
         tryBlocks.set(node.id, allNodes(block))
         for (const member of block) {
           blockOf.set(member.id, node.id)
@@ -342,6 +344,8 @@ function takenEdges(
   const blockFailed = (tryId: string) => (tryBlocks.get(tryId) ?? []).some((node) => !isControl(node) && failed(node))
   // An error edge from a try: the way into a catch clause, or past or out of the try for a clause with no durable work.
   const isErrorEdge = (edge: { from: string; label?: string }) => byId.get(edge.from)?.kind === 'try' && edge.label !== undefined
+  // Whether a catch clause of the try ran: its first operation did.
+  const catchRanFor = (tryId: string) => edges.some((candidate) => candidate.from === tryId && catchEntries.has(edgeKey(candidate)) && (runCount(byId.get(candidate.to) as WorkflowNode) > 0 || hasRunInside(byId.get(candidate.to) as WorkflowNode)))
   const reached = new Set<string>()
   const ranItself = (node: WorkflowNode) => !isControl(node) && (runCount(node) > 0 || hasRunInside(node))
 
@@ -434,7 +438,7 @@ function takenEdges(
       // A run waiting on a callback, a wait or a running step hasn't got past it yet.
       if (source && !isControl(source) && unfinished(source)) continue
       if (source?.kind === 'condition' && target.kind !== 'end' && after(target.id) === 'notRun') continue
-      if (isErrorEdge(edge) && !blockFailed(edge.from)) continue
+      if (isErrorEdge(edge) && !blockFailed(edge.from) && !edges.some((candidate) => candidate.toError && candidate.to === edge.from && reached.has(candidate.from))) continue
       if (source?.kind === 'condition' && edge.label === 'no' && target.kind !== 'end' && !noTaken(edge)) continue
       reached.add(target.id)
       changed = true
@@ -462,7 +466,28 @@ function takenEdges(
       if (ran(from) && ran(to) && (reached.has(container.id) || hasRunInside(container))) taken.push(edgeKey(edge))
     }
   }
+  /**
+   * Whether an error thrown inside a try block (an edge marked toError, DV-47) was taken. A guard's
+   * "yes" was, when the run didn't go on to its "no" side and something in a catch ran or the run
+   * ended with an error. A branch that ends with a throw was, when its last operation ran.
+   */
+  const throwTaken = (edge: WorkflowEdge): boolean => {
+    if (!edge.toError || !reached.has(edge.from)) return false
+    const source = byId.get(edge.from)
+    if (!source) return false
+    if (source.kind !== 'condition') return !isControl(source) && runCount(source) + (hasRunInside(source) ? 1 : 0) > 0 && !unfinished(source)
+    const no = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'no')
+    const noTarget = no ? throughTry(byId.get(no.to)) : undefined
+    if (noTarget && !isControl(noTarget) && count(noTarget.id) > 0) return false
+    if (noTarget && (noTarget.kind === 'condition' || noTarget.kind === 'loop') && after(noTarget.id) === 'ran') return false
+    return catchRanFor(edge.to) || (finished && failedRun)
+  }
+  const thrownInto = new Set(edges.filter((edge) => throwTaken(edge)).map((edge) => edge.to))
   for (const edge of edges) {
+    if (edge.toError) {
+      if (thrownInto.has(edge.to) && throwTaken(edge)) taken.push(edgeKey(edge))
+      continue
+    }
     if (!reached.has(edge.from) || !reached.has(edge.to)) continue
     const source = byId.get(edge.from)
     const target = byId.get(edge.to)
@@ -472,7 +497,8 @@ function takenEdges(
     if (source && target && isErrorEdge(edge)) {
       // The error went into one clause, so a clause with durable work that ran rules out the others.
       const catchRan = edges.some((candidate) => candidate.from === source.id && catchEntries.has(edgeKey(candidate)) && count(candidate.to) > 0)
-      if (catchEntries.has(edgeKey(edge)) ? count(target.id) > 0 : blockFailed(source.id) && !catchRan) taken.push(edgeKey(edge))
+      const errored = blockFailed(source.id) || thrownInto.has(source.id)
+      if (catchEntries.has(edgeKey(edge)) ? count(target.id) > 0 : errored && !catchRan) taken.push(edgeKey(edge))
       continue
     }
     // An operation in a try block that failed went to a catch, not on to the next node.
@@ -543,6 +569,7 @@ export function reconcile(graph: WorkflowGraph, tree: RunTree): RunOverlay {
       finished,
       (node) => ACTIVE.includes(nodes[node.id]?.status as RunStatus),
       (node) => nodes[node.id]?.status === 'failed' || nodes[node.id]?.status === 'timedOut',
+      tree.status === 'FAILED' || tree.status === 'TIMED_OUT',
     ),
     unmatched: matcher.unmatched.map((run) => ({ id: run.id, kind: run.kind, name: run.name, status: run.status })),
   }

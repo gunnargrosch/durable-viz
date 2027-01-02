@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEdges, controlBetween, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './graph.js'
+import { buildEdges, controlBetween, markRangeEnd, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './graph.js'
 import { renderMermaid } from './renderers/mermaid.js'
 
 function makeNode(id: string, kind: NodeKind = 'step', extra: Partial<WorkflowNode> = {}): WorkflowNode {
@@ -310,5 +310,55 @@ describe('controlBetween (DV-3)', () => {
     assert.equal(controlBetween([a, guard, b, c], b, c), false)
     assert.equal(controlBetween([a, makeNode('loop', 'loop', { bodyCount: 1 }), b], a, b), true)
     assert.equal(controlBetween([a, b], a, c), false)
+  })
+})
+
+describe('branch ends and thrown errors (DV-47, DV-48, DV-49)', () => {
+  const sorted = (nodes: WorkflowNode[]) => describeEdges(buildEdges(nodes)).sort()
+  const tryNode = (id: string, bodyCount: number, catches: WorkflowNode['catches'], extra: Partial<WorkflowNode> = {}) => makeNode(id, 'try', { label: 'try', bodyCount, catches, ...extra })
+
+  it('should send a guard that throws inside a try block to the try, not to End', () => {
+    const nodes = [start, tryNode('try', 2, [{ label: 'error', count: 1 }]), makeNode('guard', 'condition', { thenExits: true, throws: true }), makeNode('a'), makeNode('c'), makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>after', 'after>end', 'c>after', 'guard>a:no', 'guard>try:yes', 'start>try', 'try>c:error', 'try>guard'].sort())
+    assert.equal(buildEdges(nodes).find((edge) => edge.from === 'guard' && edge.label === 'yes')?.toError, true)
+  })
+
+  it('should still send a guard that throws outside any try to End, and one that returns inside a try to End', () => {
+    assert.ok(sorted([start, makeNode('guard', 'condition', { thenExits: true, throws: true }), makeNode('a'), end]).includes('guard>end:yes'))
+    const returns = [start, tryNode('try', 2, [{ label: 'error', count: 0 }]), makeNode('guard', 'condition', { thenExits: true }), makeNode('a'), end]
+    assert.ok(sorted(returns).includes('guard>end:yes'))
+  })
+
+  it('should send a rethrow from an inner catch to the outer try', () => {
+    const nodes = [start, tryNode('outer', 2, [{ label: 'error', count: 1 }]), tryNode('inner', 1, [{ label: 'error', count: 0, exits: true, throws: true }]), makeNode('a'), makeNode('oc'), end]
+    assert.ok(sorted(nodes).includes('inner>outer:error'))
+  })
+
+  it('should mark every way out of a branch that ends with an if with durable work, then returns', () => {
+    const branch = [makeNode('cond', 'condition', { thenCount: 1 }), makeNode('a')]
+    markRangeEnd(branch, 'exit')
+    assert.equal(branch[1].exits, true)
+    assert.equal(branch[0].elseReturns, true)
+    const nodes = [start, tryNode('try', 1, [{ label: 'error', count: 2 }]), makeNode('x'), ...branch, makeNode('after'), end]
+    assert.deepEqual(sorted(nodes), ['a>end', 'after>end', 'cond>a:yes', 'cond>end:no', 'start>try', 'try>cond:error', 'try>x', 'x>after'].sort())
+  })
+
+  it('should end the run when a loop at the end of a branch is done, or jump for continue', () => {
+    const branch = [makeNode('loop', 'loop', { bodyCount: 1 }), makeNode('a')]
+    markRangeEnd(branch, 'exit')
+    assert.equal(branch[0].doneExits, true)
+    assert.ok(sorted([start, ...branch, makeNode('after'), end]).includes('loop>end:done'))
+    const inner = [makeNode('cond', 'condition', { thenCount: 1 }), makeNode('b')]
+    markRangeEnd(inner, 'continue')
+    const nodes = [start, loopNode('outer', 3), makeNode('x'), ...inner, end]
+    assert.ok(sorted(nodes).includes('cond>outer:no~back'))
+    assert.ok(sorted(nodes).includes('b>outer:next~back'))
+  })
+
+  it('should draw a Python else clause after the try group, with errors only from the block', () => {
+    const nodes = [start, tryNode('try', 2, [{ label: 'error', count: 1 }], { elseCount: 1 }), makeNode('guard', 'condition', { thenExits: true, throws: true }), makeNode('else'), makeNode('c'), end]
+    const out = renderMermaid({ name: 'x', nodes, edges: buildEdges(nodes) }, { clicks: false }).split('\n').map((line) => line.trim())
+    const open = out.indexOf('subgraph sub_try["try"]')
+    assert.deepEqual(out.slice(open + 1, open + 5), ['guard{"guard"}', 'try_error(on error)', 'guard ~~~ try_error', 'end'])
   })
 })

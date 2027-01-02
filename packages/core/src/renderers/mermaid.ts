@@ -394,7 +394,8 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       // edge from a group to one of the nodes inside it, so an edge from the group itself can read as
       // coming from that node.
       const errorNode: WorkflowNode = { id: `${node.id}_error`, kind: 'try', label: 'on error', sourceLine: node.sourceLine }
-      openLoops.push({ subId, endIndex: Math.min(index + Math.max(node.bodyCount ?? 1, 1), graph.nodes.length - 1), errorNode })
+      // A Python else clause runs after the block, outside the group (DV-49).
+      openLoops.push({ subId, endIndex: Math.min(index + Math.max((node.bodyCount ?? 1) - (node.elseCount ?? 0), 1), graph.nodes.length - 1), errorNode })
     } else if (node.kind === 'loop') {
       // The loop header sits outside the subgraph, like a parallel hub
       lines.push(`  ${node.id}${shape(node)}`)
@@ -426,7 +427,8 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // Edges. A container body exits to the next workflow node from its last
   // nested operation, not from the container node itself.
   for (const edge of graph.edges) {
-    const to = tryEntry.get(edge.to) ?? edge.to
+    // An error thrown inside a try block goes to its "on error" node (DV-47).
+    const to = edge.toError && topLevelTries.has(edge.to) ? `${edge.to}_error` : tryEntry.get(edge.to) ?? edge.to
     if (topLevelTries.has(edge.from)) {
       // The way into the block is drawn by the edges into the try. An error edge leaves the group.
       if (edge.to === graph.nodes[graph.nodes.findIndex((node) => node.id === edge.from) + 1]?.id && !edge.label) continue
@@ -475,7 +477,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       if (run) lines.push(`  class ${node.id} ${runClass(run.status)}`)
       else if (finishedRun && node.kind === 'try' && node.id.endsWith('_error')) {
         const tryId = node.id.slice(0, -'_error'.length)
-        const errorTaken = graph.edges.some((edge) => edge.from === tryId && edge.label !== undefined && takenEdges.has(edgeKey(edge)))
+        const errorTaken = graph.edges.some((edge) => ((edge.from === tryId && edge.label !== undefined) || (edge.to === tryId && edge.toError)) && takenEdges.has(edgeKey(edge)))
         if (!errorTaken) lines.push(`  class ${node.id} ${runClass('notRun')}`)
       } else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
         lines.push(`  class ${node.id} ${runClass('notRun')}`)
