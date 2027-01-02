@@ -1796,23 +1796,26 @@ describe('JavaParser a try with no durable work and a catch that returns (DV-60)
   const graph = parser.parseFile(resolve(fixturesDir, 'JavaFinallyNoWork.java'))
 
   it('draws the nodes in order', () => {
-    assert.deepEqual(flowNodes(graph), ['Start', 'on IllegalStateException', 'recover', 'cleanup', 'cleanup', 'after', 'End'])
+    assert.deepEqual(flowNodes(graph), ['Start', 'try', 'on IllegalStateException', 'recover', 'cleanup', 'after', 'End'])
   })
 
   it('draws every edge', () => {
     assert.deepEqual(flowLines(graph), [
-      'Start -> on IllegalStateException',
+      'Start -> try',
+      'try -> on IllegalStateException',
       'on IllegalStateException -> recover [yes]',
-      'on IllegalStateException -> cleanup#2 [no]',
+      'on IllegalStateException -> cleanup [no]',
       'recover -> cleanup',
-      'cleanup -> End',
-      'cleanup#2 -> after',
+      'cleanup -> after',
       'after -> End',
+      'cleanup -> End',
     ])
   })
 
-  it('draws a copy of the finally on the catch path, since there is no try node to carry it (a limit)', () => {
-    assert.deepEqual(graph.nodes.filter((n) => n.label === 'cleanup').map((n) => n.exits), [true, undefined])
+  it('draws the finally once, in a try node with no catches that holds the on-error condition', () => {
+    assert.deepEqual(graph.nodes.filter((n) => n.label === 'cleanup').length, 1)
+    const tryNode = graph.nodes.find((n) => n.kind === 'try')!
+    assert.deepEqual([tryNode.bodyCount, tryNode.catches, tryNode.finallyCount], [2, [], 1])
   })
 })
 
@@ -2192,3 +2195,228 @@ describe('JavaParser durable calls in else-if heads and loop conditions (DV-59, 
     assert.deepEqual(labels.slice(labels.indexOf('start'), labels.indexOf('start') + 5).filter((label) => !label.startsWith('loop')), ['start', 'limit', 'page', 'advance'])
   })
 })
+
+describe('JavaParser a labeled switch and block (DV-52)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaLabeledBlocks.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'loop: String item : order.getItems()', 'item == "a"', 'a1', 'order.stop()', 'a-stop', 'a2', 'other', 'each', 'b1', '!order.skip()', 'b2', 'c1', 'order.flag()', 'c2', 'c3', 'loop: String part : order.getParts()', '!part.isEmpty()', 'part', 'tally', 'finish', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> loop: String item : order.getItems()',
+      'loop: String item : order.getItems() -> item == "a"',
+      'loop: String item : order.getItems() -> b1 [done]',
+      'item == "a" -> a1 [yes]',
+      'item == "a" -> other [no]',
+      'a1 -> order.stop()',
+      'order.stop() -> a-stop [yes]',
+      'order.stop() -> a2 [no]',
+      'a-stop -> each',
+      'a2 -> each',
+      'other -> each',
+      'each -> loop: String item : order.getItems() [next] ~back',
+      'b1 -> !order.skip()',
+      '!order.skip() -> b2 [yes]',
+      '!order.skip() -> c1 [no]',
+      'b2 -> c1',
+      'c1 -> order.flag()',
+      'order.flag() -> c2 [yes]',
+      'order.flag() -> c3 [no]',
+      'c2 -> loop: String part : order.getParts()',
+      'c3 -> loop: String part : order.getParts()',
+      'loop: String part : order.getParts() -> !part.isEmpty()',
+      'loop: String part : order.getParts() -> finish [done]',
+      '!part.isEmpty() -> part [yes]',
+      '!part.isEmpty() -> tally [no]',
+      'part -> tally',
+      'tally -> loop: String part : order.getParts() [next] ~back',
+      'finish -> End',
+    ])
+  })
+
+  it('reads break sw and break blk as leaving the switch or block, not the loop', () => {
+    assert.equal(graph.nodes.some((n) => n.loopJump !== undefined || n.thenExits === true || n.exits === true), false)
+    const lines = flowLines(graph)
+    assert.ok(lines.includes('a-stop -> each'))
+    assert.ok(lines.includes('!order.skip() -> c1 [no]'))
+    assert.ok(lines.includes('!part.isEmpty() -> tally [no]'))
+  })
+
+  it('keeps each node on its own line', () => {
+    const source = readFileSync(resolve(fixturesDir, 'JavaLabeledBlocks.java'), 'utf8').split('\n')
+    for (const node of graph.nodes.filter((n) => n.kind === 'step')) {
+      assert.ok(source[(node.sourceLine ?? 0) - 1].includes(`"${node.label}"`), node.label)
+    }
+  })
+})
+
+describe('JavaParser a break guard after another statement and in a nested block of a case (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaSwitchGuards.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'order.getMode() == "same"', 's1', '!order.stop()', 's2', 'order.getMode() == "nested"', 'n1', 'order.flag()', 'n2', '!order.stop()', 'n3', 'n4', 'order.quit()', 'n5', 'n6', 'order.getMode() == "block"', 'k1', '!order.stop()', 'k2', 'order.getMode() == "after"', 'order.flag()', 'f1', 'f2', 'other', 'finish', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> order.getMode() == "same"',
+      'order.getMode() == "same" -> s1 [yes]',
+      'order.getMode() == "same" -> order.getMode() == "nested" [no]',
+      's1 -> !order.stop()',
+      '!order.stop() -> s2 [yes]',
+      '!order.stop() -> finish [no]',
+      's2 -> finish',
+      'order.getMode() == "nested" -> n1 [yes]',
+      'order.getMode() == "nested" -> order.getMode() == "block" [no]',
+      'n1 -> order.flag()',
+      'order.flag() -> n2 [yes]',
+      'order.flag() -> n4 [no]',
+      'n2 -> !order.stop()#2',
+      '!order.stop()#2 -> n3 [yes]',
+      '!order.stop()#2 -> finish [no]',
+      'n3 -> finish',
+      'n4 -> order.quit()',
+      'order.quit() -> n5 [yes]',
+      'order.quit() -> n6 [no]',
+      'n5 -> finish',
+      'n6 -> finish',
+      'order.getMode() == "block" -> k1 [yes]',
+      'order.getMode() == "block" -> order.getMode() == "after" [no]',
+      'k1 -> !order.stop()#3',
+      '!order.stop()#3 -> k2 [yes]',
+      '!order.stop()#3 -> finish [no]',
+      'k2 -> finish',
+      'order.getMode() == "after" -> order.flag()#2 [yes]',
+      'order.getMode() == "after" -> other [no]',
+      'order.flag()#2 -> f1 [yes]',
+      'order.flag()#2 -> f2 [no]',
+      'f1 -> f2',
+      'f2 -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('reads a guard that follows a statement on its line, and one in a branch or a block at the end of a case', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label).filter((label) => label.startsWith('!') || label === 'order.quit()')
+    assert.deepEqual(conditions, ['!order.stop()', '!order.stop()', 'order.quit()', '!order.stop()'])
+  })
+
+  it('draws a guard nested in a branch with more of the case after it as it did (a limit): the guard is not drawn', () => {
+    const lines = flowLines(graph)
+    assert.ok(lines.includes('order.flag()#2 -> f1 [yes]'))
+    assert.ok(lines.includes('f1 -> f2'))
+    assert.equal(graph.nodes.filter((n) => n.label === 'order.stop()').length, 0)
+  })
+
+  it('keeps the nodes after a guard on their lines (the guard after a statement on its line is one line late)', () => {
+    const source = readFileSync(resolve(fixturesDir, 'JavaSwitchGuards.java'), 'utf8').split('\n')
+    for (const node of graph.nodes.filter((n) => n.kind === 'step' && n.label !== 's2')) {
+      assert.ok(source[(node.sourceLine ?? 0) - 1].includes(`"${node.label}"`), node.label)
+    }
+  })
+})
+
+describe('JavaParser the finally of a catch-only try is drawn once when the paths leave differently (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaFinallyOnce.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'try', 'on IllegalStateException', 'recover', 'cleanup', 'try', 'on IllegalArgumentException', 'reject', 'on IllegalStateException', 'retry', 'release', 'loop: String item : order.getItems()', 'try', 'on IllegalStateException', 'skip', 'tick', 'applied', 'finish', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> try',
+      'try -> on IllegalStateException',
+      'on IllegalStateException -> recover [yes]',
+      'on IllegalStateException -> cleanup [no]',
+      'recover -> cleanup',
+      'cleanup -> try#2',
+      'try#2 -> on IllegalArgumentException',
+      'on IllegalArgumentException -> reject [yes]',
+      'on IllegalArgumentException -> on IllegalStateException#2 [no]',
+      'reject -> release',
+      'on IllegalStateException#2 -> retry [yes]',
+      'on IllegalStateException#2 -> release [no]',
+      'retry -> release',
+      'release -> loop: String item : order.getItems()',
+      'loop: String item : order.getItems() -> try#3',
+      'loop: String item : order.getItems() -> finish [done]',
+      'try#3 -> on IllegalStateException#3',
+      'on IllegalStateException#3 -> skip [yes]',
+      'on IllegalStateException#3 -> tick [no]',
+      'skip -> tick',
+      'tick -> applied',
+      'applied -> loop: String item : order.getItems() [next] ~back',
+      'finish -> End',
+      'tick -> loop: String item : order.getItems() [next] ~back',
+      'cleanup -> End',
+      'release -> End',
+    ])
+  })
+
+  it('draws each finally once, in a try node with no catches', () => {
+    for (const label of ['cleanup', 'release', 'tick']) assert.equal(graph.nodes.filter((n) => n.label === label).length, 1, label)
+    const tries = graph.nodes.filter((n) => n.kind === 'try')
+    assert.deepEqual(tries.map((n) => [n.bodyCount, n.catches, n.finallyCount]), [[2, [], 1], [4, [], 1], [2, [], 1]])
+  })
+})
+
+describe('JavaParser a finally that ends with return overrides the paths, after a try with work and a catch (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaFinallyOverride.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'try', 'work', 'recover', 'audit', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> try',
+      'try -> work',
+      'try -> recover [IllegalStateException]',
+      'work -> audit',
+      'recover -> audit',
+      'audit -> End',
+    ])
+  })
+})
+
+
+describe('JavaParser a finally that throws, with no catch (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaFinallyOverrideFlat.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'work', 'seal', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> work',
+      'work -> seal',
+      'seal -> End',
+    ])
+  })
+})
+
+
+describe('JavaParser a finally that returns, on a try with no durable work (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaFinallyOverrideNoWork.java'))
+
+  it('draws the nodes in order', () => {
+    assert.deepEqual(flowNodes(graph), ['Start', 'try', 'on IllegalStateException', 'recover', 'close', 'End'])
+  })
+
+  it('draws every edge', () => {
+    assert.deepEqual(flowLines(graph), [
+      'Start -> try',
+      'try -> on IllegalStateException',
+      'on IllegalStateException -> recover [yes]',
+      'on IllegalStateException -> close [no]',
+      'recover -> close',
+      'close -> End',
+    ])
+  })
+})
+

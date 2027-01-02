@@ -92,6 +92,13 @@ export interface WorkflowNode {
    * 0 for the innermost. It applies to `loopJump`, `elseJump` and `doneJump` on this node.
    */
   jumpDepth?: number
+  /**
+   * For the first condition of a `switch` drawn as a condition chain: a `break` inside the chain
+   * (`breaksSwitch` on the jumping node) leaves it (DV-55).
+   */
+  breakable?: boolean
+  /** A `break` on this node leaves the innermost enclosing `switch` (a `breakable` chain), not a loop (DV-55). */
+  breaksSwitch?: boolean
   /** For loop nodes, whether the run ends when the loop is done (the branch it closes returns or throws, DV-48). */
   doneExits?: boolean
   /** For loop nodes, a `continue` or `break` of an outer loop that follows the loop when it's done (DV-48). */
@@ -656,6 +663,17 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   }
 
   const jumpTarget = (index: number, jump: 'continue' | 'break', depth = 0): { target: WorkflowNode; back: boolean } | undefined => {
+    if (jump === 'break' && nodes[index]?.breaksSwitch) {
+      // Leave the innermost switch around this node: go where the whole chain goes on to.
+      let head = -1
+      for (let k = index - 1; k >= 0; k--) {
+        if (nodes[k].breakable && unitEnd(nodes, k) >= index) { head = k; break }
+      }
+      if (head >= 0) {
+        const last = jumpFrom(unitEnd(nodes, head), head)
+        return flowAfter(last, head) ?? (endNode ? { target: endNode, back: false } : undefined)
+      }
+    }
     let loop = enclosingLoop(index)
     // A labeled jump to an outer loop climbs one enclosing loop per level (DV-52).
     for (let level = 0; level < depth && loop >= 0; level++) loop = enclosingLoop(loop)

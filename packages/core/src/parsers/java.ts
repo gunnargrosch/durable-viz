@@ -49,6 +49,12 @@ const END_FIELDS = ['exits', 'throws', 'loopJump', 'elseReturns', 'elseJump', 'd
  */
 let loopStack: Array<{ label?: string; callback?: boolean }> = []
 
+/**
+ * The labels of the `switch` statements and blocks being read (`sw: switch ...`, `blk: { ... }`). A
+ * `break sw` leaves that statement, not a loop (DV-52).
+ */
+const plainLabels: string[] = []
+
 /** How many loops out the loop named `label` is: 0 for the innermost, also when no loop around has the label. */
 function labelDepth(label: string): number {
   for (let index = loopStack.length - 1; index >= 0; index--) {
@@ -387,6 +393,7 @@ function trailingEnd(text: string, inLoop: boolean, breakLeavesSwitch: boolean):
   if (/^throw\b/.test(statement)) return { end: 'exit', throws: true }
   const jump = /^(continue|break)\b\s*(\w+)?\s*;?\s*$/.exec(statement)
   if (!jump || !inLoop) return undefined
+  if (jump[1] === 'break' && jump[2] && plainLabels.includes(jump[2])) return undefined
   if (jump[1] === 'break' && !jump[2] && breakLeavesSwitch) return undefined
   const depth = jump[2] ? labelDepth(jump[2]) : 0
   return { end: jump[1] as 'continue' | 'break', ...(depth > 0 ? { depth } : {}) }
@@ -822,13 +829,26 @@ function negatedCondition(condition: string): string {
 }
 
 /**
- * Read the `break` guards of a switch case (DV-55). A `break` leaves the switch, which the flat model can't
- * jump to from inside an `if`, so what follows the guard runs only when it doesn't: `if (x) break; rest`
- * becomes `if (!x) { rest }`, and `if (x) { work; break; } rest` becomes `if (x) { work; } else { rest }`.
- * Later guards nest the same way. The text keeps its line breaks, so every line stays where it was.
+ * Read the `break` guards of a switch case or a labeled block (DV-55, DV-52). A `break` leaves the switch (or
+ * the labeled block `label`), which the flat model can't jump to from inside an `if`, so what follows the
+ * guard runs only when it doesn't: `if (x) break; rest` becomes `if (!x) { rest }`, and
+ * `if (x) { work; break; } rest` becomes `if (x) { work; } else { rest }`. Later guards nest the same way.
+ * The guard can follow another statement on its line, and can sit in a nested `{ }` block or `if` branch
+ * when nothing follows that block: what would follow it is skipped by the break too, and the flat model
+ * can't draw that. `plainBreak` says whether a `break;` with no label leaves (a switch does, a block
+ * doesn't), `label` is the label that leaves. The text keeps its line breaks, so every line stays where it was.
  */
-function rewriteBreakGuards(text: string): { text: string; guarded: boolean } {
+function rewriteBreakGuards(text: string, plainBreak = true, label?: string): { text: string; guarded: boolean } {
   const masked = maskLiterals(text)
+  const leaves = (statement: string): boolean => {
+    const found = /^break(?:\s+(\w+))?\s*;$/.exec(statement.trim())
+    return found !== null && (found[1] === undefined ? plainBreak : found[1] === label)
+  }
+  /** Whether what is left of the range is nothing, or the `break` that ends it. */
+  const onlyEnds = (from: number, to: number): boolean => {
+    const rest = masked.slice(from, to).trim()
+    return rest === '' || leaves(rest)
+  }
   const skipBlank = (from: number): number => {
     let cursor = from
     while (cursor < masked.length && /\s/.test(masked[cursor])) cursor++
@@ -836,57 +856,155 @@ function rewriteBreakGuards(text: string): { text: string; guarded: boolean } {
   }
   let out = ''
   let copied = 0
-  let opened = 0
-  let depth = 0
-  let atStart = true
-  for (let index = 0; index < masked.length; index++) {
-    const ch = masked[index]
-    if (atStart && ch !== ';' && !/\s/.test(ch)) {
-      atStart = false
-      if (depth === 0 && /^if\b/.test(masked.slice(index, index + 3))) {
-        const open = skipBlank(index + 2)
-        const head = masked[open] === '(' ? parseCallArgs(text, open) : undefined
-        const thenAt = head ? skipBlank(head.closeIdx + 1) : -1
-        if (head && thenAt < masked.length) {
-          const blockText = masked[thenAt] === '{' ? extractJavaBlock(text, thenAt + 1) : undefined
-          const thenEnd = blockText !== undefined ? thenAt + 1 + blockText.length : text.indexOf(';', thenAt)
-          const afterThen = thenEnd === -1 ? masked.length : skipBlank(thenEnd + 1)
-          const hasElse = /^else\b/.test(masked.slice(afterThen, afterThen + 5))
-          const only = (blockText ?? text.slice(thenAt, thenEnd + 1)).trim()
-          const lastAt = blockText === undefined ? -1 : lastStatementStart(blockText)
-          const last = lastAt === -1 ? '' : blockText!.slice(lastAt)
-          const condition = text.slice(open + 1, head.closeIdx)
-          if (!hasElse && thenEnd !== -1 && /^break\s*;$/.test(only)) {
-            const opening = `if (${negatedCondition(condition)}) {`
-            const span = text.slice(index, thenEnd + 1)
-            const lines = Math.max(0, (span.match(/\n/g) ?? []).length - (opening.match(/\n/g) ?? []).length)
-            out += text.slice(copied, index) + opening + '\n'.repeat(lines)
-            copied = thenEnd + 1
-            opened++
-            index = thenEnd
+  let changed = false
+  // Line breaks to take out of the text that follows, for the ones put in front of a guard that follows a statement.
+  let owed = 0
+  const put = (slice: string): void => {
+    let rest = slice
+    let from = 0
+    while (owed > 0) {
+      const at = rest.indexOf('\n', from)
+      if (at === -1) break
+      // A line break after a `//` comment can't go: the next line would become part of the comment.
+      const line = (out + rest.slice(0, at)).slice((out + rest.slice(0, at)).lastIndexOf('\n') + 1)
+      if (line.includes('//')) {
+        from = at + 1
+        continue
+      }
+      rest = rest.slice(0, at) + ' ' + rest.slice(at + 1)
+      owed--
+      from = at + 1
+    }
+    out += rest
+  }
+
+  /** An `if` chain that starts at `index`: the `{ }` branches (by the text inside) and the offset of its last character. */
+  const readChain = (index: number): { blocks: Array<[number, number]>; end: number } | undefined => {
+    const blocks: Array<[number, number]> = []
+    let cursor = index
+    for (;;) {
+      const open = skipBlank(cursor + 2)
+      const head = masked[open] === '(' ? parseCallArgs(text, open) : undefined
+      if (!head) return undefined
+      const thenAt = skipBlank(head.closeIdx + 1)
+      let thenEnd: number
+      if (masked[thenAt] === '{') {
+        thenEnd = thenAt + 1 + extractJavaBlock(text, thenAt + 1).length
+        blocks.push([thenAt + 1, thenEnd])
+      } else {
+        thenEnd = text.indexOf(';', thenAt)
+        if (thenEnd === -1) return undefined
+      }
+      const elseAt = skipBlank(thenEnd + 1)
+      if (!/^else\b/.test(masked.slice(elseAt, elseAt + 5))) return { blocks, end: thenEnd }
+      const afterElse = skipBlank(elseAt + 4)
+      if (/^if\b/.test(masked.slice(afterElse, afterElse + 3))) {
+        cursor = afterElse
+        continue
+      }
+      if (masked[afterElse] === '{') {
+        const end = afterElse + 1 + extractJavaBlock(text, afterElse + 1).length
+        blocks.push([afterElse + 1, end])
+        return { blocks, end }
+      }
+      const end = text.indexOf(';', afterElse)
+      return end === -1 ? undefined : { blocks, end }
+    }
+  }
+
+  /** Rewrite the guards in the statements of `text[from, to)`, which nothing follows that a `break` would skip. */
+  const range = (from: number, to: number): void => {
+    let opened = 0
+    let depth = 0
+    let atStart = true
+    // Put an `if` that follows another statement on its line on a line of its own: the lines are read one by one.
+    const lineBreak = (index: number): void => {
+      const lineStart = Math.max(text.lastIndexOf('\n', index - 1) + 1, from)
+      if (text.slice(lineStart, index).trim() === '') return
+      put(text.slice(copied, index) + '\n')
+      copied = index
+      owed++
+    }
+    for (let index = from; index < to; index++) {
+      const ch = masked[index]
+      if (atStart && ch !== ';' && !/\s/.test(ch)) {
+        atStart = false
+        if (depth === 0 && /^if\b/.test(masked.slice(index, index + 3))) {
+          const open = skipBlank(index + 2)
+          const head = masked[open] === '(' ? parseCallArgs(text, open) : undefined
+          const thenAt = head ? skipBlank(head.closeIdx + 1) : -1
+          if (head && thenAt < masked.length) {
+            const blockText = masked[thenAt] === '{' ? extractJavaBlock(text, thenAt + 1) : undefined
+            const thenEnd = blockText !== undefined ? thenAt + 1 + blockText.length : text.indexOf(';', thenAt)
+            const afterThen = thenEnd === -1 ? masked.length : skipBlank(thenEnd + 1)
+            const hasElse = /^else\b/.test(masked.slice(afterThen, afterThen + 5))
+            const only = (blockText ?? text.slice(thenAt, thenEnd + 1)).trim()
+            const lastAt = blockText === undefined ? -1 : lastStatementStart(blockText)
+            const last = lastAt === -1 ? '' : blockText!.slice(lastAt)
+            const condition = text.slice(open + 1, head.closeIdx)
+            if (!hasElse && thenEnd !== -1 && leaves(only)) {
+              lineBreak(index)
+              const opening = `if (${negatedCondition(condition)}) {`
+              const span = text.slice(index, thenEnd + 1)
+              const lines = Math.max(0, (span.match(/\n/g) ?? []).length - (opening.match(/\n/g) ?? []).length)
+              put(text.slice(copied, index) + opening + '\n'.repeat(lines))
+              copied = thenEnd + 1
+              opened++
+              changed = true
+              index = thenEnd
+              atStart = true
+              continue
+            }
+            if (!hasElse && blockText !== undefined && leaves(last)) {
+              lineBreak(index)
+              const breakAt = thenAt + 1 + lastAt
+              put(text.slice(copied, breakAt) + text.slice(breakAt + last.trimEnd().length, thenEnd + 1) + ' else {')
+              copied = thenEnd + 1
+              opened++
+              changed = true
+              index = thenEnd
+              atStart = true
+              continue
+            }
+          }
+          // Any other `if` with a block: a break guard inside it is read when nothing follows the whole chain.
+          const chain = readChain(index)
+          if (chain && chain.blocks.length > 0 && onlyEnds(chain.end + 1, to)) {
+            for (const [start, end] of chain.blocks) range(start, end)
+            index = chain.end
             atStart = true
             continue
           }
-          if (!hasElse && blockText !== undefined && /^break\s*;$/.test(last.trim())) {
-            const breakAt = thenAt + 1 + lastAt
-            out += text.slice(copied, breakAt) + text.slice(breakAt + last.length, thenEnd + 1) + ' else {'
-            copied = thenEnd + 1
-            opened++
-            index = thenEnd
+        } else if (depth === 0 && ch === '{') {
+          // A bare block: the same, when nothing follows it.
+          const inner = extractJavaBlock(text, index + 1)
+          const end = index + 1 + inner.length
+          if (onlyEnds(end + 1, to)) {
+            range(index + 1, end)
+            index = end
             atStart = true
             continue
           }
         }
       }
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        depth--
+        if (depth === 0 && ch === '}') atStart = true
+      } else if (ch === ';' && depth === 0) atStart = true
     }
-    if (ch === '(' || ch === '[' || ch === '{') depth++
-    else if (ch === ')' || ch === ']' || ch === '}') {
-      depth--
-      if (depth === 0 && ch === '}') atStart = true
-    } else if (ch === ';' && depth === 0) atStart = true
+    if (opened > 0) {
+      put(text.slice(copied, to))
+      copied = to
+      out += '\n}'.repeat(opened)
+      // The line breaks of the closing braces are taken out of the text after them, so every line stays where it was.
+      if (to !== text.length) owed += opened
+    }
   }
-  if (opened === 0) return { text, guarded: false }
-  return { text: out + text.slice(copied) + '\n}'.repeat(opened), guarded: true }
+
+  range(0, text.length)
+  if (!changed) return { text, guarded: false }
+  return { text: out + text.slice(copied), guarded: true }
 }
 
 /** The text of a condition for one `case` label: a value, `null`, or a type pattern. */
@@ -1234,7 +1352,7 @@ function extractNodesIn(
    * Read a `switch` statement or expression whose `switch` keyword is at `keywordOffset`. Each arm is a
    * clause of a chain of conditions, like the branches of an if / else if / else (DV-55).
    */
-  const readSwitch = (keywordOffset: number): { clauses: Clause[]; endOffset: number; headNodes: WorkflowNode[] } | undefined => {
+  const readSwitch = (keywordOffset: number, label?: string): { clauses: Clause[]; endOffset: number; headNodes: WorkflowNode[] } | undefined => {
     const open = skipSpace(keywordOffset + 6)
     const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
     const block = head ? readBlockAt(head.closeIdx + 1) : undefined
@@ -1244,32 +1362,37 @@ function extractNodesIn(
     const selector = compactCalls(selectorText)
     const clauses: Clause[] = []
     const inSource: Array<{ clause: Clause; text: string; arrow: boolean; guarded: boolean }> = []
-    for (const arm of splitSwitchArms(block.text)) {
-      let bodyStart = arm.start
-      let bodyEnd = arm.end
-      // A block body `-> { ... }` is read without its braces.
-      const first = block.text.slice(bodyStart, bodyEnd).search(/\S/)
-      if (arm.arrow && first !== -1 && block.text[bodyStart + first] === '{') {
-        bodyStart += first + 1
-        bodyEnd = block.text.lastIndexOf('}', bodyEnd)
+    if (label) plainLabels.push(label)
+    try {
+      for (const arm of splitSwitchArms(block.text)) {
+        let bodyStart = arm.start
+        let bodyEnd = arm.end
+        // A block body `-> { ... }` is read without its braces.
+        const first = block.text.slice(bodyStart, bodyEnd).search(/\S/)
+        if (arm.arrow && first !== -1 && block.text[bodyStart + first] === '{') {
+          bodyStart += first + 1
+          bodyEnd = block.text.lastIndexOf('}', bodyEnd)
+        }
+        const text = block.text.slice(bodyStart, bodyEnd)
+        const absStart = block.start + bodyStart
+        // With a break guard in it the case's ends are marked inside, so the "break" side isn't read as a return.
+        const guards = rewriteBreakGuards(text, true, label)
+        const nodes = extractNodes(guards.text, contextNames, helpers, visited, source, absLineAt(absStart), blockScope(), inLoop, true)
+        const end = guards.guarded ? undefined : trailingEnd(text, inLoop, true)
+        const armLine = absLineAt(block.start + arm.start)
+        const condition = arm.isDefault ? undefined : arm.labels.map((label) => switchLabelText(selector, label)).join(' or ')
+        const clause: Clause = {
+          kind: arm.isDefault ? 'else' : clauses.some((clause) => clause.kind !== 'else') ? 'elif' : 'if',
+          ...(condition !== undefined ? { condition } : {}),
+          nodes,
+          ...(end ? { end } : {}),
+          line: armLine,
+        }
+        clauses.push(clause)
+        inSource.push({ clause, text, arrow: arm.arrow, guarded: guards.guarded })
       }
-      const text = block.text.slice(bodyStart, bodyEnd)
-      const absStart = block.start + bodyStart
-      // With a break guard in it the case's ends are marked inside, so the "break" side isn't read as a return.
-      const guards = rewriteBreakGuards(text)
-      const nodes = extractNodes(guards.text, contextNames, helpers, visited, source, absLineAt(absStart), blockScope(), inLoop, true)
-      const end = guards.guarded ? undefined : trailingEnd(text, inLoop, true)
-      const armLine = absLineAt(block.start + arm.start)
-      const condition = arm.isDefault ? undefined : arm.labels.map((label) => switchLabelText(selector, label)).join(' or ')
-      const clause: Clause = {
-        kind: arm.isDefault ? 'else' : clauses.some((clause) => clause.kind !== 'else') ? 'elif' : 'if',
-        ...(condition !== undefined ? { condition } : {}),
-        nodes,
-        ...(end ? { end } : {}),
-        line: armLine,
-      }
-      clauses.push(clause)
-      inSource.push({ clause, text, arrow: arm.arrow, guarded: guards.guarded })
+    } finally {
+      if (label) plainLabels.pop()
     }
     // A case that ends with none of `break`, `continue`, `return` and `throw` runs on into the next one. Only a
     // case whose last statement is a plain one is drawn that way: one that ends with an `if`, loop or try has
@@ -1301,8 +1424,8 @@ function extractNodesIn(
     tryEnd?: BlockEnd
     catches: Clause[]
     finallyNodes: WorkflowNode[]
-    /** Reads the finally block again, for the catch clauses that end the run. */
-    finallyCopy?: () => WorkflowNode[]
+    /** How the finally block itself ends: a `return` or `throw` in it overrides the way the paths leave. */
+    finallyEnd?: BlockEnd
     endOffset: number
   } | undefined => {
     let cursor = skipSpace(lineStarts[start] + lines[start].indexOf('try') + 3)
@@ -1360,13 +1483,13 @@ function extractNodesIn(
       break
     }
     const tryBlockEnd = endOf(tryBlock.text)
-    const finallySource = finallyBlock
+    const finallyEnd = finallyBlock && finallyNodes.length > 0 ? endOf(finallyBlock.text) : undefined
     return {
       tryNodes,
       ...(tryBlockEnd ? { tryEnd: tryBlockEnd } : {}),
       catches,
       finallyNodes,
-      ...(finallySource && finallyNodes.length > 0 ? { finallyCopy: () => blockNodes(finallySource) } : {}),
+      ...(finallyEnd ? { finallyEnd } : {}),
       endOffset,
     }
   }
@@ -2004,6 +2127,24 @@ function extractNodesIn(
     // Skip comments, empty lines and the branch calls already read for a parallel node
     if (line === '' || consumedLines.has(absLine)) continue
 
+    // A labeled block (`blk: { ... if (x) break blk; ... }`, the label on this line or the one before): what follows a
+    // `break blk` guard runs only when it doesn't hold, as in a switch case (DV-52).
+    const blockLabel = /^(\w+)\s*:(?!:)\s*\{/.exec(line) ?? (/^(\w+)\s*:\s*$/.test(line) && /^\s*\{/.test(lines[i + 1] ?? '') ? /^(\w+)/.exec(line) : null)
+    if (blockLabel && !/^(?:case|default)$/.test(blockLabel[1])) {
+      const block = readBlockAt(lineStarts[i] + lines[i].indexOf(':', lines[i].indexOf(blockLabel[1])) + 1)
+      if (block && new RegExp(`\\bbreak\\s+${blockLabel[1]}\\b`).test(block.text)) {
+        const guards = rewriteBreakGuards(block.text, false, blockLabel[1])
+        plainLabels.push(blockLabel[1])
+        try {
+          nodes.push(...extractNodes(guards.text, contextNames, helpers, visited, source, absLineAt(block.start), blockScope(), inLoop, inSwitch))
+        } finally {
+          plainLabels.pop()
+        }
+        i = lineIdxAt(block.end)
+        continue
+      }
+    }
+
     // if / else if / else chains
     if (/^if\s*\(/.test(line)) {
       const chain = readIfChain(i)
@@ -2025,6 +2166,11 @@ function extractNodesIn(
         const hasFinally = finallyNodes.length > 0
         const finallyCount = hasFinally ? { finallyCount: finallyNodes.length } : {}
         const blockEnd = chain.tryEnd
+        // A finally that ends with `return` or `throw` overrides the path: its last unit ends the run on every path.
+        const finallyEnd = chain.finallyEnd
+        const markFinally = (): void => {
+          if (finallyEnd) markRangeEnd(finallyNodes, finallyEnd.end, finallyEnd.throws === true, finallyEnd.depth ?? 0)
+        }
         if (chain.tryNodes.length === 0) {
           // A try with no durable work has no error path to draw. A catch that does durable work
           // still is a decision, so it stays an "on <types>" condition.
@@ -2040,14 +2186,33 @@ function extractNodesIn(
             // which ends the run when the try block does (a return in the block goes through it).
             for (const clause of withWork) if (allEnd) clause.end = undefined
             nodes.push(...emitClauseChain(withWork), ...finallyNodes)
-            if (blockEnd && (allEnd || chain.catches.length === 0)) markEnd(finallyNodes, blockEnd)
+            if (finallyEnd) markFinally()
+            else if (blockEnd && (allEnd || chain.catches.length === 0)) markEnd(finallyNodes, blockEnd)
           } else {
-            // The paths leave differently, and there is no try node to carry `finallyCount`: each path that
-            // ends gets its own copy of the finally block (a limit: it shows once per path).
-            const copy = (): WorkflowNode[] => chain.finallyCopy?.() ?? []
-            const paths: Clause[] = withWork.map((clause) => (clause.end ? { ...clause, nodes: [...clause.nodes, ...copy()] } : clause))
-            if (blockEnd) paths.push({ kind: 'else', nodes: copy(), end: blockEnd, line: absLine })
-            nodes.push(...emitClauseChain(paths), ...finallyNodes)
+            // The paths leave differently. With no try block to group, a try node (`catches: []`) holds the "on error"
+            // conditions and the catch nodes as its block, and the "no" side of the last condition is the try block
+            // that ran without error. One finally, drawn once (DV-60).
+            const paths = emitClauseChain(withWork)
+            const last = [...paths].reverse().find((node) => node.kind === 'condition')
+            if (last && blockEnd) {
+              if (blockEnd.end === 'exit') {
+                last.elseReturns = true
+                if (blockEnd.throws) last.elseThrows = true
+              } else {
+                last.elseJump = blockEnd.end
+                if (blockEnd.depth) last.jumpDepth = blockEnd.depth
+              }
+            }
+            markFinally()
+            nodes.push({
+              id: nextId('try'),
+              kind: 'try',
+              label: 'try',
+              bodyCount: paths.length,
+              catches: [],
+              ...finallyCount,
+              sourceLine: absLine,
+            }, ...paths, ...finallyNodes)
           }
         } else {
           const caught = chain.catches.length > 0
@@ -2076,6 +2241,7 @@ function extractNodesIn(
               catchNodes.push(...clause.nodes)
               return entry
             })
+            markFinally()
             nodes.push(
               {
                 id: nextId('try'),
@@ -2093,7 +2259,8 @@ function extractNodesIn(
           } else {
             // The block runs on into the finally block: an end at the very end of the block ends the run after it.
             const flat = [...chain.tryNodes, ...finallyNodes]
-            if (blockEnd) markEnd(flat, blockEnd)
+            if (finallyEnd) markFinally()
+            else if (blockEnd) markEnd(flat, blockEnd)
             nodes.push(...flat)
           }
         }
@@ -2104,8 +2271,11 @@ function extractNodesIn(
 
     // switch statements and expressions: one condition per case, in order (DV-55).
     const switchAt = /(?<![\w$.])switch\s*\(/.exec(lines[i])
-    if (switchAt && /^\s*(?:(?:return|yield)\s+|(?:[\w$<>[\],.?\s]+\s+)?[\w$.]+\s*=\s*)?$/.test(lines[i].slice(0, switchAt.index))) {
-      const chain = readSwitch(lineStarts[i] + switchAt.index)
+    // A label on the switch (`sw: switch ...`, on this line or the one before) is what `break sw` names (DV-52).
+    const switchLabelHere = switchAt ? /^\s*(\w+)\s*:(?!:)\s*/.exec(lines[i].slice(0, switchAt.index)) : null
+    if (switchAt && /^\s*(?:(?:return|yield)\s+|(?:[\w$<>[\],.?\s]+\s+)?[\w$.]+\s*=\s*)?$/.test(lines[i].slice(switchLabelHere ? switchLabelHere[0].length : 0, switchAt.index))) {
+      const switchName = switchLabelHere?.[1] ?? (i > 0 ? /^\s*(\w+)\s*:\s*$/.exec(lines[i - 1])?.[1] : undefined)
+      const chain = readSwitch(lineStarts[i] + switchAt.index, switchName)
       if (chain) {
         nodes.push(...emitClauseChain(chain.clauses, chain.headNodes))
         for (const clause of chain.clauses) {

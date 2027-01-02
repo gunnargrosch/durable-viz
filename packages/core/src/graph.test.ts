@@ -480,3 +480,15 @@ describe('a loop whose body ends with a branch that returns (DV-48)', () => {
     assert.ok(edges.includes('a>end'))
   })
 })
+
+describe('a break out of a switch drawn as a condition chain (DV-55)', () => {
+  it('should go past the whole switch, skipping the rest of the case', () => {
+    const sw = makeNode('case1', 'condition', { thenCount: 4, thenSkip: 1, breakable: true })
+    const inner = makeNode('a', 'condition', { thenCount: 2 })
+    const guard = makeNode('x', 'condition', { thenExits: true, loopJump: 'break', breaksSwitch: true })
+    const nodes = [start, sw, inner, guard, makeNode('work'), makeNode('more'), makeNode('other'), makeNode('tail'), end]
+    const edges = describeEdges(buildEdges(nodes))
+    assert.ok(edges.includes('x>tail:yes'))
+    assert.ok(edges.includes('x>work:no'))
+  })
+})
