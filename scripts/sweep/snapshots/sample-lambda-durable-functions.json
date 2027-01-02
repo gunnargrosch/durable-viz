@@ -1,0 +1,284 @@
+{
+ "source": "sample-lambda-durable-functions",
+ "commit": "6a880d3c2abac833b5641e9bda5a9d346c196c11",
+ "handlers": {
+  "Industry Solutions/Financial Services (FSI)/FraudDetection/FraudDetection-Lambda/src/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:fraudCheck",
+    "condition:tx.score < 3",
+    "step:authorize-?",
+    "condition:tx.score >= 5",
+    "step:sendToFraudDepartment-?",
+    "condition:tx.score > 2 && tx.score < 5",
+    "step:suspend-?",
+    "try:try",
+    {
+     "node": "parallel:human-verification",
+     "branches": [
+      {
+       "branch": "SendVerificationEmail",
+       "nodes": [
+        "waitForCallback:SendVerificationEmail"
+       ]
+      },
+      {
+       "branch": "SendVerificationSMS",
+       "nodes": [
+        "waitForCallback:SendVerificationSMS"
+       ]
+      }
+     ]
+    },
+    "step:timeout-escalate-?",
+    "step:finalize-?",
+    "end:End"
+   ],
+   "edges": [
+    "condition:tx.score < 3 > condition:tx.score >= 5 [no]",
+    "condition:tx.score < 3 > step:authorize-? [yes]",
+    "condition:tx.score > 2 && tx.score < 5 > end:End [no]",
+    "condition:tx.score > 2 && tx.score < 5 > step:suspend-? [yes]",
+    "condition:tx.score >= 5 > condition:tx.score > 2 && tx.score < 5 [no]",
+    "condition:tx.score >= 5 > step:sendToFraudDepartment-? [yes]",
+    "parallel:human-verification > waitForCallback:SendVerificationEmail",
+    "parallel:human-verification > waitForCallback:SendVerificationSMS",
+    "start:Start > step:fraudCheck",
+    "step:authorize-? > end:End",
+    "step:finalize-? > end:End",
+    "step:fraudCheck > condition:tx.score < 3",
+    "step:sendToFraudDepartment-? > end:End",
+    "step:suspend-? > try:try",
+    "step:timeout-escalate-? > end:End",
+    "try:try > parallel:human-verification",
+    "try:try > step:timeout-escalate-? [error]",
+    "waitForCallback:SendVerificationEmail > step:finalize-?",
+    "waitForCallback:SendVerificationSMS > step:finalize-?"
+   ]
+  },
+  "Industry Solutions/Financial Services (FSI)/PaymentProcessing/payment_processor.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate-payment",
+    "createCallback:stripe-payment-result",
+    "condition:not (is_timeout_sim)",
+    "step:create-payment-intent",
+    "condition:intent.get(\"declined\")",
+    "condition:on CallbackError",
+    "condition:event_type == \"payment_intent.succeeded\"",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event_type == \"payment_intent.succeeded\" > end:End [no]",
+    "condition:event_type == \"payment_intent.succeeded\" > end:End [yes]",
+    "condition:intent.get(\"declined\") > condition:on CallbackError [no]",
+    "condition:intent.get(\"declined\") > end:End [yes]",
+    "condition:not (is_timeout_sim) > condition:intent.get(\"declined\") [no]",
+    "condition:not (is_timeout_sim) > step:create-payment-intent [yes]",
+    "condition:on CallbackError > condition:event_type == \"payment_intent.succeeded\" [no]",
+    "condition:on CallbackError > end:End [yes]",
+    "createCallback:stripe-payment-result > condition:not (is_timeout_sim)",
+    "start:Start > step:validate-payment",
+    "step:create-payment-intent > condition:intent.get(\"declined\")",
+    "step:validate-payment > createCallback:stripe-payment-result"
+   ]
+  },
+  "Industry Solutions/Healthcare/PriorAuthorization/src/handlers/coordinator.ts": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:extract-clinical-facts",
+    "condition:clinicalFacts.missingFields.length > 0",
+    "waitForCallback:wait-for-provider-docs",
+    "waitForCallback:re-extract-clinical-facts",
+    {
+     "node": "map:specialist-agents",
+     "branches": [
+      {
+       "branch": "invoke-?",
+       "nodes": [
+        "waitForCallback:invoke-?"
+       ]
+      }
+     ]
+    },
+    "waitForCallback:synthesize-findings",
+    "condition:!synthesis.eligible",
+    "condition:needsHumanReview",
+    "waitForCallback:wait-for-human-review",
+    "condition:!reviewDecision.approved",
+    "step:submit-prior-auth",
+    "waitForCallback:wait-for-payer-decision",
+    "step:notify-provider",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!reviewDecision.approved > end:End [yes]",
+    "condition:!reviewDecision.approved > step:submit-prior-auth [no]",
+    "condition:!synthesis.eligible > condition:needsHumanReview [no]",
+    "condition:!synthesis.eligible > end:End [yes]",
+    "condition:clinicalFacts.missingFields.length > 0 > map:specialist-agents [no]",
+    "condition:clinicalFacts.missingFields.length > 0 > waitForCallback:wait-for-provider-docs [yes]",
+    "condition:needsHumanReview > step:submit-prior-auth [no]",
+    "condition:needsHumanReview > waitForCallback:wait-for-human-review [yes]",
+    "map:specialist-agents > waitForCallback:invoke-?",
+    "start:Start > waitForCallback:extract-clinical-facts",
+    "step:notify-provider > end:End",
+    "step:submit-prior-auth > waitForCallback:wait-for-payer-decision",
+    "waitForCallback:extract-clinical-facts > condition:clinicalFacts.missingFields.length > 0",
+    "waitForCallback:invoke-? > waitForCallback:synthesize-findings",
+    "waitForCallback:re-extract-clinical-facts > map:specialist-agents",
+    "waitForCallback:synthesize-findings > condition:!synthesis.eligible",
+    "waitForCallback:wait-for-human-review > condition:!reviewDecision.approved",
+    "waitForCallback:wait-for-payer-decision > step:notify-provider",
+    "waitForCallback:wait-for-provider-docs > waitForCallback:re-extract-clinical-facts"
+   ]
+  },
+  "Industry Solutions/Retail/OrderProcessing/lib/lambda/inventory.ts": {
+   "error": "No withDurableExecution() call found in <file>"
+  },
+  "Industry Solutions/Retail/OrderProcessing/lib/lambda/order-processor.ts": {
+   "nodes": [
+    "start:Start",
+    "step:capture-order-time",
+    "try:try",
+    "step:validate-order",
+    "condition:!validationResult.isValid",
+    "wait:processing-delay",
+    "try:try",
+    "step:check-cancellation",
+    "condition:cancellationCheck.isCancelled",
+    "try:try",
+    "step:reserve-inventory",
+    "invoke:process-payment",
+    "condition:!paymentResult.paymentApproved",
+    "loop:loop: const comp of compensations.reverse()",
+    "try:try",
+    "step:compensate-release-inventory",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!paymentResult.paymentApproved > end:End [no]",
+    "condition:!paymentResult.paymentApproved > try:try [yes]",
+    "condition:!validationResult.isValid > end:End [yes]",
+    "condition:!validationResult.isValid > wait:processing-delay [no]",
+    "condition:cancellationCheck.isCancelled > end:End [yes]",
+    "condition:cancellationCheck.isCancelled > try:try [no]",
+    "invoke:process-payment > condition:!paymentResult.paymentApproved",
+    "loop:loop: const comp of compensations.reverse() > end:End [done]",
+    "loop:loop: const comp of compensations.reverse() > try:try",
+    "start:Start > step:capture-order-time",
+    "step:capture-order-time > try:try",
+    "step:check-cancellation > condition:cancellationCheck.isCancelled",
+    "step:compensate-release-inventory > loop:loop: const comp of compensations.reverse() [next] ~back",
+    "step:reserve-inventory > invoke:process-payment",
+    "step:validate-order > condition:!validationResult.isValid",
+    "try:try > end:End [error]",
+    "try:try > end:End [error]",
+    "try:try > loop:loop: const comp of compensations.reverse() [error]",
+    "try:try > loop:loop: const comp of compensations.reverse() [error] ~back",
+    "try:try > step:check-cancellation",
+    "try:try > step:compensate-release-inventory",
+    "try:try > step:reserve-inventory",
+    "try:try > step:validate-order",
+    "wait:processing-delay > try:try"
+   ]
+  },
+  "Industry Solutions/Retail/OrderProcessing/lib/lambda/payment-processor.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:wait-for-payment-approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [error]",
+    "try:try > waitForCallback:wait-for-payment-approval",
+    "waitForCallback:wait-for-payment-approval > end:End"
+   ]
+  },
+  "Industry Solutions/Retail/OrderProcessing/lib/lambda/validation.ts": {
+   "error": "No withDurableExecution() call found in <file>"
+  },
+  "Industry Solutions/Retail/OrderProcessing/test/order-processor.test.ts": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "Industry Solutions/Software/AutonomousCodingAgent/orchestrator/src/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "waitForCallback:agent-execution",
+    "step:parse-agent-result",
+    "condition:parsed.error",
+    "condition:parsed.s3_uri",
+    "step:create-pull-request",
+    "end:End"
+   ],
+   "edges": [
+    "condition:parsed.error > condition:parsed.s3_uri [no]",
+    "condition:parsed.error > end:End [yes]",
+    "condition:parsed.s3_uri > end:End [yes]",
+    "condition:parsed.s3_uri > step:create-pull-request [no]",
+    "start:Start > step:validate",
+    "step:create-pull-request > end:End",
+    "step:parse-agent-result > condition:parsed.error",
+    "step:validate > waitForCallback:agent-execution",
+    "waitForCallback:agent-execution > step:parse-agent-result"
+   ]
+  },
+  "Industry Solutions/Software/BedrockBatchInference/batch_orchestrator.py": {
+   "nodes": [
+    "start:Start",
+    "step:list-files",
+    "condition:len(files) < MIN_RECORDS",
+    "step:generate-job-id",
+    "step:build-input",
+    "step:submit-job",
+    "try:try",
+    "waitForCallback:wait-for-bedrock",
+    "step:read-output",
+    "end:End"
+   ],
+   "edges": [
+    "condition:len(files) < MIN_RECORDS > end:End [yes]",
+    "condition:len(files) < MIN_RECORDS > step:generate-job-id [no]",
+    "start:Start > step:list-files",
+    "step:build-input > step:submit-job",
+    "step:generate-job-id > step:build-input",
+    "step:list-files > condition:len(files) < MIN_RECORDS",
+    "step:read-output > end:End",
+    "step:submit-job > try:try",
+    "try:try > end:End [CallbackError]",
+    "try:try > waitForCallback:wait-for-bedrock",
+    "waitForCallback:wait-for-bedrock > step:read-output"
+   ]
+  },
+  "Industry Solutions/Software/GitHubRunnersOnMicroVMs/functions/orchestrator/handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:read-config",
+    "createCallback:runner-job",
+    "step:run-microvm",
+    "step:create-auth-token",
+    "step:configure-runner",
+    "step:terminate-microvm",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:runner-job > step:run-microvm",
+    "start:Start > step:read-config",
+    "step:configure-runner > step:terminate-microvm",
+    "step:create-auth-token > step:configure-runner",
+    "step:read-config > createCallback:runner-job",
+    "step:run-microvm > step:create-auth-token",
+    "step:terminate-microvm > end:End"
+   ]
+  }
+ }
+}

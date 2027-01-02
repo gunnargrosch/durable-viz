@@ -1,0 +1,80 @@
+{
+ "source": "singledigit_durable-serverlesspresso",
+ "commit": "b47e61eb9e55b2e95a73a548d8b0901dfce6a6d5",
+ "handlers": {
+  "src/coffee-orders/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:generate-timestamp",
+    "step:initialize-order",
+    {
+     "node": "parallel:parallel-validation",
+     "branches": [
+      {
+       "branch": "fetch-event-config",
+       "nodes": [
+        "step:fetch-event-config"
+       ]
+      },
+      {
+       "branch": "fetch-attendee-orders",
+       "nodes": [
+        "step:fetch-attendee-orders"
+       ]
+      }
+     ]
+    },
+    "condition:line 370",
+    "step:handle-cancellation",
+    "step:publish-order-placed",
+    "step:update-status-queued",
+    "try:try",
+    "waitForCallback:wait-acceptance",
+    "step:handle-cancellation",
+    "condition:line 475",
+    "step:handle-cancellation",
+    "step:update-status-accepted",
+    "try:try",
+    "waitForCallback:wait-completion",
+    "step:handle-cancellation",
+    "condition:line 553",
+    "step:handle-cancellation",
+    "step:update-status-completed",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 370 > step:handle-cancellation [yes]",
+    "condition:line 370 > step:publish-order-placed [no]",
+    "condition:line 475 > step:handle-cancellation [yes]",
+    "condition:line 475 > step:update-status-accepted [no]",
+    "condition:line 553 > step:handle-cancellation [yes]",
+    "condition:line 553 > step:update-status-completed [no]",
+    "parallel:parallel-validation > step:fetch-attendee-orders",
+    "parallel:parallel-validation > step:fetch-event-config",
+    "start:Start > step:generate-timestamp",
+    "step:fetch-attendee-orders > condition:line 370",
+    "step:fetch-event-config > condition:line 370",
+    "step:generate-timestamp > step:initialize-order",
+    "step:handle-cancellation > end:End",
+    "step:handle-cancellation > end:End",
+    "step:handle-cancellation > end:End",
+    "step:handle-cancellation > end:End",
+    "step:handle-cancellation > end:End",
+    "step:initialize-order > parallel:parallel-validation",
+    "step:publish-order-placed > step:update-status-queued",
+    "step:update-status-accepted > try:try",
+    "step:update-status-completed > end:End",
+    "step:update-status-queued > try:try",
+    "try:try > step:handle-cancellation [error]",
+    "try:try > step:handle-cancellation [error]",
+    "try:try > waitForCallback:wait-acceptance",
+    "try:try > waitForCallback:wait-completion",
+    "waitForCallback:wait-acceptance > condition:line 475",
+    "waitForCallback:wait-completion > condition:line 553"
+   ]
+  },
+  "src/coffee-orders/utils.ts": {
+   "error": "No withDurableExecution() call found in <file>"
+  }
+ }
+}

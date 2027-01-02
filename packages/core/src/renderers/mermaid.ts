@@ -158,9 +158,12 @@ function cardShape(node: WorkflowNode, run?: OverlayNode): string {
   if (node.kind === 'start' || node.kind === 'end') {
     return `(("<span class='dv-terminal-label'>${escQuoted(node.label)}</span>"))`
   }
+  // The "on error" node at the foot of a try group is a small label, not a card.
+  if (node.kind === 'try') return `(["<span class='dv-kind'>${escQuoted(node.label)}</span>"])`
   const icon = cardIconForKind(node.kind)
   const iconHtml = icon ? `<span class='dv-icon dv-i-${icon}'></span>` : ''
-  const name = escQuoted(node.label)
+  // A started-together group's kind line says what it is, so its name line counts the operations.
+  const name = node.startedTogether ? `${node.branches?.length ?? 0} operations` : escQuoted(node.label)
   const kindLabel = cardKindLabel(node)
   const runHtml = run ? runMeta(run) : ''
   const tooltip = run ? ` title='${runTooltip(run)}'` : ''
@@ -203,6 +206,7 @@ function shapeForKind(node: WorkflowNode): string {
     case 'condition':
       return `{${label}}`
     case 'loop':
+    case 'try':
       return `(${label})`
     default:
       return `[${label}]`
@@ -312,7 +316,17 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
 
   // Loop bodies are the flat nodes that follow a loop node. Track where each
   // open loop subgraph ends so nested loops close in the right order.
-  const openLoops: { subId: string; endIndex: number }[] = []
+  const openLoops: { subId: string; endIndex: number; errorNode?: WorkflowNode }[] = []
+
+  // A top-level try block is a group labelled "try" with no node of its own (DV-38). Edges into the
+  // try go to its first operation, and its error edges leave from the group.
+  const topLevelTries = new Set(graph.nodes.filter((node) => node.kind === 'try').map((node) => node.id))
+  const tryEntry = new Map<string, string>()
+  for (let i = graph.nodes.length - 1; i >= 0; i--) {
+    const node = graph.nodes[i]
+    const first = graph.nodes[i + 1]
+    if (node.kind === 'try' && first) tryEntry.set(node.id, tryEntry.get(first.id) ?? first.id)
+  }
 
   // A child context or retry block: The container node and its body in one group, with the
   // body's own edges. A body exits to the next node from its last operation.
@@ -336,41 +350,52 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     if (!card) lines.push(subgraphStyle(subId))
   }
 
+  // A parallel, map or combinator: The hub node outside a group, and its branch nodes inside it. A
+  // parallel inside a branch gets a group of its own, nested in this one.
+  const emitBranches = (indent: string, node: WorkflowNode) => {
+    lines.push(`${indent}${node.id}${shape(node)}`)
+    const subId = `sub_${node.id}`
+    lines.push(`${indent}subgraph ${subId}[" "]`)
+    for (const branch of node.branches ?? []) {
+      for (const bNode of branch.nodes) {
+        allNodes.push(bNode)
+        if (hasBranchLayout(bNode)) {
+          emitBranches(`${indent}  `, bNode)
+        } else if (bNode.children?.length) {
+          // A child context in a branch, such as Go's durable.Go or Java's runInChildContextAsync
+          // passed to a combinator: Its body goes in a nested group, and the branch exits from
+          // its last operation, as a top-level child context does.
+          emitContainer(`${indent}  `, bNode)
+          topLevelExits.set(bNode.id, exitIds(bNode))
+        } else {
+          lines.push(`${indent}  ${bNode.id}${shape(bNode)}`)
+        }
+      }
+    }
+    lines.push(`${indent}end`)
+    if (!card) lines.push(`${indent}${subgraphStyle(subId).trimStart()}`)
+  }
+
   // Emit node definitions, using subgraphs for parallel/map branches and loop bodies
   graph.nodes.forEach((node, index) => {
-    allNodes.push(node)
+    if (!tryEntry.has(node.id)) allNodes.push(node)
 
     const hasBranches = hasBranchLayout(node)
     const hasChildren = node.children?.length
 
     if (hasBranches) {
-      // Emit the parallel/map hub node outside the subgraph
-      lines.push(`  ${node.id}${shape(node)}`)
-
-      // Emit branch nodes inside a subgraph
-      const subId = `sub_${node.id}`
-      lines.push(`  subgraph ${subId}[" "]`)
-
-      for (const branch of node.branches ?? []) {
-        for (const bNode of branch.nodes) {
-          allNodes.push(bNode)
-          if (bNode.children?.length) {
-            // A child context in a branch, such as Go's durable.Go or Java's runInChildContextAsync
-            // passed to a combinator: Its body goes in a nested group, and the branch exits from
-            // its last operation, as a top-level child context does.
-            emitContainer('    ', bNode)
-            topLevelExits.set(bNode.id, exitIds(bNode))
-          } else {
-            lines.push(`    ${bNode.id}${shape(bNode)}`)
-          }
-        }
-      }
-
-      lines.push('  end')
-      // Style the subgraph container
-      if (!card) lines.push(subgraphStyle(subId))
+      emitBranches('  ', node)
     } else if (hasChildren) {
       emitContainer('  ', node)
+    } else if (node.kind === 'try' && tryEntry.has(node.id)) {
+      const subId = `sub_${node.id}`
+      lines.push(`  subgraph ${subId}["try"]`)
+      // The error edges leave from an "on error" node at the foot of the group. Mermaid attaches an
+      // edge from a group to one of the nodes inside it, so an edge from the group itself can read as
+      // coming from that node.
+      const errorNode: WorkflowNode = { id: `${node.id}_error`, kind: 'try', label: 'on error', sourceLine: node.sourceLine }
+      // A Python else clause runs after the block, outside the group (DV-49).
+      openLoops.push({ subId, endIndex: Math.min(index + Math.max((node.bodyCount ?? 1) - (node.elseCount ?? 0), 1), graph.nodes.length - 1), errorNode })
     } else if (node.kind === 'loop') {
       // The loop header sits outside the subgraph, like a parallel hub
       lines.push(`  ${node.id}${shape(node)}`)
@@ -385,6 +410,13 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     // Close every loop subgraph whose body ends at this node
     while (openLoops.length > 0 && openLoops[openLoops.length - 1].endIndex <= index) {
       const closed = openLoops.pop()!
+      if (closed.errorNode) {
+        allNodes.push(closed.errorNode)
+        lines.push(`  ${closed.errorNode.id}${shape(closed.errorNode)}`)
+        // An invisible link keeps the node below the block's last operation.
+        lines.push(`  ${graph.nodes[closed.endIndex].id} ~~~ ${closed.errorNode.id}`)
+        linkIndex++
+      }
       lines.push('  end')
       if (!card) lines.push(subgraphStyle(closed.subId))
     }
@@ -395,8 +427,18 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
   // Edges. A container body exits to the next workflow node from its last
   // nested operation, not from the container node itself.
   for (const edge of graph.edges) {
+    // An error thrown inside a try block goes to its "on error" node (DV-47).
+    // An edge into a try ends at its box, so it doesn't cross the box's "try" title on the way to the
+    // first operation. An error thrown inside goes to its "on error" node (DV-47).
+    const to = edge.toError && topLevelTries.has(edge.to) ? `${edge.to}_error` : tryEntry.has(edge.to) ? `sub_${edge.to}` : edge.to
+    if (topLevelTries.has(edge.from)) {
+      // The way into the block is drawn by the edges into the try. An error edge leaves the group.
+      if (edge.to === graph.nodes[graph.nodes.findIndex((node) => node.id === edge.from) + 1]?.id && !edge.label) continue
+      pushEdge('', { ...edge, from: `${edge.from}_error`, to }, edgeKey(edge))
+      continue
+    }
     for (const from of topLevelExits.get(edge.from) ?? [edge.from]) {
-      pushEdge('', { ...edge, from }, edgeKey(edge))
+      pushEdge('', { ...edge, from, to }, edgeKey(edge))
     }
   }
 
@@ -435,7 +477,11 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       lines.push(`  class ${node.id} dv-${cardGroupForKind(node.kind)}`)
       const run = overlay?.nodes[node.id] ?? unmatchedRuns.get(node.id)
       if (run) lines.push(`  class ${node.id} ${runClass(run.status)}`)
-      else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
+      else if (finishedRun && node.kind === 'try' && node.id.endsWith('_error')) {
+        const tryId = node.id.slice(0, -'_error'.length)
+        const errorTaken = graph.edges.some((edge) => ((edge.from === tryId && edge.label !== undefined) || (edge.to === tryId && edge.toError)) && takenEdges.has(edgeKey(edge)))
+        if (!errorTaken) lines.push(`  class ${node.id} ${runClass('notRun')}`)
+      } else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
         lines.push(`  class ${node.id} ${runClass('notRun')}`)
       }
       continue

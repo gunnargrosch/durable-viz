@@ -1,0 +1,124 @@
+{
+ "source": "singledigit_durable-function-video-scanner",
+ "commit": "ac0366d4aff955935e0d4d6afcb4372103305e09",
+ "handlers": {
+  "src/scanner/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:1-generate-scan-id",
+    "try:try",
+    "step:publish-scan-started",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "2a-transcription-result",
+       "nodes": [
+        "waitForCallback:2a-transcription-result",
+        "step:2a-fetch-transcript"
+       ]
+      },
+      {
+       "branch": "try",
+       "nodes": [
+        "try:try",
+        "waitForCallback:2b-rekognition-result",
+        "step:2b-fetch-video-text"
+       ]
+      }
+     ]
+    },
+    "condition:line 387",
+    "step:publish-transcription-completed",
+    "step:publish-rekognition-completed",
+    "step:publish-corpus-building",
+    "step:3-build-corpus",
+    "step:publish-analysis-starting",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "publish-toxicity-started",
+       "nodes": [
+        "step:publish-toxicity-started",
+        "step:detect-toxicity",
+        "step:publish-toxicity-completed"
+       ]
+      },
+      {
+       "branch": "publish-sentiment-started",
+       "nodes": [
+        "step:publish-sentiment-started",
+        "step:detect-sentiment",
+        "step:publish-sentiment-completed"
+       ]
+      },
+      {
+       "branch": "publish-pii-started",
+       "nodes": [
+        "step:publish-pii-started",
+        "step:detect-pii",
+        "step:publish-pii-completed"
+       ]
+      }
+     ]
+    },
+    "step:publish-analysis-completed",
+    "step:5-map-to-sources",
+    "step:publish-generating-summary",
+    "step:6-generate-summary",
+    "step:7-save-results",
+    "step:publish-report-generated",
+    "step:publish-pending-review",
+    "waitForCallback:8-human-approval",
+    "step:9-update-approval-status",
+    "step:publish-approval-status",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 387 > step:publish-transcription-completed [no]",
+    "condition:line 387 > try:try [yes]",
+    "parallel:parallel > step:publish-pii-started",
+    "parallel:parallel > step:publish-sentiment-started",
+    "parallel:parallel > step:publish-toxicity-started",
+    "parallel:parallel > try:try",
+    "parallel:parallel > waitForCallback:2a-transcription-result",
+    "start:Start > step:1-generate-scan-id",
+    "step:1-generate-scan-id > try:try",
+    "step:2a-fetch-transcript > condition:line 387",
+    "step:2b-fetch-video-text > condition:line 387",
+    "step:3-build-corpus > step:publish-analysis-starting",
+    "step:5-map-to-sources > step:publish-generating-summary",
+    "step:6-generate-summary > step:7-save-results",
+    "step:7-save-results > step:publish-report-generated",
+    "step:9-update-approval-status > step:publish-approval-status",
+    "step:detect-pii > step:publish-pii-completed",
+    "step:detect-sentiment > step:publish-sentiment-completed",
+    "step:detect-toxicity > step:publish-toxicity-completed",
+    "step:publish-analysis-completed > step:5-map-to-sources",
+    "step:publish-analysis-starting > parallel:parallel",
+    "step:publish-approval-status > end:End",
+    "step:publish-corpus-building > step:3-build-corpus",
+    "step:publish-generating-summary > step:6-generate-summary",
+    "step:publish-pending-review > waitForCallback:8-human-approval",
+    "step:publish-pii-completed > step:publish-analysis-completed",
+    "step:publish-pii-started > step:detect-pii",
+    "step:publish-rekognition-completed > step:publish-corpus-building",
+    "step:publish-report-generated > step:publish-pending-review",
+    "step:publish-scan-started > parallel:parallel",
+    "step:publish-sentiment-completed > step:publish-analysis-completed",
+    "step:publish-sentiment-started > step:detect-sentiment",
+    "step:publish-toxicity-completed > step:publish-analysis-completed",
+    "step:publish-toxicity-started > step:detect-toxicity",
+    "step:publish-transcription-completed > step:publish-rekognition-completed",
+    "try:try > condition:line 387 [error]",
+    "try:try > end:End [error]",
+    "try:try > step:publish-scan-started",
+    "try:try > waitForCallback:2b-rekognition-result",
+    "waitForCallback:2a-transcription-result > step:2a-fetch-transcript",
+    "waitForCallback:2b-rekognition-result > step:2b-fetch-video-text",
+    "waitForCallback:8-human-approval > step:9-update-approval-status"
+   ]
+  }
+ }
+}

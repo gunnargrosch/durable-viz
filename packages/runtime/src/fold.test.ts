@@ -54,7 +54,12 @@ describe('foldHistory on recorded histories', () => {
 
       for (const node of nodes) {
         assert.ok(node.startedAt === undefined || !Number.isNaN(Date.parse(node.startedAt)))
-        if (tree.status === 'SUCCEEDED') {
+        // A finished execution has nothing left running. It can have failed operations, when
+        // the handler caught them (a combinator with a failing member, for one).
+        if (tree.status !== 'RUNNING') {
+          assert.ok(!['running', 'retrying', 'waiting', 'callback'].includes(node.status), `${node.kind} ${node.name ?? node.id} is ${node.status} in a ${tree.status} execution`)
+        }
+        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second') && !file.includes('dotnet-replay')) {
           assert.equal(node.status, 'succeeded', `${node.kind} ${node.name ?? node.id} should have succeeded`)
         }
         if (node.kind === 'branch') assert.equal(walkRun(tree.root).find((n) => n.id === node.parentId)?.kind, 'parallel')
@@ -93,14 +98,14 @@ describe('foldHistory node shapes', () => {
   })
 
   it('should put FLAT map items directly under the map', () => {
-    const tree = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree = fold('ts-order-workflow-config-old.invoke-failed.json')
     const map = find(tree, 'batch-process')
     assert.equal(map.kind, 'map')
     assert.deepEqual(map.children.map((item) => [item.kind, item.name]), [['step', 'process-book'], ['step', 'process-lamp']])
   })
 
   it('should mark a failed invoke and keep the execution error', () => {
-    const tree = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree = fold('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(tree.status, 'FAILED')
     assert.equal(tree.root.status, 'failed')
     assert.match(tree.error?.message ?? '', /tenancy/)
@@ -111,7 +116,7 @@ describe('foldHistory node shapes', () => {
 
   it('should keep custom step sub types', () => {
     const tree = fold('ts-order-workflow.standard.json')
-    const tree2 = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree2 = fold('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(find(tree, 'validate-order').subType, 'Step')
     assert.equal(find(tree2, 'validate-order').subType, 'OrderValidation')
     assert.equal(find(tree2, 'validate-order').kind, 'step')
@@ -170,6 +175,25 @@ describe('foldHistory edge cases', () => {
     assert.equal(container.children[0].status, 'callback')
   })
 
+  it('should show a wait for callback as waiting while its callback is open', () => {
+    // order-1002 from the blog post's sample: over 5000, so it waits for manager approval.
+    const fixture = loadFixture('ts-order-parallel-guard.waiting-approval.json')
+    const tree = foldHistory(fixture.events, fixture.execution)
+    assert.equal(tree.status, 'RUNNING')
+    const approval = tree.root.children.find((child) => child.name === 'manager-approval')
+    assert.equal(approval?.kind, 'waitForCallback')
+    assert.equal(approval?.status, 'callback')
+  })
+
+  it('should keep a wait for callback running while its submitter runs', () => {
+    const tree = foldHistory([
+      { EventId: 1, EventType: 'ContextStarted', Id: 'c', Name: 'approval', SubType: 'WaitForCallback' },
+      { EventId: 2, EventType: 'CallbackStarted', Id: 'cb', ParentId: 'c', SubType: 'Callback', CallbackStartedDetails: { CallbackId: 'x' } },
+      { EventId: 3, EventType: 'StepStarted', Id: 's', ParentId: 'c', Name: 'submitter', SubType: 'Step' },
+    ])
+    assert.equal(tree.root.children[0].status, 'running')
+  })
+
   it('should skip event types it does not know', () => {
     const tree = foldHistory([
       { EventId: 1, EventType: 'SomethingNew', Id: 'z' },
@@ -183,5 +207,22 @@ describe('foldHistory edge cases', () => {
   it('should attach operations whose parent is missing to the root', () => {
     const tree = foldHistory([{ EventId: 1, EventType: 'StepStarted', Id: 'a', ParentId: 'gone' }])
     assert.equal(tree.root.children[0].id, 'a')
+  })
+})
+
+describe('foldHistory marks operations left open in a finished run', () => {
+  it('should mark a context that was still running when the execution failed as cancelled', () => {
+    const tree = foldHistory([
+      { EventId: 1, EventType: 'StepStarted', Id: 's', Name: 'charge', SubType: 'Step' },
+      { EventId: 2, EventType: 'ContextStarted', Id: 'c', Name: 'inventory', SubType: 'RunInChildContext' },
+      { EventId: 3, EventType: 'StepFailed', Id: 's', Name: 'charge', SubType: 'Step' },
+    ], { Status: 'FAILED' })
+    assert.deepEqual(tree.root.children.map((node) => [node.name, node.status]), [['charge', 'failed'], ['inventory', 'cancelled']])
+  })
+
+  it('should mark it stopped when the execution was stopped, and leave it running while the execution runs', () => {
+    const events = [{ EventId: 1, EventType: 'ContextStarted', Id: 'c', Name: 'inventory', SubType: 'RunInChildContext' }]
+    assert.equal(foldHistory(events, { Status: 'STOPPED' }).root.children[0].status, 'stopped')
+    assert.equal(foldHistory(events, { Status: 'RUNNING' }).root.children[0].status, 'running')
   })
 })

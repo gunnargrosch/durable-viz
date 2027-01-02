@@ -1,0 +1,297 @@
+{
+    "Events": [
+        {
+            "EventType": "ExecutionStarted",
+            "EventId": 1,
+            "Id": "33a1ca75-81d7-341b-86c4-5731230d17ff",
+            "Name": "notify-1001",
+            "EventTimestamp": "2027-01-01T22:45:13.814000+01:00",
+            "ExecutionStartedDetails": {
+                "Input": {
+                    "Payload": "{\"orderId\":\"1001\",\"trackingId\":\"TRK-1001\"}",
+                    "Truncated": false
+                },
+                "ExecutionTimeout": 3600
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 2,
+            "Id": "c4ca4238a0b92382",
+            "Name": "load-order",
+            "EventTimestamp": "2027-01-01T22:45:15.627000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 3,
+            "Id": "c4ca4238a0b92382",
+            "Name": "load-order",
+            "EventTimestamp": "2027-01-01T22:45:15.627000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"orderId\":\"1001\",\"trackingId\":\"TRK-1001\",\"email\":\"customer@example.com\",\"phone\":\"+15555550100\"}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "Parallel",
+            "EventId": 4,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "notify-customer",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 5,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "send-email",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 6,
+            "Id": "3c46a0407be60a1f",
+            "Name": "send-sms",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 7,
+            "Id": "c22c60349630d688",
+            "Name": "update-crm",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 8,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "send-email",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "notify-email",
+                "Input": {
+                    "Payload": "{\"to\":\"customer@example.com\",\"trackingId\":\"TRK-1001\"}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 9,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "send-sms",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "notify-sms",
+                "Input": {
+                    "Payload": "{\"to\":\"customer@example.com\",\"trackingId\":\"TRK-1001\"}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 10,
+            "Id": "cefadbd4e385ee74",
+            "Name": "update-crm",
+            "EventTimestamp": "2027-01-01T22:45:15.748000+01:00",
+            "ParentId": "c22c60349630d688",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "notify-crm",
+                "Input": {
+                    "Payload": "{\"to\":\"customer@example.com\",\"trackingId\":\"TRK-1001\"}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 11,
+            "EventTimestamp": "2027-01-01T22:45:15.819000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:13.907000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:15.815000+01:00",
+                "RequestId": "3dc5e73c-eff1-4f8c-a98c-9763884a684a"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 12,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "send-sms",
+            "EventTimestamp": "2027-01-01T22:45:15.998000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 13,
+            "Id": "cefadbd4e385ee74",
+            "Name": "update-crm",
+            "EventTimestamp": "2027-01-01T22:45:16.007000+01:00",
+            "ParentId": "c22c60349630d688",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 14,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "send-email",
+            "EventTimestamp": "2027-01-01T22:45:16.041000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 15,
+            "Id": "3c46a0407be60a1f",
+            "Name": "send-sms",
+            "EventTimestamp": "2027-01-01T22:45:16.097000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 16,
+            "Id": "c22c60349630d688",
+            "Name": "update-crm",
+            "EventTimestamp": "2027-01-01T22:45:16.097000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 19,
+            "Id": "eccbc87e4b5ce2fe",
+            "Name": "record-delivery",
+            "EventTimestamp": "2027-01-01T22:45:16.169000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 17,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "send-email",
+            "EventTimestamp": "2027-01-01T22:45:16.169000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"ok\":true}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 20,
+            "Id": "eccbc87e4b5ce2fe",
+            "Name": "record-delivery",
+            "EventTimestamp": "2027-01-01T22:45:16.169000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"orderId\":\"1001\",\"delivered\":[\"email\",\"sms\",\"crm\"],\"failed\":[]}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "Parallel",
+            "EventId": 18,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "notify-customer",
+            "EventTimestamp": "2027-01-01T22:45:16.169000+01:00",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"all\":[{\"result\":{\"ok\":true},\"index\":0,\"status\":\"SUCCEEDED\"},{\"result\":{\"ok\":true},\"index\":1,\"status\":\"SUCCEEDED\"},{\"result\":{\"ok\":true},\"index\":2,\"status\":\"SUCCEEDED\"}],\"completionReason\":\"ALL_COMPLETED\"}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 21,
+            "EventTimestamp": "2027-01-01T22:45:16.188000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:16.041000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:16.184000+01:00",
+                "RequestId": "1ab59e10-e567-41a7-9028-69bde0e696da"
+            }
+        },
+        {
+            "EventType": "ExecutionSucceeded",
+            "EventId": 22,
+            "Id": "33a1ca75-81d7-341b-86c4-5731230d17ff",
+            "Name": "notify-1001",
+            "EventTimestamp": "2027-01-01T22:45:16.188000+01:00",
+            "ExecutionSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"orderId\":\"1001\",\"delivered\":[\"email\",\"sms\",\"crm\"],\"failed\":[]}",
+                    "Truncated": false
+                }
+            }
+        }
+    ]
+}

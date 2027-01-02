@@ -64,6 +64,8 @@ export function cardGroupForKind(kind: NodeKind): CardGroup {
       return 'condition'
     case 'loop':
       return 'loop'
+    case 'try':
+      return 'condition'
     case 'microvm':
       return 'microvm'
     case 'agentcore':
@@ -92,6 +94,7 @@ export const CARD_KIND_LABEL: Record<NodeKind, string> = {
   promiseAllSettled: 'All settled',
   condition: 'Condition',
   loop: 'Loop',
+  try: 'Try',
   microvm: 'MicroVM',
   agentcore: 'AgentCore',
 }
@@ -108,6 +111,7 @@ export function cardKindLabel(node: WorkflowNode): string {
     if (node.subType === 'AgentcoreSessionJob') return 'AgentCore job'
     return 'AgentCore'
   }
+  if (node.startedTogether) return 'Started together'
   return CARD_KIND_LABEL[node.kind]
 }
 
@@ -194,6 +198,7 @@ ${icons}
   rx: 10px; ry: 10px;
 }
 .mermaid .edgePaths path, .mermaid path.flowchart-link { stroke: var(--dv-edge) !important; stroke-width: 1.2px !important; }
+.mermaid .edgePaths path.edge-thickness-invisible { stroke: none !important; }
 .mermaid .marker, .mermaid .arrowheadPath, .mermaid marker path { fill: var(--dv-edge) !important; stroke: var(--dv-edge) !important; }
 .mermaid .edgeLabel, .mermaid .edgeLabel p, .mermaid .edgeLabel span { color: var(--dv-fg) !important; font-size: 11px; }
 .mermaid .edgeLabel rect { fill: var(--dv-card) !important; }

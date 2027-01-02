@@ -31,7 +31,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **MicroVM extension.** `microvm`, `microvmSession`, and `vm.invoke` show as MicroVM nodes for TypeScript/JavaScript and Python, with session jobs inside the session container.
 - **AgentCore and AI extensions.** `agentcore`, `agentcoreSession`, and `session.invoke` show as AgentCore nodes the same way. `decider()` and `llm()` calls show as steps with their operation as subtype.
 - **Auto-refresh** on file save.
-- **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON).
+- **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON). The PNG has the OTel and Telemetry badges and the run line above the diagram, and the **Label** menu next to **Save PNG** adds the file name, the language or both, shown in the title as they'll be in the image. The panel remembers the choice.
 
 ### Deployed Executions
 
@@ -40,7 +40,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **Run details.** Click a node to see each run of it, its attempts and errors, and, on request, its input and result. Click Start or End, or **Details**, for the execution itself. Each node shows its status, attempts and time, and nodes and edges the run didn't reach are dimmed.
 - **Version check.** The banner shows the version the run used and when it was deployed, and warns when the handler changed after that.
 - **Read-only.** No callbacks are sent and nothing in your account changes. The [main README](https://github.com/gunnargrosch/durable-viz#iam-permissions) lists the IAM actions it needs.
-- **Settings.** `durable-viz.aws.profile` and `durable-viz.aws.region` set the first choice when picking, `durable-viz.aws.livePolling` the default for **Live**, and `durable-viz.dateFormat` switches dates to `2026-12-08 13:27:24`.
+- **Settings.** `durable-viz.aws.profile` and `durable-viz.aws.region` set the first choice when picking, `durable-viz.aws.livePolling` the default for **Live**, `durable-viz.dateFormat` switches dates to `2026-12-08 13:27:24`, and `durable-viz.imageLabel` sets the first choice of the **Label** menu.
 
 ### Build Mode
 

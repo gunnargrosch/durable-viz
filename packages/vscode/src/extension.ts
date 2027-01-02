@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, imageLabel, imageLabelScript, otelModeLabel, parseFile, type ImageLabel, type ImageLabelKind, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import { generateCode } from '@durable-viz/core'
-import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
+import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runImageLabelRows, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
 import { loadExecution, pickExecution, showAwsError, type ActiveRun } from './execution.js'
 
 let extensionContext: vscode.ExtensionContext | undefined
@@ -20,6 +20,7 @@ const payloadCache = new Map<string, Record<string, OperationPayloads>>()
  * panel is visible. Polling stops when the run finishes.
  */
 const LIVE_STATE_KEY = 'durable-viz.livePolling'
+const IMAGE_LABEL_STATE_KEY = 'durable-viz.imageLabel'
 const LIVE_MIN_DELAY_MS = 5_000
 const LIVE_MAX_DELAY_MS = 30_000
 let liveTimer: ReturnType<typeof setTimeout> | undefined
@@ -167,6 +168,11 @@ export function activate(context: vscode.ExtensionContext) {
       if (currentPanel && currentRun && event.affectsConfiguration('durable-viz.dateFormat')) {
         updatePanel(currentPanel, currentFilePath)
       }
+      // A new image label setting replaces the last choice made in the Label menu.
+      if (event.affectsConfiguration('durable-viz.imageLabel')) {
+        void extensionContext?.globalState.update(IMAGE_LABEL_STATE_KEY, undefined)
+        if (currentPanel) updatePanel(currentPanel, currentFilePath)
+      }
     }),
   )
 }
@@ -264,6 +270,8 @@ function openPanel(context: vscode.ExtensionContext, filePath: string | undefine
         void currentPanel?.webview.postMessage({ type: 'executionLoadFailed' })
         showAwsError(error, currentRun?.profile)
       }
+    } else if (message.type === 'setImageLabel') {
+      await extensionContext?.globalState.update(IMAGE_LABEL_STATE_KEY, typeof message.value === 'string' && message.value ? message.value : 'none')
     } else if (message.type === 'setLive') {
       await extensionContext?.globalState.update(LIVE_STATE_KEY, message.enabled === true)
       liveDelayMs = LIVE_MIN_DELAY_MS
@@ -282,11 +290,20 @@ function openPanel(context: vscode.ExtensionContext, filePath: string | undefine
 interface PanelView {
   graph: WorkflowGraph
   banner: string
+  /** The label Save PNG draws above the diagram. */
+  label?: ImageLabel
   details?: Record<string, NodeDetail>
   mermaid: string
   classicMermaid: string
   json: string
   title: string
+}
+
+/** The parts the Save PNG label adds: The last choice made in the panel's Label menu, else the setting. */
+function imageLabelKinds(): ImageLabelKind[] {
+  const value = extensionContext?.globalState.get<string>(IMAGE_LABEL_STATE_KEY)
+    ?? vscode.workspace.getConfiguration('durable-viz').get<string>('imageLabel', 'none')
+  return value.split(',').filter((kind): kind is ImageLabelKind => kind === 'file' || kind === 'language')
 }
 
 /** The diagram, banner and details for the handler, the current run, or both. Throws when there is nothing to show. */
@@ -295,6 +312,7 @@ function renderView(filePath: string | undefined): PanelView {
   let overlay: RunOverlay | undefined
   let banner = ''
   let details: Record<string, NodeDetail> | undefined
+  let runRows: ReturnType<typeof runImageLabelRows> | undefined
   if (currentRun) {
     if (filePath) {
       graph = parseFile(filePath)
@@ -304,6 +322,7 @@ function renderView(filePath: string | undefined): PanelView {
     }
     details = overlayDetails(graph, overlay, currentRun.tree)
     const drift = filePath ? checkSourceDrift(filePath, currentRun.deployed) : undefined
+    runRows = runImageLabelRows(currentRun.tree, { drift, unmatched: overlay.unmatched.length })
     const live = isExecutionActive(currentRun.tree.status)
       ? `<label class="run-live" title="Read the execution again every 5 to 30 seconds while it runs and this panel is visible"><input type="checkbox" id="live-toggle"${liveEnabled() ? ' checked' : ''}>Live</label>`
       : ''
@@ -328,6 +347,7 @@ function renderView(filePath: string | undefined): PanelView {
   return {
     graph,
     banner,
+    label: imageLabel(graph, { filePath, runRows }),
     details,
     mermaid: renderMermaid(graph, { direction: currentDirection, style: 'card', overlay }),
     classicMermaid: renderMermaid(graph, { direction: currentDirection }),
@@ -343,7 +363,7 @@ function updatePanel(panel: vscode.WebviewPanel, filePath: string | undefined) {
     const view = renderView(filePath)
     currentSourceFile = view.graph.sourceFile
     panel.title = view.title
-    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details, view.graph.telemetry)
+    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details, view.graph.telemetry, view.label, imageLabelKinds())
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     panel.webview.html = buildErrorHtml(message)
@@ -371,6 +391,7 @@ function postRunUpdate(panel: vscode.WebviewPanel): void {
     classicMermaid: view.classicMermaid,
     graphJson: view.json,
     details: view.details,
+    imageLabel: view.label ?? null,
   })
 }
 
@@ -393,7 +414,15 @@ function executionSelectHtml(run: ActiveRun): string {
   return `<select id="execution-select" title="Recent executions of this function">${options.join('')}</select>`
 }
 
-function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>, telemetry?: WorkflowTelemetry): string {
+function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>, telemetry?: WorkflowTelemetry, label?: ImageLabel, labelShow: readonly ImageLabelKind[] = []): string {
+  const labelChoices: Array<[string, string]> = [['', 'No file label'], ['file', 'Label: file name'], ['language', 'Label: language'], ['file,language', 'Label: file and language']]
+  const labelCurrent = (['file', 'language'] as const).filter((kind) => labelShow.includes(kind)).join(',')
+  const labelMenu = label?.parts
+    ? `<select id="image-label" title="What Save PNG adds above the diagram">${labelChoices
+      .filter(([value]) => value.split(',').every((kind) => !kind || label.parts?.[kind as ImageLabelKind]))
+      .map(([value, text]) => `<option value="${value}"${value === labelCurrent ? ' selected' : ''}>${text}</option>`)
+      .join('')}</select>`
+    : ''
 
   const otelDetail = otel
     ? otel.environmentVariable
@@ -449,6 +478,7 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
     .title span { opacity: 1; font-weight: 600; }
     .title .otel-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--vscode-panel-border, #333); border-radius: 999px; background: transparent; color: inherit; font-family: inherit; font-size: 10px; font-weight: 500; line-height: inherit; opacity: 0.8; white-space: nowrap; cursor: pointer; }
     .title .otel-badge:hover { border-color: var(--vscode-focusBorder, #007acc); opacity: 1; }
+    .title .label-part { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px dashed var(--vscode-panel-border, #333); border-radius: 999px; font-size: 10px; font-weight: 500; opacity: 0.8; white-space: nowrap; }
     .controls {
       display: flex;
       gap: 4px;
@@ -465,6 +495,15 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
     }
     .controls button:hover {
       background: var(--vscode-button-secondaryHoverBackground, #444);
+    }
+    .controls select {
+      background: var(--vscode-dropdown-background, #333);
+      border: 1px solid var(--vscode-dropdown-border, transparent);
+      color: var(--vscode-dropdown-foreground, #ccc);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 12px;
+      cursor: pointer;
     }
     .controls span {
       font-size: 11px;
@@ -578,14 +617,14 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
 </head>
 <body>
   <header>
-    <div class="title">durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</div>
+    <div class="title">durable-viz: <span>${title}</span><span id="label-preview"></span>${otelBadge}${telemetryBadge}</div>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
       <button id="zoom-in">+</button>
       <button id="zoom-fit">Fit</button>
       <button id="toggle-direction">${direction === 'TD' ? 'LR' : 'TD'}</button>
-      <button id="download-png">Save PNG</button>
+      ${labelMenu}<button id="download-png">Save PNG</button>
       <button id="toggle-source">Source</button>
       <button id="show-execution" title="Draw a deployed execution on this diagram">Execution</button>
     </div>
@@ -838,6 +877,54 @@ ${detailsPanelScript()}
     // Standalone SVG images do not see page CSS, so copy computed styles onto a clone before export.
     const EXPORT_PADDING = 24;
     const SKIP_PROPS = new Set(['transform', 'transform-origin', 'perspective-origin', 'inline-size', 'block-size', 'x', 'y', 'cx', 'cy', 'd']);
+    ${imageLabelScript()}
+    // The label above the diagram in Save PNG: badges and the run, see imageLabel. A run update replaces it.
+    let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
+    // The parts the Label menu adds: file, language or both. The extension remembers the choice.
+    let imageLabelShow = ${JSON.stringify(labelShow)};
+    // The chosen parts are shown in the title, in front of the OTel badge, as they'll be in the image.
+    const labelPreview = document.getElementById('label-preview');
+    function showLabelPreview() {
+      if (!labelPreview) return;
+      labelPreview.textContent = '';
+      const parts = (imageLabelData && imageLabelData.parts) || {};
+      for (const kind of ['file', 'language']) {
+        if (imageLabelShow.indexOf(kind) === -1 || !parts[kind]) continue;
+        const pill = document.createElement('span');
+        pill.className = 'label-part';
+        pill.title = 'Added above the diagram by Save PNG';
+        pill.textContent = parts[kind];
+        labelPreview.appendChild(pill);
+      }
+    }
+    showLabelPreview();
+    const imageLabelMenu = document.getElementById('image-label');
+    if (imageLabelMenu) imageLabelMenu.onchange = () => {
+      imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; showLabelPreview();
+      vscode.postMessage({ type: 'setImageLabel', value: imageLabelMenu.value });
+    };
+    // The size of the saved image in diagram units: the diagram, the label above it and the padding.
+    function exportBox(svg) {
+      const vb = svg.viewBox.baseVal;
+      const width = vb.width || svg.clientWidth;
+      const height = vb.height || svg.clientHeight;
+      const fontFamily = getComputedStyle(svg).fontFamily;
+      const labelRows = composeImageLabel(imageLabelData, imageLabelShow);
+      const label = imageLabelSize(labelRows, fontFamily);
+      // A label wider than the diagram widens the image, and the diagram stays centered under it.
+      const contentWidth = Math.max(width, label.width);
+      const x = vb.x - (contentWidth - width) / 2 - EXPORT_PADDING;
+      return {
+        x,
+        y: vb.y - EXPORT_PADDING - label.height,
+        width: contentWidth + EXPORT_PADDING * 2,
+        height: height + label.height + EXPORT_PADDING * 2,
+        labelX: x + EXPORT_PADDING,
+        labelY: vb.y - label.height,
+        labelRows,
+        fontFamily,
+      };
+    }
     function serializeWithStyles(svg) {
       const clone = svg.cloneNode(true);
       const originals = [svg, ...svg.querySelectorAll('*')];
@@ -853,23 +940,20 @@ ${detailsPanelScript()}
         }
         copies[i].setAttribute('style', css);
       });
-      const vb = svg.viewBox.baseVal;
-      const width = vb.width || svg.clientWidth;
-      const height = vb.height || svg.clientHeight;
-      const fullWidth = width + EXPORT_PADDING * 2;
-      const fullHeight = height + EXPORT_PADDING * 2;
+      const box = exportBox(svg);
       clone.removeAttribute('style');
-      clone.setAttribute('viewBox', (vb.x - EXPORT_PADDING) + ' ' + (vb.y - EXPORT_PADDING) + ' ' + fullWidth + ' ' + fullHeight);
-      clone.setAttribute('width', fullWidth);
-      clone.setAttribute('height', fullHeight);
+      clone.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.width + ' ' + box.height);
+      clone.setAttribute('width', box.width);
+      clone.setAttribute('height', box.height);
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      background.setAttribute('x', vb.x - EXPORT_PADDING);
-      background.setAttribute('y', vb.y - EXPORT_PADDING);
-      background.setAttribute('width', fullWidth);
-      background.setAttribute('height', fullHeight);
+      background.setAttribute('x', box.x);
+      background.setAttribute('y', box.y);
+      background.setAttribute('width', box.width);
+      background.setAttribute('height', box.height);
       background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
       clone.insertBefore(background, clone.firstChild);
+      drawImageLabel(clone, box.labelRows, box.labelX, box.labelY, box.fontFamily);
       return new XMLSerializer().serializeToString(clone);
     }
 
@@ -879,9 +963,7 @@ ${detailsPanelScript()}
       const svgData = serializeWithStyles(svg);
       const canvas = document.createElement('canvas');
       const s = 4;
-      const bb = svg.viewBox.baseVal;
-      const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
-      const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
+      const { width: sw, height: sh } = exportBox(svg);
       canvas.width = sw * s;
       canvas.height = sh * s;
       const ctx = canvas.getContext('2d');
@@ -923,6 +1005,7 @@ ${detailsPanelScript()}
     window.addEventListener('message', async (event) => {
       const message = event.data || {};
       if (message.type !== 'runUpdated' || loading) return;
+      imageLabelData = message.imageLabel ?? null;
       const banner = document.querySelector('.run-banner');
       if (banner) {
         banner.outerHTML = message.banner;

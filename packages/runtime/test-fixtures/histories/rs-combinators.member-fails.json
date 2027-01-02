@@ -1,0 +1,367 @@
+{
+  "example": "combinators.rs",
+  "runtime": "rust",
+  "case": "member-fails",
+  "input": {},
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-rs-combinators:1/durable-execution/member-fails-1798842554543/cba7ffbe-2a7b-3033-af9c-8cee67ea3275",
+    "DurableExecutionName": "member-fails-1798842554543",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-01T22:29:14.793Z",
+    "EndTimestamp": "2027-01-01T22:29:18.320Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "cba7ffbe-2a7b-3033-af9c-8cee67ea3275",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:14.793Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "fetch-rates",
+      "EventTimestamp": "2027-01-01T22:29:15.340Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "fetch-taxes",
+      "EventTimestamp": "2027-01-01T22:29:15.340Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 4,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "gather-prices",
+      "EventTimestamp": "2027-01-01T22:29:15.340Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "fetch-taxes",
+      "EventTimestamp": "2027-01-01T22:29:15.366Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "fetch-rates",
+      "EventTimestamp": "2027-01-01T22:29:15.366Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 7,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "gather-prices",
+      "EventTimestamp": "2027-01-01T22:29:15.389Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 8,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:15.441Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "InventoryFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 10,
+      "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+      "Name": "settle-checks",
+      "EventTimestamp": "2027-01-01T22:29:15.481Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 9,
+      "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+      "Name": "charge-payment",
+      "EventTimestamp": "2027-01-01T22:29:15.481Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "PaymentFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 11,
+      "EventTimestamp": "2027-01-01T22:29:15.501Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:14.846Z",
+        "EndTimestamp": "2027-01-01T22:29:15.493Z",
+        "RequestId": "ad12e956-84fa-462f-94f2-be38ce921451"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 12,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:15.679Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 13,
+      "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+      "Name": "charge-payment",
+      "EventTimestamp": "2027-01-01T22:29:15.738Z",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2027-01-01T22:29:15.762Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:15.736Z",
+        "EndTimestamp": "2027-01-01T22:29:15.758Z",
+        "RequestId": "61d5ba06-a415-46f4-835a-1e30ff41652c"
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 15,
+      "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+      "Name": "settle-checks",
+      "EventTimestamp": "2027-01-01T22:29:15.850Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 16,
+      "Id": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+      "Name": "quote-shipping",
+      "EventTimestamp": "2027-01-01T22:29:15.913Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "ShippingFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 17,
+      "Id": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
+      "Name": "screen-fraud",
+      "EventTimestamp": "2027-01-01T22:29:15.913Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "FraudFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 18,
+      "Id": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
+      "Name": "first-answer",
+      "EventTimestamp": "2027-01-01T22:29:15.937Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 19,
+      "EventTimestamp": "2027-01-01T22:29:15.954Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:15.806Z",
+        "EndTimestamp": "2027-01-01T22:29:15.950Z",
+        "RequestId": "7440e656-001e-4ca1-90f6-a5a23dfcbc49"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 20,
+      "Id": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
+      "Name": "screen-fraud",
+      "EventTimestamp": "2027-01-01T22:29:16.135Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 21,
+      "Id": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+      "Name": "quote-shipping",
+      "EventTimestamp": "2027-01-01T22:29:16.158Z",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 22,
+      "Id": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
+      "Name": "first-answer",
+      "EventTimestamp": "2027-01-01T22:29:16.218Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 23,
+      "Id": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-01T22:29:16.240Z",
+      "WaitStartedDetails": {
+        "Duration": 2,
+        "ScheduledEndTimestamp": "2027-01-01T22:29:18.240Z"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 24,
+      "Id": "4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
+      "Name": "compute-score",
+      "EventTimestamp": "2027-01-01T22:29:16.264Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 25,
+      "Id": "4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
+      "Name": "compute-score",
+      "EventTimestamp": "2027-01-01T22:29:16.289Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 26,
+      "EventTimestamp": "2027-01-01T22:29:16.305Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:16.189Z",
+        "EndTimestamp": "2027-01-01T22:29:16.302Z",
+        "RequestId": "ddc9c5e5-295b-4cc8-b54a-634bfbb1aeee"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 27,
+      "Id": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-01T22:29:18.240Z",
+      "WaitSucceededDetails": {
+        "Duration": 2
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 28,
+      "EventTimestamp": "2027-01-01T22:29:18.320Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:18.297Z",
+        "EndTimestamp": "2027-01-01T22:29:18.315Z",
+        "RequestId": "75875530-118c-49e2-8e76-118b89ebb4c2"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 29,
+      "Id": "cba7ffbe-2a7b-3033-af9c-8cee67ea3275",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:18.320Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

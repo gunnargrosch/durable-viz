@@ -1,0 +1,277 @@
+{
+  "example": "order-parallel-guard.ts",
+  "runtime": "typescript",
+  "case": "waiting-approval",
+  "input": {
+    "orderId": "1002",
+    "items": [
+      "office-chair",
+      "desk-lamp"
+    ],
+    "total": 7200,
+    "paymentMethod": "pm_card_visa"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-order-parallel-guard:10/durable-execution/order-1002/975c137e-b1fc-392f-8201-969dece7fa8c",
+    "DurableExecutionName": "order-1002",
+    "FunctionArn": "arn:aws:lambda:us-west-2:123456789012:function:dviz-ts-order-parallel-guard:10",
+    "InputPayload": "{\"orderId\":\"1002\",\"items\":[\"office-chair\",\"desk-lamp\"],\"total\":7200,\"paymentMethod\":\"pm_card_visa\"}",
+    "StartTimestamp": "2027-01-01T22:45:06.653000+01:00",
+    "Status": "RUNNING",
+    "Version": "10",
+    "TraceHeader": {
+      "XAmznTraceId": "Root=1-6b381e62-3f03d40519a1b17764c24857;Parent=6cd2ece44c14a4a5;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+      "RetentionPeriodInDays": 7,
+      "ExecutionTimeout": 86400
+    },
+    "ExpectedExecutionTimeoutTimestamp": "2027-01-02T22:45:06.653000+01:00"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "975c137e-b1fc-392f-8201-969dece7fa8c",
+      "Name": "order-1002",
+      "EventTimestamp": "2027-01-01T22:45:06.653000+01:00",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Payload": "{\"orderId\":\"1002\",\"items\":[\"office-chair\",\"desk-lamp\"],\"total\":7200,\"paymentMethod\":\"pm_card_visa\"}",
+          "Truncated": false
+        },
+        "ExecutionTimeout": 86400
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-01T22:45:06.753000+01:00",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "validate-order",
+      "EventTimestamp": "2027-01-01T22:45:06.753000+01:00",
+      "StepSucceededDetails": {
+        "Result": {
+          "Payload": "{\"orderId\":\"1002\",\"items\":[\"office-chair\",\"desk-lamp\"],\"total\":7200,\"paymentMethod\":\"pm_card_visa\",\"validated\":true,\"timestamp\":\"2027-01-01T21:45:06.734Z\"}",
+          "Truncated": false
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Parallel",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-01T22:45:06.818000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 5,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:45:06.818000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "ParallelBranch",
+      "EventId": 6,
+      "Id": "3c46a0407be60a1f",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T22:45:06.818000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 7,
+      "Id": "de9160b4a2cf6c27",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:45:06.818000+01:00",
+      "ParentId": "8fbdbf5573b18fae",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "order-inventory",
+        "Input": {
+          "Payload": "{\"items\":[\"office-chair\",\"desk-lamp\"]}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 8,
+      "Id": "61e70e07c25ca2dd",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T22:45:06.818000+01:00",
+      "ParentId": "3c46a0407be60a1f",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "order-payment",
+        "Input": {
+          "Payload": "{\"items\":[\"office-chair\",\"desk-lamp\"]}",
+          "Truncated": false
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-01T22:45:06.858000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:45:06.714000+01:00",
+        "EndTimestamp": "2027-01-01T22:45:06.853000+01:00",
+        "RequestId": "7504b0ca-3747-4a3c-8200-ef35b5217ef8"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 10,
+      "Id": "de9160b4a2cf6c27",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:45:06.874000+01:00",
+      "ParentId": "8fbdbf5573b18fae",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"inStock\":true,\"items\":[\"office-chair\",\"desk-lamp\"]}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 11,
+      "Id": "61e70e07c25ca2dd",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T22:45:06.877000+01:00",
+      "ParentId": "3c46a0407be60a1f",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Payload": "{\"reserved\":true,\"amount\":7200}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "WaitForCallback",
+      "EventId": 15,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "manager-approval",
+      "EventTimestamp": "2027-01-01T22:45:06.981000+01:00",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "Callback",
+      "EventId": 16,
+      "Id": "c9e6e7b69f98f516",
+      "EventTimestamp": "2027-01-01T22:45:06.981000+01:00",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "CallbackStartedDetails": {
+        "CallbackId": "Ab9hZXiDYXJuOmF3czpsYW1iZGE6ZXUtbm9ydGgtMTo5NjUxOTUxODU5ODQ6ZnVuY3Rpb246b3JkZXItd29ya2Zsb3c6MTAvZHVyYWJsZS1leGVjdXRpb24vb3JkZXItMTAwMi85NzVjMTM3ZS1iMWZjLTM5MmYtODIwMS05NjlkZWNlN2ZhOGNhaXgkMjVlNGE0M2QtNjVhMC00NGZkLWFjNjUtMGFhYTJiZTZiM2NjYXJ4KTEwOmctYjI2YzM0Y2QtZTE3Yi00MmVhLThkMGYtNDgyNGFiMWRkZWY1/w",
+        "Timeout": 86400
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 13,
+      "Id": "3c46a0407be60a1f",
+      "Name": "reserve-payment",
+      "EventTimestamp": "2027-01-01T22:45:06.981000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"reserved\":true,\"amount\":7200}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "ParallelBranch",
+      "EventId": 12,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:45:06.981000+01:00",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"inStock\":true,\"items\":[\"office-chair\",\"desk-lamp\"]}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Parallel",
+      "EventId": 14,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "prepare-order",
+      "EventTimestamp": "2027-01-01T22:45:06.981000+01:00",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Payload": "{\"all\":[{\"result\":{\"inStock\":true,\"items\":[\"office-chair\",\"desk-lamp\"]},\"index\":0,\"status\":\"SUCCEEDED\"},{\"result\":{\"reserved\":true,\"amount\":7200},\"index\":1,\"status\":\"SUCCEEDED\"}],\"completionReason\":\"ALL_COMPLETED\"}",
+          "Truncated": false
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 17,
+      "Id": "b772d43b49bb57b5",
+      "EventTimestamp": "2027-01-01T22:45:07.025000+01:00",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 18,
+      "Id": "b772d43b49bb57b5",
+      "EventTimestamp": "2027-01-01T22:45:07.025000+01:00",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": false
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 19,
+      "EventTimestamp": "2027-01-01T22:45:07.059000+01:00",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:45:06.914000+01:00",
+        "EndTimestamp": "2027-01-01T22:45:07.055000+01:00",
+        "RequestId": "7fe97118-806e-4e7d-b612-05f564d248bf"
+      }
+    }
+  ]
+}

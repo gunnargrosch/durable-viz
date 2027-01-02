@@ -99,6 +99,63 @@ describe('durable-viz --image', { skip: onWindows }, () => {
     }
   })
 
+  it('puts the OTel badge in the label of the image, and the file and language with --label', () => {
+    const otel = resolve(__dirname, '../../../examples/order-workflow-otel.ts')
+    const plain = run([otel, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(plain.code, 0, plain.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /let imageLabelData = \{"rows":\[\[\{"text":"OTel: invocation","style":"badge"\}\]\],"parts":\{"file":"order-workflow-otel\.ts","language":"TypeScript"\}\};/)
+    assert.match(page, /let imageLabelShow = \[\];/)
+    for (const [args, show] of [[['--label', 'language'], '["language"]'], [['--label'], '["file","language"]']] as const) {
+      const labelled = run([otel, '--image', resolve(out, 'b.png'), ...args], { DURABLE_VIZ_BROWSER: fake.path })
+      assert.equal(labelled.code, 0, labelled.stderr)
+      assert.ok(readFileSync(fake.pageCopy, 'utf-8').includes(`let imageLabelShow = ${show};`), args.join(' '))
+    }
+  })
+
+  it('offers the file name and language in a Label menu next to Save PNG, with the --label choice selected', () => {
+    const result = run([handler, '--image', resolve(out, 'a.png'), '--label', 'file'], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /<select id="image-label"[^>]*><option value="">No file label<\/option><option value="file" selected>Label: file name<\/option><option value="language">Label: language<\/option><option value="file,language">Label: file and language<\/option><\/select>\s*<button id="download-png">/)
+    // The chosen parts are previewed in the title, where the OTel badge is.
+    assert.match(page, /<h1>durable-viz: <span>[^<]*<\/span><span id="label-preview"><\/span>/)
+    assert.match(page, /showLabelPreview\(\);/)
+  })
+
+  it('draws no label and offers no menu for a run with no handler file', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-order-workflow.standard.json')
+    const result = run(['--history', history, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.doesNotMatch(page, /id="image-label"/)
+    assert.match(page, /let imageLabelData = \{"rows":\[\[\{"text":"[^"]+","style":"strong"\}/)
+  })
+
+  it('puts the run in the label of a run image', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-try-blocks.rethrow.json')
+    const tryBlocks = resolve(__dirname, '../../../examples/try-blocks.ts')
+    const result = run([tryBlocks, '--history', history, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /\{"text":"FAILED","style":"status","status":"FAILED"\}/)
+    assert.match(page, /\{"text":"Mail service down","style":"error"\}/)
+  })
+
+  it('exits with 1 for a --label that would do nothing or is unknown', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-try-blocks.rethrow.json')
+    const cases: Array<[string[], RegExp]> = [
+      [[handler, '--label', 'file'], /--label only changes an image, so it needs --image or --open/],
+      [[handler, '--image', resolve(out, 'a.png'), '--label', 'path'], /--label takes file and language, not path/],
+      [['--history', history, '--image', resolve(out, 'a.png'), '--label', 'file'], /--label shows the handler file, so it needs a handler file/],
+    ]
+    for (const [args, message] of cases) {
+      const result = run(args, { DURABLE_VIZ_BROWSER: fake.path })
+      assert.equal(result.code, 1, args.join(' '))
+      assert.match(result.stderr, message)
+    }
+  })
+
   it('exits with 1 and writes nothing when the browser fails', () => {
     const target = resolve(out, 'order.png')
     const result = run([handler, '--image', target], { DURABLE_VIZ_BROWSER: fake.path, FAKE_MODE: 'crash' })

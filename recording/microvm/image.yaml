@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: The MicroVM image that the MicroVM examples run jobs in. See recording/microvm.ts.
+
+Parameters:
+  CodeUri:
+    Type: String
+    Description: s3:// URI of the zip with the Dockerfile and worker.mjs.
+  BuildRoleArn:
+    Type: String
+  LogGroupName:
+    Type: String
+  BaseImageVersion:
+    Type: String
+
+Resources:
+  Image:
+    Type: AWS::Lambda::MicrovmImage
+    Properties:
+      Name: durable-viz-microvm
+      Description: Worker for the durable-viz MicroVM recording
+      BaseImageArn: !Sub arn:aws:lambda:${AWS::Region}:aws:microvm-image:al2023-1
+      BaseImageVersion: !Ref BaseImageVersion
+      BuildRoleArn: !Ref BuildRoleArn
+      CodeArtifact:
+        Uri: !Ref CodeUri
+      Logging:
+        CloudWatch:
+          LogGroup: !Ref LogGroupName
+      EgressNetworkConnectors:
+        - !Sub arn:aws:lambda:${AWS::Region}:aws:network-connector:aws-network-connector:INTERNET_EGRESS
+      CpuConfigurations:
+        - Architecture: ARM_64
+      Resources:
+        - MinimumMemoryInMiB: 2048
+      AdditionalOsCapabilities: []
+      EnvironmentVariables: []
+      Hooks:
+        Port: 8080
+        MicrovmHooks:
+          Run: ENABLED
+          RunTimeoutInSeconds: 10
+          Resume: ENABLED
+          ResumeTimeoutInSeconds: 10
+          Suspend: ENABLED
+          SuspendTimeoutInSeconds: 10
+          Terminate: ENABLED
+          TerminateTimeoutInSeconds: 10
+        MicrovmImageHooks:
+          Ready: ENABLED
+          ReadyTimeoutInSeconds: 60
+
+Outputs:
+  ImageArn:
+    Value: !GetAtt Image.ImageArn

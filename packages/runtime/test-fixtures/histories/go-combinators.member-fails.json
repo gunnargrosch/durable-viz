@@ -1,0 +1,394 @@
+{
+  "example": "combinators.go",
+  "runtime": "go",
+  "case": "member-fails",
+  "input": {},
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-go-combinators:1/durable-execution/member-fails-1798842554543/7b329a7e-baa3-301f-a091-203f9ab3d4e7",
+    "DurableExecutionName": "member-fails-1798842554543",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-01T22:29:14.796Z",
+    "EndTimestamp": "2027-01-01T22:29:16.014Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "7b329a7e-baa3-301f-a091-203f9ab3d4e7",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:14.796Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-01T22:29:15.352Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 3,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-01T22:29:15.352Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 4,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "settle-order",
+      "EventTimestamp": "2027-01-01T22:29:15.352Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-01T22:29:15.376Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-01T22:29:15.376Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-01T22:29:15.376Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 8,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-01T22:29:15.409Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 9,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "settle-order",
+      "EventTimestamp": "2027-01-01T22:29:15.436Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 10,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "shipping-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.465Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 11,
+      "Id": "74bdefab9757a081",
+      "Name": "primary",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 12,
+      "Id": "2f5bb7747efda054",
+      "Name": "fallback",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "23197d0b00fdfb44",
+      "Name": "fallback-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "2f5bb7747efda054",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 14,
+      "Id": "23197d0b00fdfb44",
+      "Name": "fallback-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "2f5bb7747efda054",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 15,
+      "Id": "ec3805c75ba4921d",
+      "Name": "primary-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "74bdefab9757a081",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 16,
+      "Id": "ec3805c75ba4921d",
+      "Name": "primary-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.491Z",
+      "ParentId": "74bdefab9757a081",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 17,
+      "Id": "74bdefab9757a081",
+      "Name": "primary",
+      "EventTimestamp": "2027-01-01T22:29:15.518Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 18,
+      "Id": "2f5bb7747efda054",
+      "Name": "fallback",
+      "EventTimestamp": "2027-01-01T22:29:15.547Z",
+      "ParentId": "a87ff679a2f3e71d",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 19,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "shipping-quote",
+      "EventTimestamp": "2027-01-01T22:29:15.572Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 20,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:15.621Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "InventoryFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 22,
+      "Id": "8f14e45fceea167a",
+      "Name": "prepare-both",
+      "EventTimestamp": "2027-01-01T22:29:15.654Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 21,
+      "Id": "1679091c5a880faf",
+      "Name": "charge-payment",
+      "EventTimestamp": "2027-01-01T22:29:15.654Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "PaymentFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 23,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:15.687Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 24,
+      "EventTimestamp": "2027-01-01T22:29:15.691Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:14.868Z",
+        "EndTimestamp": "2027-01-01T22:29:15.688Z",
+        "RequestId": "4b22f119-6220-47b1-9913-bffc965fef1e"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 25,
+      "Id": "1679091c5a880faf",
+      "Name": "charge-payment",
+      "EventTimestamp": "2027-01-01T22:29:15.790Z",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 26,
+      "EventTimestamp": "2027-01-01T22:29:15.825Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:15.729Z",
+        "EndTimestamp": "2027-01-01T22:29:15.767Z",
+        "RequestId": "0ef5fe38-b606-4f7b-8ea9-cb30b6b6d204"
+      }
+    },
+    {
+      "EventType": "ContextFailed",
+      "SubType": "RunInChildContext",
+      "EventId": 27,
+      "Id": "8f14e45fceea167a",
+      "Name": "prepare-both",
+      "EventTimestamp": "2027-01-01T22:29:15.943Z",
+      "ContextFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 28,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "record-outcome",
+      "EventTimestamp": "2027-01-01T22:29:15.970Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 29,
+      "Id": "c9f0f895fb98ab91",
+      "Name": "record-outcome",
+      "EventTimestamp": "2027-01-01T22:29:15.996Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 30,
+      "EventTimestamp": "2027-01-01T22:29:16.014Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:15.889Z",
+        "EndTimestamp": "2027-01-01T22:29:16.010Z",
+        "RequestId": "96561ba7-3096-48e4-9944-19b1b93c8d65"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 31,
+      "Id": "7b329a7e-baa3-301f-a091-203f9ab3d4e7",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:16.014Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

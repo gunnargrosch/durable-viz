@@ -54,40 +54,46 @@ Try the included examples:
 # TypeScript
 npx durable-viz examples/order-workflow.ts --open
 npx durable-viz examples/order-workflow-config.ts --open
+npx durable-viz examples/order-parallel.ts --open
 npx durable-viz examples/microvm.ts --open
 npx durable-viz examples/agentcore.ts --open
 npx durable-viz examples/ai.ts --open
 npx durable-viz examples/order-batch-loop.ts --open
-npx durable-viz examples/order_workflow_otel.ts --open
+npx durable-viz examples/order-workflow-otel.ts --open
 
 # Python
-npx durable-viz examples/order_processor.py --open
+npx durable-viz examples/order_workflow.py --open
+npx durable-viz examples/order_parallel.py --open
 npx durable-viz examples/microvm.py --open
 npx durable-viz examples/agentcore.py --open
 npx durable-viz examples/ai.py --open
-npx durable-viz examples/order_processor_with_retry.py --open
+npx durable-viz examples/order_workflow_config.py --open
 npx durable-viz examples/order_batch_loop.py --open
-npx durable-viz examples/order_processor_otel.py --open
+npx durable-viz examples/order_workflow_otel.py --open
 
 # Java
-npx durable-viz examples/OrderProcessor.java --open
-npx durable-viz examples/OrderProcessorFutures.java --open
+npx durable-viz examples/OrderWorkflow.java --open
+npx durable-viz examples/OrderParallel.java --open
+npx durable-viz examples/OrderWorkflowConfig.java --open
 npx durable-viz examples/OrderBatchLoop.java --open
-npx durable-viz examples/OrderProcessorOtel.java --open
+npx durable-viz examples/OrderWorkflowOtel.java --open
 
 # C# (.NET)
 npx durable-viz examples/OrderWorkflow.cs --open
-npx durable-viz examples/OrderProcessor.cs --open
+npx durable-viz examples/OrderParallel.cs --open
+npx durable-viz examples/OrderWorkflowConfig.cs --open
 npx durable-viz examples/OrderBatchLoop.cs --open
 
 # Rust
 npx durable-viz examples/order_workflow.rs --open
+npx durable-viz examples/order_parallel.rs --open
 npx durable-viz examples/order_workflow_config.rs --open
 npx durable-viz examples/order_parallel_mixed.rs --open
 npx durable-viz examples/order_batch_loop.rs --open
 
 # Go
 npx durable-viz examples/order_workflow.go --open
+npx durable-viz examples/order_parallel.go --open
 npx durable-viz examples/order_workflow_config.go --open
 npx durable-viz examples/order_parallel_mixed.go --open
 npx durable-viz examples/order_batch_loop.go --open
@@ -144,7 +150,7 @@ The diagram appears in a side panel. It auto-refreshes when you save the file.
 | **Auto-refresh** | Diagram updates on file save |
 | **Fit to view** | Fit button and auto-fit on open |
 | **Direction toggle** | Switch between top-down (TD) and left-right (LR) layout |
-| **Save PNG** | Export the diagram as a high-resolution transparent PNG |
+| **Save PNG** | Export the diagram as a high-resolution PNG, with the OTel and Telemetry badges and the run above it. The **Label** menu next to it adds the file name, the language or both, and the panel remembers the choice |
 | **Source view** | View the raw Mermaid syntax or JSON graph |
 | **Execution** | Pick a deployed execution and draw it on the diagram |
 
@@ -197,10 +203,12 @@ Options:
   -n, --name <name>             Override the workflow name
   --json                        Output the raw workflow graph as JSON
   -o, --open                    Open the diagram in your browser
+  --live                        With --open and a deployed run, keep the page up to date while the run goes
   -i, --image <file>            Write the diagram to a .png or .svg file with headless Chrome, Edge or Chromium
   --theme <theme>               Colors for --image, light or dark (default: light)
   --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
   --transparent                 Leave the background out of --image
+  --label [parts]               Add the handler's file name, language or both (the default) above the diagram in an image
   --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
   --history <file>              Show an execution from a saved get-durable-execution-history file
   --function <name>             Show the newest execution of a durable function, by name or ARN
@@ -232,18 +240,22 @@ durable-viz handler.ts
 durable-viz handler.ts --open
 ```
 
-**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
+**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too.
+
+What the page shows around the diagram goes into the image as a label above it. A handler that registers the OpenTelemetry or Telemetry plugin gets its `OTel: <mode>` or `Telemetry` badge. A run's image gets the run line: the execution name, its status, version and invocations, the run's error (cut to one line), and the notes that the source may have changed since the run or has operations the run doesn't. An image of a handler with none of these has no label.
 
 ```shell
 durable-viz handler.ts --image diagram.png
 durable-viz handler.ts -d LR --image diagram.svg
 durable-viz handler.ts --image slide.png --theme dark --transparent --scale 2
+durable-viz order_workflow.py --image order.png --label
 ```
 
 - `--direction LR` lays the flow out left to right, which suits a wide slide. The default is top to bottom.
 - `--theme light` or `--theme dark` picks the colors. Light is the default.
 - `--transparent` leaves the background out, so the image sits on a slide or page of any color.
 - `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
+- `--label` adds the handler's file name (without its folders) and its language. `--label file` or `--label language` adds one of them. Use it when images from several handlers sit side by side. It needs a handler file. On the `--open` page, the **Label** menu next to **Save PNG** makes the same choice and shows the chosen parts in the title, and `--label` picks what it starts with.
 - `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
 
 **JSON** outputs the raw workflow graph (nodes, edges, source lines) for custom tooling.
@@ -321,6 +333,17 @@ npx durable-viz --function orders --list-executions --status FAILED --limit 5 --
 ```
 
 `--function` takes a name or a function ARN. `--list-executions` only prints the list, so it doesn't combine with `--open` or `--image`. Pick an ARN from the list and pass it to `--durable-execution-arn`.
+
+To watch a run that's still going, add `--live` to `--open`. The CLI starts a small web server on `127.0.0.1` (a random free port, reachable only from your machine), opens the page from it, and keeps running:
+
+```shell
+npx durable-viz src/handler.ts --durable-execution-arn <arn> --open --live
+npx durable-viz src/handler.ts --function orders --open --live
+```
+
+The banner shows **Live**. The page asks the CLI for the run every 5 seconds, slowing to every 30 seconds while nothing changes, and redraws in place, so your zoom and an open details panel stay. It stops when the run finishes, shows that it did, and the CLI exits with code 0. Press Ctrl-C to stop earlier. With `--function`, it follows the execution it picked at the start, not newer ones. A run that's already finished is drawn once, as without `--live`. If a read fails, for example because an SSO session expired, the page shows the message and tries again every 30 seconds.
+
+`--live` only works with `--open` and a deployed run, not with `--history` (a saved file), `--json` or `--image`. It reads the run with the same calls as the page without it (`lambda:GetDurableExecution`, `lambda:GetDurableExecutionHistory` and `lambda:GetFunctionConfiguration`), so it needs no new permissions and changes nothing in your account. The server answers only `GET /` and `GET /update`, and only for requests addressed to `127.0.0.1` or `localhost`.
 
 Credentials come from the same chain as the AWS CLI: `--profile`, then `AWS_PROFILE`, environment variables, SSO and assume-role profiles. The region comes from the execution or function ARN. For a function name, it comes from `--region`, `AWS_REGION` or the profile. If you pass `--region` and it doesn't match the ARN, the command stops with an error.
 
@@ -423,13 +446,24 @@ The AI extension's `decider()` and `llm()` objects show each call (`check`, `cla
 
 Java also detects `DurableFuture.allOf(futures...)` and `DurableFuture.anyOf(futures...)` as promise combinators, plus the async operation variants (`stepAsync`, `waitAsync`, `invokeAsync`, `runInChildContextAsync`, `mapAsync`, `waitForCallbackAsync`, `waitForConditionAsync`, `withRetryAsync`).
 
-Rust also detects `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, `tokio::join!` over spawned operations, plus the `.future()` and `.spawn()` builder modifiers.
+Rust also detects `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, `tokio::join!` and `tokio::try_join!` over spawned operations, plus the `.future()` and `.spawn()` builder modifiers.
 
 Go (GA v1.0) also detects `durable.ParallelMixed()` with its `NewTypedBranch` branches, `durable.All()`, `durable.AllSettled()`, `durable.Any()`, `durable.Race()`, `durable.Join()`, and `durable.Select()`, the concurrent child context `durable.Go()`, and the `StepAsync`/`InvokeAsync`/`WaitAsync`/`RunInChildContextAsync` variants.
 
 C# also detects `Task.WhenAll()` and `Task.WhenAny()` over durable operations.
 
-A combinator is drawn like a parallel: one branch for each operation it waits on, whether the operation is written inside the call or started earlier and passed in a variable, because those operations run at the same time. A list built with `.map()`, `.Select()` or `.stream().map()` is one branch, like a map. Operations added to a list in a loop stay where they are, and the combinator is drawn on its own. A few forms aren't drawn side by side yet: operations started without waiting and then awaited one at a time, with no combinator, members started in a different block from the combinator, such as before an `if`, and a combinator passed to another one, which is drawn before it. Those operations keep their place in the sequence.
+A combinator is drawn like a parallel: one branch for each operation it waits on, whether the operation is written inside the call or started earlier and passed in a variable, because those operations run at the same time. A list built with `.map()`, `.Select()` or `.stream().map()` is one branch, like a map. Operations added to a list in a loop (`push`, `add`, `append`, `Add`) are one dynamic branch, like a map, and branches added to a parallel in a loop are dynamic too. A combinator passed to another one is drawn before it.
+
+Operations started one after another and awaited later, with no combinator, also run at the same time: in TypeScript, Java, Go and C# an operation starts when it's called, not when it's awaited, and the same is true of a Rust `.spawn()`. Two or more operations started before the first of them is awaited are drawn as a "started together" fan-out, like a combinator with one branch per operation:
+
+```ts
+const payment = context.runInChildContext('payment', chargeCard)
+const inventory = context.runInChildContext('inventory', reserveStock)
+await payment
+await inventory
+```
+
+Operations whose time between start and await overlaps, directly or through another operation in the group, are one group, and it closes at the last await. Durable work that runs between the first start and the last await is one more branch, since it runs while the group runs. That includes a single operation started early with a step awaited before it: the two are drawn side by side. A condition, loop or try between two starts ends the group, since the operation after it may not run. An operation awaited only inside a branch, a loop or a callback, or whose handle is passed somewhere first, keeps its place in the sequence. A Rust `.future()` is lazy and runs when it's awaited, so it stays a chain.
 
 ### Config-Level Features
 
@@ -448,7 +482,7 @@ The parser extracts configuration metadata and displays it as annotations on dia
 
 ### OpenTelemetry instrumentation
 
-When a handler registers the OpenTelemetry plugin in source, durable-viz marks the diagram with an `OTel` badge and opens an OTel tab with the expected span tree. Click the badge to jump to the plugin registration in the handler. The tree includes the Workflow or Invocation root, operation spans, retry attempt spans, branch children, and warnings for unnamed or duplicate operation names.
+When a handler registers the OpenTelemetry plugin in source, durable-viz shows an `OTel` badge next to the title on the `--open` page and in the VS Code panel, puts it in the label of an exported image, and opens an OTel tab with the expected span tree. Click the badge to jump to the plugin registration in the handler. The tree includes the Workflow or Invocation root, operation spans, retry attempt spans, branch children, and warnings for unnamed or duplicate operation names.
 
 It detects the code-based registrations for the SDKs that ship an OTel plugin:
 
@@ -481,6 +515,14 @@ The telemetry plugin (`durableExecutionTelemetry`, `durable_execution_telemetry`
 ### Nested operations
 
 Operations inside `runInChildContext`, retry blocks, and MicroVM sessions are drawn as a compound dashed subgraph. The container connects to its first body operation with a dashed edge, and the solid workflow flow exits from the last nested operation. The OTel tab shows the same nesting in the expected span tree. Click any nested node to jump to its source line.
+
+### Try and catch
+
+The operations in a `try` block are drawn in a dashed box labelled "try", because any of them can fail into a catch. Each catch clause is an edge from an "on error" node at the foot of the box, labelled `error` or with the caught type, such as `CallbackError`, `TimeoutError, CallbackError` or `SyncException when ex.Code == 409`, to the catch's first operation. A `throw` (`raise`) inside the block, from a guard, a branch or an `else`, goes to the "on error" node too, and a rethrow from a catch goes to an enclosing try. A catch with no durable work goes to End when it rethrows or returns, and past the try when it handles the error. This is the same in TypeScript, Python, Java and C#; Go and Rust have no try/catch. A run drawn over the source takes the error edge into the catch that ran.
+
+`finally` operations are drawn once, after the catches. A `return`, `throw`, `continue` or `break` in the block or a catch goes through them before it leaves, and a `finally` that itself returns or throws ends the run on every path. A Python `try ... else:` clause is drawn after the box, since an error in it isn't caught.
+
+A try whose block has no durable operations has no box. If its catch has durable work, the catch is drawn as an "on error" condition. A block that only waits on a callback created before it (`await promise`, `callback.result()`, `cb.get()`, `GetResultAsync()`) counts as having no durable operations, since the callback is drawn where it's created.
 
 A guard clause (`if (!id) return`, `if not id: raise ...`, or a `catch` that returns) is drawn as a condition whose "yes" edge goes to End and whose "no" edge continues, even when its branch has no durable calls. Go's `if err != nil { return }` is not drawn.
 
@@ -536,15 +578,17 @@ Regex-based parser. Finds `durable::run(handler)` entry points (also `run_with_o
 
 ### Go
 
-Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument (`durable.Step(ctx, "greet", ...)`), so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; map callbacks are summarized as an `each item` branch containing their inner operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. Go initializer-style `if` statements (`if x, err := f(); err != nil`) are skipped so ordinary error handling is not mistaken for a workflow condition.
+Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument (`durable.Step(ctx, "greet", ...)`), so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; a map callback is one branch, named after its first operation, containing the callback's operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. An `if err != nil { return }` after a durable call is not drawn, so ordinary error handling is not mistaken for a workflow condition; other `if` statements, with or without an initializer (`if x, err := f(); cond`), are.
 
 ### Conditionals
 
-All parsers detect `if` statements that wrap durable calls and represent them as condition (diamond) nodes in the graph. When the `if` block ends with a `return`, the "yes" branch connects to End instead of falling through.
+All parsers detect `if` statements that wrap durable calls and represent them as condition (diamond) nodes in the graph. When a branch ends with a `return` or `throw`, every way out of it goes to End, even after an `if`, loop or try with durable work inside the branch, and a branch that ends with `continue` or `break` goes to the loop.
+
+`switch` statements and expressions (and Python `match`, Go `select`, Rust `match`) are a chain of conditions, one per case. A case that falls through runs into the next one, and `break` at any depth leaves the switch, as do C#'s `goto case` and `goto default`. An operation on the right of `&&`, `||` or `??` (Python `and`, `or` and `x if c else y`) is drawn behind a condition, since it only sometimes runs, and a durable call in an `if`, `else if` or loop header is drawn before its condition.
 
 ### Loops
 
-All parsers detect loops that wrap durable calls: `for`, `for...of`/`for...in`, `while`, and `do...while` in TypeScript, Java, and C# (plus `foreach`), `for`, `while`, and `async for` in Python, `for`, `while`, `while let`, and `loop` (including labeled loops) in Rust, and every `for` form in Go (`for {`, `for cond {`, three-clause, and `range`). A loop becomes a loop node with its body in a dashed box. A dashed `next` edge returns from the last body operation to the loop node, and a `done` edge leaves it. Conditions, parallel nodes, and other loops inside the body work as usual.
+All parsers detect loops that wrap durable calls: `for`, `for...of`/`for...in`, `while`, and `do...while` in TypeScript, Java, and C# (plus `foreach`), `for`, `while`, and `async for` in Python, `for`, `while`, `while let`, and `loop` (including labeled loops) in Rust, and every `for` form in Go (`for {`, `for cond {`, three-clause, and `range`). A loop becomes a loop node with its body in a dashed box. A dashed `next` edge returns from the last body operation to the loop node, and a `done` edge leaves it. Conditions, parallel nodes, and other loops inside the body work as usual. `continue` and `break` are drawn, including labeled ones to an outer loop, switch or block. Loop bodies without braces or on one line, and `forEach`, `for_each`, `lo.ForEach`, `ForEach`, `Parallel.ForEach` and `Parallel.For` callbacks, are loops too, where a `return` in the callback goes to the next item.
 
 When the iteration count is a plain literal (`for (let i = 0; i < 3; i++)`, `range(3)`, `0..3`, `for range 3`) the label shows it, for example `loop: attempt < 3 x3`. Loops without durable calls in their body are left out, the same as `if` statements.
 
@@ -554,35 +598,50 @@ The `examples/` directory contains sample handlers for each language:
 
 | File | Language | Primitives |
 | --- | --- | --- |
-| `order-workflow.ts` | TypeScript | step, parallel, invoke, waitForCallback, condition |
-| `order-workflow-config.ts` | TypeScript | step, parallel, map, invoke, runInChildContext, withRetry, config features |
+| `order-workflow.ts` | TypeScript | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `order-workflow-config.ts` | TypeScript | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, promise.all, config features |
+| `order-parallel.ts` | TypeScript | step, parallel of four invokes, step |
 | `microvm.ts` | TypeScript | microvm, microvmSession, vm.invoke, wait |
 | `agentcore.ts` | TypeScript | agentcore, agentcoreSession, session.invoke, wait |
 | `ai.ts` | TypeScript | decider and llm steps |
 | `order-batch-loop.ts` | TypeScript | step, wait, waitForCallback, condition, loop |
-| `order_workflow_otel.ts` | TypeScript | step, waitForCallback, OTel plugin registration |
-| `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
-| `order_processor_with_retry.py` | Python | step, parallel, map, invoke, withRetry, config features |
+| `order-workflow-otel.ts` | TypeScript | step, waitForCallback, step, OTel plugin registration |
+| `try-blocks.ts` | TypeScript | step, try/catch drawn as a group with error edges |
+| `started-together.ts` | TypeScript | step, wait, runInChildContext started together and awaited one at a time |
+| `order_workflow.py` | Python | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `order_parallel.py` | Python | step, parallel of four invokes, step |
+| `order_workflow_config.py` | Python | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, config features (no combinator in the Python SDK) |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
 | `agentcore.py` | Python | agentcore, agentcore_session, session.invoke, wait |
 | `ai.py` | Python | decider and llm steps |
 | `order_batch_loop.py` | Python | step, wait, waitForCallback, condition, loop |
-| `order_processor_otel.py` | Python | step, waitForCallback, OTel plugin registration |
-| `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
-| `OrderProcessorFutures.java` | Java | step, parallel, map, invoke, runInChildContext, withRetry, allOf, anyOf, config features |
+| `order_workflow_otel.py` | Python | step, waitForCallback, step, OTel plugin registration |
+| `try_blocks.py` | Python | step, try/except with typed and bare clauses |
+| `OrderWorkflow.java` | Java | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `OrderParallel.java` | Java | step, parallel of four invokes, step |
+| `OrderWorkflowConfig.java` | Java | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, allOf, config features (no subtype option in the Java SDK) |
 | `OrderBatchLoop.java` | Java | step, wait, waitForCallback, condition, loop |
-| `OrderProcessorOtel.java` | Java | step, wait, waitForCallback, OTel plugin registration |
-| `OrderWorkflow.cs` | C# | step, parallel, wait, waitForCallback, condition |
-| `OrderProcessor.cs` | C# | step, parallel, wait, invoke, waitForCallback, condition |
+| `OrderWorkflowOtel.java` | Java | step, waitForCallback, step, OTel plugin registration |
+| `TryBlocks.java` | Java | step, try/catch with typed and bare clauses |
+| `StartedTogether.java` | Java | stepAsync, waitAsync, runInChildContextAsync started together |
+| `OrderWorkflow.cs` | C# | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `OrderParallel.cs` | C# | step, parallel of four invokes, step |
+| `OrderWorkflowConfig.cs` | C# | step, map, invoke, runInChildContext, waitForCondition, createCallback, Task.WhenAll, config features (no retry block in the .NET SDK) |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
-| `order_workflow.rs` | Rust | step, parallel, wait, waitForCallback, condition, subtypes, maxConcurrency |
-| `order_workflow_config.rs` | Rust | step, invoke, map, runInChildContext, withRetry, waitForCondition, createCallback, race, config features |
-| `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet, step, subtypes |
+| `TryBlocks.cs` | C# | step, try/catch with typed and bare clauses |
+| `StartedTogether.cs` | C# | step, wait, runInChildContext started together and awaited one at a time |
+| `order_workflow.rs` | Rust | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `order_parallel.rs` | Rust | step, parallel of four invokes, step |
+| `order_workflow_config.rs` | Rust | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, try_join_all, config features |
+| `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet (step, wait, step branches), waitForCallback, step subtype |
 | `order_batch_loop.rs` | Rust | step, wait, waitForCallback, condition, loop |
-| `order_workflow.go` | Go | step, parallel, wait, waitForCallback, condition |
-| `order_workflow_config.go` | Go | step, invoke, map, runInChildContext, withRetry, waitForCondition, combinators, config features |
-| `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch, step, wait, waitForCallback, subtypes |
+| `started_together.rs` | Rust | step, wait, child context started with `.spawn()` and awaited one at a time |
+| `order_workflow.go` | Go | step, parallel of two invokes, condition around waitForCallback, guard that returns |
+| `order_parallel.go` | Go | step, parallel of four invokes, step |
+| `order_workflow_config.go` | Go | step, map, invoke, RunInChildContext, Retry, WaitForCondition, CreateCallback, Join, config features |
+| `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch (step, wait, step branches), waitForCallback, step subtype |
 | `order_batch_loop.go` | Go | step, wait, waitForCallback, condition, loop |
+| `started_together.go` | Go | StepAsync, WaitAsync, RunInChildContextAsync started together |
 
 ```shell
 npx durable-viz examples/order-workflow.ts --open
@@ -648,11 +707,11 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Same-file only.** Function-reference following resolves functions defined in the same file. Imported helpers from other files are not followed.
 - **Static analysis.** The diagram shows all possible paths. To see the one a run took, [draw a deployed execution](#deployed-executions) over it. Dynamic parallel branches (from `.map()`) show all registered targets, even if a given execution only uses a subset.
 - **Mermaid rendering.** Arrow routing for fan-in (multiple edges converging on one node) is controlled by Mermaid's layout engine. Complex workflows with many parallel branches may have overlapping edges.
-- **Loops show structure, not control flow.** `break`, `continue`, and `else` clauses are not drawn. Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
-- **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
-- **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of both are test fixtures, but no MicroVM run was recorded.
-- **Handler defaults are read from the handler file.** durable-viz doesn't see a config built in another file, or kept in a variable defined outside the handler file. A step that sets its own retry strategy, or takes a config the parser can't read (a variable, a spread, a slice of options), gets no default. A Java file with several `DurableConfig.builder()` chains uses the last value of each setting for every step.
+- **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Operations with the same name in different branches of a condition are matched to the first branch's, because the history can't tell them apart: give them different names if you want the run drawn on the right one. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
+- **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of MicroVM, AgentCore and AI calls are test fixtures.
+- **Handler defaults are read from the handler file.** durable-viz doesn't see a config built in another file, or kept in a variable defined outside the handler file. A step that sets its own retry strategy, or takes a config the parser can't read (a variable, a spread, a slice of options), gets no default.
+- **The .NET SDK has no pause feature**, so C# steps are never marked as pausing. Pause marks are read in the other languages, including a pausing default retry strategy set on the handler.
 - **AI calls need a visible `decider()` or `llm()` object.** Calls on an object that is not assigned from those factories in the same file are not detected.
 
 ## Contributing
@@ -673,6 +732,8 @@ node packages/cli/dist/bin.cjs examples/order-workflow.ts --open
 ```
 
 Test the VS Code extension by pressing `F5` in the `packages/vscode` directory to launch the Extension Development Host.
+
+Before a release, run the sweep: `pnpm sweep` checks the build against recorded runs, real sample handlers and the last npm release. See [scripts/sweep/README.md](scripts/sweep/README.md).
 
 ## Changelog
 

@@ -1,0 +1,183 @@
+{
+  "example": "started-together.ts",
+  "runtime": "typescript",
+  "case": "standard",
+  "input": {},
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-started-together:1/durable-execution/standard-1798848545157/d6dd2df0-e23b-3467-a3fd-8f5958a92c61",
+    "DurableExecutionName": "standard-1798848545157",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.527Z",
+    "EndTimestamp": "2027-01-02T00:09:09.543Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "d6dd2df0-e23b-3467-a3fd-8f5958a92c61",
+      "Name": "standard-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:05.527Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 3,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "WaitStartedDetails": {
+        "Duration": 3,
+        "ScheduledEndTimestamp": "2027-01-02T00:09:09.440Z"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 4,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.440Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 8,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.493Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-02T00:09:06.512Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.572Z",
+        "EndTimestamp": "2027-01-02T00:09:06.509Z",
+        "RequestId": "a2f203b3-4480-401e-b9be-69e152c42386"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 10,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:09.440Z",
+      "WaitSucceededDetails": {
+        "Duration": 3
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 11,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "ship",
+      "EventTimestamp": "2027-01-02T00:09:09.524Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "ship",
+      "EventTimestamp": "2027-01-02T00:09:09.524Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 13,
+      "EventTimestamp": "2027-01-02T00:09:09.543Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:09.496Z",
+        "EndTimestamp": "2027-01-02T00:09:09.539Z",
+        "RequestId": "fee0f44b-5a82-444d-841a-bc6da5cd769a"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 14,
+      "Id": "d6dd2df0-e23b-3467-a3fd-8f5958a92c61",
+      "Name": "standard-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:09.543Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1176 @@
+{
+ "source": "serverless-patterns",
+ "commit": "b1955920ec67393d879035a900378cb98f0655ef",
+ "handlers": {
+  "apigw-lambda-durable-tenant-isolation-callback/nodejs/terraform/src/workflow/workflow.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "waitForCallback:waitForCallback",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > waitForCallback:waitForCallback",
+    "waitForCallback:waitForCallback > step:step"
+   ]
+  },
+  "lambda-df-slack/python/terraform/src/orchestrator.py": {
+   "nodes": [
+    "start:Start",
+    "step:post_to_slack",
+    "waitForCallback:wait-for-destination",
+    "step:post_to_slack",
+    "waitForCallback:wait-for-dates",
+    "step:post_to_slack",
+    "waitForCallback:wait-for-budget",
+    "step:post_to_slack",
+    "waitForCallback:wait-for-interests",
+    "step:post_to_slack",
+    "waitForCallback:wait-for-agentcore-itinerary",
+    "step:post_to_slack",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:post_to_slack",
+    "step:post_to_slack > end:End",
+    "step:post_to_slack > waitForCallback:wait-for-agentcore-itinerary",
+    "step:post_to_slack > waitForCallback:wait-for-budget",
+    "step:post_to_slack > waitForCallback:wait-for-dates",
+    "step:post_to_slack > waitForCallback:wait-for-destination",
+    "step:post_to_slack > waitForCallback:wait-for-interests",
+    "waitForCallback:wait-for-agentcore-itinerary > step:post_to_slack",
+    "waitForCallback:wait-for-budget > step:post_to_slack",
+    "waitForCallback:wait-for-dates > step:post_to_slack",
+    "waitForCallback:wait-for-destination > step:post_to_slack",
+    "waitForCallback:wait-for-interests > step:post_to_slack"
+   ]
+  },
+  "lambda-durable-bedrock-agentcore-async/typescript/cdk/durable-lambda/index.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:plan-trips",
+     "branches": [
+      {
+       "branch": "invoke-agent-?",
+       "nodes": [
+        "waitForCallback:invoke-agent-?"
+       ]
+      }
+     ]
+    },
+    "step:combine-results",
+    "end:End"
+   ],
+   "edges": [
+    "map:plan-trips > waitForCallback:invoke-agent-?",
+    "start:Start > map:plan-trips",
+    "step:combine-results > end:End",
+    "waitForCallback:invoke-agent-? > step:combine-results"
+   ]
+  },
+  "lambda-durable-bedrock-async-invoke/typescript/cdk/lib/lambda/video-generator.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:generate-idempotency-token",
+    "step:start-video-generation",
+    "waitForCondition:wait-for-video-ready",
+    "step:build-result",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:build-result > end:End",
+    "step:generate-idempotency-token > step:start-video-generation",
+    "step:start-video-generation > waitForCondition:wait-for-video-ready",
+    "try:try > end:End [error]",
+    "try:try > step:generate-idempotency-token",
+    "waitForCondition:wait-for-video-ready > step:build-result"
+   ]
+  },
+  "lambda-durable-bedrock/typescript/cdk/src/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step",
+    "step:step > wait:wait",
+    "wait:wait > step:step"
+   ]
+  },
+  "lambda-durable-ddb-streams/python/sam/src/processor.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in event.get(\"Records\", [])",
+    "try:try",
+    "step:validate_record",
+    "condition:validation.get(\"skip_processing\")",
+    "step:enrich_record",
+    "step:send_notification",
+    "end:End"
+   ],
+   "edges": [
+    "condition:validation.get(\"skip_processing\") > loop:loop: record in event.get(\"Records\", []) [yes] ~back",
+    "condition:validation.get(\"skip_processing\") > step:enrich_record [no]",
+    "loop:loop: record in event.get(\"Records\", []) > end:End [done]",
+    "loop:loop: record in event.get(\"Records\", []) > try:try",
+    "start:Start > loop:loop: record in event.get(\"Records\", [])",
+    "step:enrich_record > step:send_notification",
+    "step:send_notification > loop:loop: record in event.get(\"Records\", []) [next] ~back",
+    "step:validate_record > condition:validation.get(\"skip_processing\")",
+    "try:try > loop:loop: record in event.get(\"Records\", []) [Exception] ~back",
+    "try:try > step:validate_record"
+   ]
+  },
+  "lambda-durable-esm-and-chaining/python/sam/src/durable_pipeline/handler.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in event.get('Records', [])",
+    "try:try",
+    "invoke:validate-data-?",
+    "condition:not validation_result.get('is_valid', False)",
+    "invoke:transform-data-?",
+    "invoke:store-data-?",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not validation_result.get('is_valid', False) > invoke:transform-data-? [no]",
+    "condition:not validation_result.get('is_valid', False) > loop:loop: record in event.get('Records', []) [yes] ~back",
+    "invoke:store-data-? > loop:loop: record in event.get('Records', []) [next] ~back",
+    "invoke:transform-data-? > invoke:store-data-?",
+    "invoke:validate-data-? > condition:not validation_result.get('is_valid', False)",
+    "loop:loop: record in event.get('Records', []) > end:End [done]",
+    "loop:loop: record in event.get('Records', []) > try:try",
+    "start:Start > loop:loop: record in event.get('Records', [])",
+    "try:try > invoke:validate-data-?",
+    "try:try > loop:loop: record in event.get('Records', []) [Exception] ~back"
+   ]
+  },
+  "lambda-durable-eventbridge-cron/nodejs/sam/durable-orchestrator/index.js": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > invoke:invoke"
+   ]
+  },
+  "lambda-durable-eventbridge-cron/python/sam/src/lambda_function.py": {
+   "nodes": [
+    "start:Start",
+    "step:fetch_data",
+    "wait:wait",
+    "step:process_data",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch_data",
+    "step:fetch_data > wait:wait",
+    "step:process_data > end:End",
+    "wait:wait > step:process_data"
+   ]
+  },
+  "lambda-durable-function-chaining/python/sam/src/orchestrator/app.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:step1-add",
+    "invoke:step2-transform",
+    "invoke:step3-finalize",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:step1-add > invoke:step2-transform",
+    "invoke:step2-transform > invoke:step3-finalize",
+    "invoke:step3-finalize > end:End",
+    "start:Start > invoke:step1-add"
+   ]
+  },
+  "lambda-durable-functions-ecs/nodejs/sam/src/callback-handler.js": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:ecs-task-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [error]",
+    "try:try > waitForCallback:ecs-task-callback",
+    "waitForCallback:ecs-task-callback > end:End"
+   ]
+  },
+  "lambda-durable-functions-ecs/python/sam/src/callback_handler.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > end:End",
+    "start:Start > try:try",
+    "try:try > createCallback:create callback",
+    "try:try > end:End [Exception]"
+   ]
+  },
+  "lambda-durable-functions-ecs/python/sam/src/sync_handler.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:start_ecs_task",
+    "waitForCondition:wait for condition",
+    "condition:stop_code == 'EssentialContainerExited'",
+    "condition:exit_code == 0",
+    "end:End"
+   ],
+   "edges": [
+    "condition:exit_code == 0 > end:End [yes]",
+    "condition:exit_code == 0 > try:try [no]",
+    "condition:stop_code == 'EssentialContainerExited' > condition:exit_code == 0 [yes]",
+    "condition:stop_code == 'EssentialContainerExited' > try:try [no]",
+    "start:Start > try:try",
+    "step:start_ecs_task > waitForCondition:wait for condition",
+    "try:try > end:End [Exception]",
+    "try:try > step:start_ecs_task",
+    "waitForCondition:wait for condition > condition:stop_code == 'EssentialContainerExited'"
+   ]
+  },
+  "lambda-durable-functions-expense-approval/dotnet/sam/src/ExpenseWorkflowHandler.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:expense is null || expense.Amount <= 0",
+    "createCallback:await-manager-approval",
+    "step:save-expense",
+    "condition:timedOut",
+    "step:handle-timeout",
+    "step:get-timeout-timestamp",
+    "condition:decision?.Decision == \"approved\"",
+    "step:process-reimbursement",
+    "step:get-approved-timestamp",
+    "step:handle-rejection",
+    "step:get-rejected-timestamp",
+    "end:End"
+   ],
+   "edges": [
+    "condition:decision?.Decision == \"approved\" > step:handle-rejection [no]",
+    "condition:decision?.Decision == \"approved\" > step:process-reimbursement [yes]",
+    "condition:expense is null || expense.Amount <= 0 > createCallback:await-manager-approval [no]",
+    "condition:expense is null || expense.Amount <= 0 > end:End [yes]",
+    "condition:timedOut > condition:decision?.Decision == \"approved\" [no]",
+    "condition:timedOut > step:handle-timeout [yes]",
+    "createCallback:await-manager-approval > step:save-expense",
+    "start:Start > condition:expense is null || expense.Amount <= 0",
+    "step:get-approved-timestamp > end:End",
+    "step:get-rejected-timestamp > end:End",
+    "step:get-timeout-timestamp > end:End",
+    "step:handle-rejection > step:get-rejected-timestamp",
+    "step:handle-timeout > step:get-timeout-timestamp",
+    "step:process-reimbursement > step:get-approved-timestamp",
+    "step:save-expense > condition:timedOut"
+   ]
+  },
+  "lambda-durable-functions-saga/nodejs/sam/src/orchestrator/index.js": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserveFlight",
+    "step:reserveHotel",
+    "step:reserveCar",
+    "loop:loop: let i = completedSteps.length - 1; i >= 0; i--",
+    "step:cancel_?",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: let i = completedSteps.length - 1; i >= 0; i-- > end:End [done]",
+    "loop:loop: let i = completedSteps.length - 1; i >= 0; i-- > step:cancel_?",
+    "start:Start > try:try",
+    "step:cancel_? > loop:loop: let i = completedSteps.length - 1; i >= 0; i-- [next] ~back",
+    "step:reserveCar > end:End",
+    "step:reserveFlight > step:reserveHotel",
+    "step:reserveHotel > step:reserveCar",
+    "try:try > loop:loop: let i = completedSteps.length - 1; i >= 0; i-- [error]",
+    "try:try > step:reserveFlight"
+   ]
+  },
+  "lambda-durable-hitl/python/sam/src/workflow/app.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "createCallback:approval_callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval_callback > end:End",
+    "start:Start > try:try",
+    "try:try > createCallback:approval_callback",
+    "try:try > end:End [Exception]",
+    "try:try > end:End [KeyError]"
+   ]
+  },
+  "lambda-durable-human-approval/python/sam/src/lambda_function.py": {
+   "nodes": [
+    "start:Start",
+    "condition:not param_name",
+    "step:validate-request",
+    "createCallback:wait-for-approval",
+    "step:process-decision",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not param_name > end:End [yes]",
+    "condition:not param_name > step:validate-request [no]",
+    "createCallback:wait-for-approval > step:process-decision",
+    "start:Start > condition:not param_name",
+    "step:process-decision > end:End",
+    "step:validate-request > createCallback:wait-for-approval"
+   ]
+  },
+  "lambda-durable-investigation-escalation/python/sam/src/lambda_function.py": {
+   "nodes": [
+    "start:Start",
+    "condition:error_message",
+    "step:gather-context",
+    "step:create-incident",
+    "condition:not param_name",
+    "createCallback:wait-for-ack",
+    "step:notify-oncall",
+    "try:try",
+    "step:resolve-incident",
+    "step:resolve-unacknowledged",
+    "end:End"
+   ],
+   "edges": [
+    "condition:error_message > end:End [yes]",
+    "condition:error_message > step:gather-context [no]",
+    "condition:not param_name > createCallback:wait-for-ack [no]",
+    "condition:not param_name > end:End [yes]",
+    "createCallback:wait-for-ack > step:notify-oncall",
+    "start:Start > condition:error_message",
+    "step:create-incident > condition:not param_name",
+    "step:gather-context > step:create-incident",
+    "step:notify-oncall > try:try",
+    "step:resolve-incident > end:End",
+    "step:resolve-unacknowledged > end:End",
+    "try:try > step:resolve-incident",
+    "try:try > step:resolve-unacknowledged [CallbackError]"
+   ]
+  },
+  "lambda-durable-invoke-lambda/python/sam/src/durable_lambda_function.py": {
+   "nodes": [
+    "start:Start",
+    "step:prepare_input",
+    "invoke:invoke_processor",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke_processor > end:End",
+    "start:Start > step:prepare_input",
+    "step:prepare_input > invoke:invoke_processor"
+   ]
+  },
+  "lambda-durable-order-processing/nodejs/sam/src/index.js": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:validate-order",
+    "step:check-inventory",
+    "step:process-payment",
+    "step:reserve-inventory",
+    "step:fraud-check",
+    "step:credit-check",
+    "step:generate-invoice",
+    "wait:wait",
+    "step:pick-items",
+    "step:quality-check",
+    "step:package-order",
+    "step:generate-shipping-label",
+    "wait:wait",
+    "step:ship-order",
+    "step:send-notifications",
+    "step:update-loyalty-points",
+    "step:complete-order",
+    "step:compensate",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:check-inventory > step:process-payment",
+    "step:compensate > end:End",
+    "step:complete-order > end:End",
+    "step:credit-check > step:generate-invoice",
+    "step:fraud-check > step:credit-check",
+    "step:generate-invoice > wait:wait",
+    "step:generate-shipping-label > wait:wait",
+    "step:package-order > step:generate-shipping-label",
+    "step:pick-items > step:quality-check",
+    "step:process-payment > step:reserve-inventory",
+    "step:quality-check > step:package-order",
+    "step:reserve-inventory > step:fraud-check",
+    "step:send-notifications > step:update-loyalty-points",
+    "step:ship-order > step:send-notifications",
+    "step:update-loyalty-points > step:complete-order",
+    "step:validate-order > step:check-inventory",
+    "try:try > step:compensate [error]",
+    "try:try > step:validate-order",
+    "wait:wait > step:pick-items",
+    "wait:wait > step:ship-order"
+   ]
+  },
+  "lambda-durable-order-workflow/java/cdk/src/main/java/com/example/OrderProcessor.java": {
+   "nodes": [
+    "start:Start",
+    "condition:not (input.containsKey(\"orderId\"))",
+    "step:generate-order-id",
+    "step:validate-order",
+    "step:reserve-inventory",
+    "step:process-payment",
+    "wait:warehouse-processing",
+    "step:confirm-shipment",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (input.containsKey(\"orderId\")) > step:generate-order-id [yes]",
+    "condition:not (input.containsKey(\"orderId\")) > step:validate-order [no]",
+    "start:Start > condition:not (input.containsKey(\"orderId\"))",
+    "step:confirm-shipment > end:End",
+    "step:generate-order-id > step:validate-order",
+    "step:process-payment > wait:warehouse-processing",
+    "step:reserve-inventory > step:process-payment",
+    "step:validate-order > step:reserve-inventory",
+    "wait:warehouse-processing > step:confirm-shipment"
+   ]
+  },
+  "lambda-durable-parallel-execution/python/sam/src/lambda_function.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "addition",
+       "nodes": [
+        "step:addition"
+       ]
+      },
+      {
+       "branch": "subtraction",
+       "nodes": [
+        "step:subtraction"
+       ]
+      },
+      {
+       "branch": "multiplication",
+       "nodes": [
+        "step:multiplication"
+       ]
+      },
+      {
+       "branch": "division",
+       "nodes": [
+        "step:division"
+       ]
+      }
+     ]
+    },
+    "condition:results.failure_count != 0",
+    "end:End"
+   ],
+   "edges": [
+    "condition:results.failure_count != 0 > end:End [no]",
+    "condition:results.failure_count != 0 > try:try [yes]",
+    "parallel:parallel > step:addition",
+    "parallel:parallel > step:division",
+    "parallel:parallel > step:multiplication",
+    "parallel:parallel > step:subtraction",
+    "start:Start > try:try",
+    "step:addition > condition:results.failure_count != 0",
+    "step:division > condition:results.failure_count != 0",
+    "step:multiplication > condition:results.failure_count != 0",
+    "step:subtraction > condition:results.failure_count != 0",
+    "try:try > end:End [Exception]",
+    "try:try > parallel:parallel"
+   ]
+  },
+  "lambda-durable-parallel-processing/nodejs/sam/src/orchestrator/index.js": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:validate-input",
+    "step:calculate-subtotal",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:check-inventory"
+       ]
+      },
+      {
+       "branch": "validate-payment",
+       "nodes": [
+        "step:validate-payment"
+       ]
+      },
+      {
+       "branch": "calculate-shipping",
+       "nodes": [
+        "step:calculate-shipping"
+       ]
+      },
+      {
+       "branch": "calculate-tax",
+       "nodes": [
+        "step:calculate-tax"
+       ]
+      }
+     ]
+    },
+    "step:validate-results",
+    "condition:!validationResult.valid",
+    "step:calculate-final-totals",
+    "wait:wait",
+    "step:finalize-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!validationResult.valid > end:End [yes]",
+    "condition:!validationResult.valid > step:calculate-final-totals [no]",
+    "parallel:parallel > step:calculate-shipping",
+    "parallel:parallel > step:calculate-tax",
+    "parallel:parallel > step:check-inventory",
+    "parallel:parallel > step:validate-payment",
+    "start:Start > try:try",
+    "step:calculate-final-totals > wait:wait",
+    "step:calculate-shipping > step:validate-results",
+    "step:calculate-subtotal > parallel:parallel",
+    "step:calculate-tax > step:validate-results",
+    "step:check-inventory > step:validate-results",
+    "step:finalize-order > end:End",
+    "step:validate-input > step:calculate-subtotal",
+    "step:validate-payment > step:validate-results",
+    "step:validate-results > condition:!validationResult.valid",
+    "try:try > end:End [error]",
+    "try:try > step:validate-input",
+    "wait:wait > step:finalize-order"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/chaining/OrderProcessingHandler.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    "step:reserve-inventory",
+    "step:process-payment",
+    "step:ship-order",
+    "step:notify-customer",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate-order",
+    "step:notify-customer > end:End",
+    "step:process-payment > step:ship-order",
+    "step:reserve-inventory > step:process-payment",
+    "step:ship-order > step:notify-customer",
+    "step:validate-order > step:reserve-inventory"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/errorhandling/ResilientPaymentHandler.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-payment",
+    "try:try",
+    "step:charge-payment",
+    "step:check-payment-status",
+    "try:try",
+    "step:reserve-inventory",
+    "step:refund-payment",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate-payment",
+    "step:charge-payment > try:try",
+    "step:check-payment-status > end:End",
+    "step:refund-payment > end:End",
+    "step:reserve-inventory > end:End",
+    "step:validate-payment > try:try",
+    "try:try > end:End [StepFailedException, PaymentGatewayException]",
+    "try:try > step:charge-payment",
+    "try:try > step:check-payment-status [StepInterruptedException]",
+    "try:try > step:refund-payment [StepFailedException, InventoryUnavailableException]",
+    "try:try > step:reserve-inventory"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/fanout/ParallelProcessingHandler.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:analyze-data",
+     "branches": [
+      {
+       "branch": "sentiment-analysis",
+       "nodes": [
+        "step:run-sentiment"
+       ]
+      },
+      {
+       "branch": "entity-extraction",
+       "nodes": [
+        "step:run-entity-extraction"
+       ]
+      },
+      {
+       "branch": "summarization",
+       "nodes": [
+        "step:run-summarization"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:process-documents",
+     "branches": [
+      {
+       "branch": "process-?",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "step:aggregate-results",
+    "end:End"
+   ],
+   "edges": [
+    "map:process-documents > step:process-?",
+    "parallel:analyze-data > step:run-entity-extraction [entity-extraction]",
+    "parallel:analyze-data > step:run-sentiment [sentiment-analysis]",
+    "parallel:analyze-data > step:run-summarization [summarization]",
+    "start:Start > parallel:analyze-data",
+    "step:aggregate-results > end:End",
+    "step:process-? > step:aggregate-results",
+    "step:run-entity-extraction > map:process-documents",
+    "step:run-sentiment > map:process-documents",
+    "step:run-summarization > map:process-documents"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/humaninteraction/ApprovalWorkflowHandler.java": {
+   "nodes": [
+    "start:Start",
+    "condition:not (event.containsKey(\"requestId\"))",
+    "step:generate-request-id",
+    "step:prepare-approval",
+    "step:notify-approver",
+    "try:try",
+    "createCallback:wait-for-approval",
+    "step:process-approved-request",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (event.containsKey(\"requestId\")) > step:generate-request-id [yes]",
+    "condition:not (event.containsKey(\"requestId\")) > step:prepare-approval [no]",
+    "createCallback:wait-for-approval > step:process-approved-request",
+    "start:Start > condition:not (event.containsKey(\"requestId\"))",
+    "step:generate-request-id > step:prepare-approval",
+    "step:notify-approver > try:try",
+    "step:prepare-approval > step:notify-approver",
+    "step:process-approved-request > step:send-confirmation",
+    "step:send-confirmation > end:End",
+    "try:try > createCallback:wait-for-approval",
+    "try:try > end:End [CallbackFailedException]"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/mapprocessing/BatchDataProcessorHandler.java": {
+   "nodes": [
+    "start:Start",
+    "step:prepare-batch",
+    {
+     "node": "map:process-batch-items",
+     "branches": [
+      {
+       "branch": "validate-?",
+       "nodes": [
+        "step:validate-?",
+        "step:transform-?",
+        "step:store-?"
+       ]
+      }
+     ]
+    },
+    "step:summarize-results",
+    "end:End"
+   ],
+   "edges": [
+    "map:process-batch-items > step:validate-?",
+    "start:Start > step:prepare-batch",
+    "step:prepare-batch > map:process-batch-items",
+    "step:store-? > step:summarize-results",
+    "step:summarize-results > end:End",
+    "step:transform-? > step:store-?",
+    "step:validate-? > step:transform-?"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/monitoring/JobMonitorHandler.java": {
+   "nodes": [
+    "start:Start",
+    "condition:not (event.containsKey(\"jobId\"))",
+    "step:generate-job-id",
+    "step:acknowledge-job",
+    "waitForCondition:poll-job-status",
+    "step:process-job-result",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (event.containsKey(\"jobId\")) > step:acknowledge-job [no]",
+    "condition:not (event.containsKey(\"jobId\")) > step:generate-job-id [yes]",
+    "start:Start > condition:not (event.containsKey(\"jobId\"))",
+    "step:acknowledge-job > waitForCondition:poll-job-status",
+    "step:generate-job-id > step:acknowledge-job",
+    "step:process-job-result > end:End",
+    "waitForCondition:poll-job-status > step:process-job-result"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/suborchestration/OrderFulfillmentHandler.java": {
+   "nodes": [
+    "start:Start",
+    "condition:not (event.containsKey(\"orderId\"))",
+    "step:generate-order-id",
+    "step:validate-order",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "payment-workflow",
+       "nodes": [
+        {
+         "node": "runInChildContext:payment-workflow",
+         "children": [
+          "step:authorize-card",
+          "wait:fraud-check-delay",
+          "step:fraud-check",
+          "step:capture-payment"
+         ]
+        }
+       ]
+      },
+      {
+       "branch": "inventory-workflow",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory-workflow",
+         "children": [
+          "step:check-availability",
+          "step:reserve-stock"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "node": "runInChildContext:shipping-workflow",
+     "children": [
+      "step:create-shipping-label",
+      "step:schedule-pickup",
+      "step:generate-tracking"
+     ]
+    },
+    {
+     "node": "runInChildContext:notification-workflow",
+     "children": [
+      "step:send-order-confirmation",
+      "step:send-shipping-notification",
+      "step:notification-summary"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (event.containsKey(\"orderId\")) > step:generate-order-id [yes]",
+    "condition:not (event.containsKey(\"orderId\")) > step:validate-order [no]",
+    "promiseAll:started together > runInChildContext:inventory-workflow",
+    "promiseAll:started together > runInChildContext:payment-workflow",
+    "runInChildContext:inventory-workflow > runInChildContext:shipping-workflow",
+    "runInChildContext:notification-workflow > end:End",
+    "runInChildContext:payment-workflow > runInChildContext:shipping-workflow",
+    "runInChildContext:shipping-workflow > runInChildContext:notification-workflow",
+    "start:Start > condition:not (event.containsKey(\"orderId\"))",
+    "step:generate-order-id > step:validate-order",
+    "step:validate-order > promiseAll:started together"
+   ]
+  },
+  "lambda-durable-patterns/java/sam/durable-functions-sam/durable-functions/src/main/java/com/amazonaws/samples/durable/timer/ScheduledReminderHandler.java": {
+   "nodes": [
+    "start:Start",
+    "step:create-task",
+    "step:send-initial-notification",
+    "wait:first-reminder-delay",
+    "step:send-first-reminder",
+    "wait:escalation-delay",
+    "step:escalate-to-manager",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "minimum-processing-time",
+       "nodes": [
+        "wait:minimum-processing-time"
+       ]
+      },
+      {
+       "branch": "final-processing",
+       "nodes": [
+        "step:final-processing"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > step:final-processing",
+    "promiseAll:started together > wait:minimum-processing-time",
+    "start:Start > step:create-task",
+    "step:create-task > step:send-initial-notification",
+    "step:escalate-to-manager > promiseAll:started together",
+    "step:final-processing > end:End",
+    "step:send-first-reminder > wait:escalation-delay",
+    "step:send-initial-notification > wait:first-reminder-delay",
+    "wait:escalation-delay > step:escalate-to-manager",
+    "wait:first-reminder-delay > step:send-first-reminder",
+    "wait:minimum-processing-time > end:End"
+   ]
+  },
+  "lambda-durable-saga-python-sam/src/orchestrator.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve_inventory",
+    "step:process_payment",
+    "step:confirm_order",
+    "loop:loop: step_name, step_data in reversed(completed_steps)",
+    "try:try",
+    "condition:step_name == \"payment\"",
+    "step:compensate_payment",
+    "condition:step_name == \"inventory\"",
+    "step:compensate_inventory",
+    "end:End"
+   ],
+   "edges": [
+    "condition:step_name == \"inventory\" > loop:loop: step_name, step_data in reversed(completed_steps) [no] ~back",
+    "condition:step_name == \"inventory\" > step:compensate_inventory [yes]",
+    "condition:step_name == \"payment\" > condition:step_name == \"inventory\" [no]",
+    "condition:step_name == \"payment\" > step:compensate_payment [yes]",
+    "loop:loop: step_name, step_data in reversed(completed_steps) > end:End [done]",
+    "loop:loop: step_name, step_data in reversed(completed_steps) > try:try",
+    "start:Start > try:try",
+    "step:compensate_inventory > loop:loop: step_name, step_data in reversed(completed_steps) [next] ~back",
+    "step:compensate_payment > loop:loop: step_name, step_data in reversed(completed_steps) [next] ~back",
+    "step:confirm_order > end:End",
+    "step:process_payment > step:confirm_order",
+    "step:reserve_inventory > step:process_payment",
+    "try:try > condition:step_name == \"payment\"",
+    "try:try > loop:loop: step_name, step_data in reversed(completed_steps) [Exception]",
+    "try:try > loop:loop: step_name, step_data in reversed(completed_steps) [Exception] ~back",
+    "try:try > step:reserve_inventory"
+   ]
+  },
+  "lambda-durable-scheduled-tasks/nodejs/sam/src/index.js": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:initialize-task",
+    "step:step1-process",
+    "wait:wait",
+    "loop:loop: let step = 2; step <= 6; step++ x5",
+    "step:step?-process",
+    "condition:step < 6",
+    "wait:wait",
+    "wait:wait",
+    "step:final-step",
+    "step:complete-task",
+    "end:End"
+   ],
+   "edges": [
+    "condition:step < 6 > loop:loop: let step = 2; step <= 6; step++ x5 [no] ~back",
+    "condition:step < 6 > wait:wait [yes]",
+    "loop:loop: let step = 2; step <= 6; step++ x5 > step:step?-process",
+    "loop:loop: let step = 2; step <= 6; step++ x5 > wait:wait [done]",
+    "start:Start > try:try",
+    "step:complete-task > end:End",
+    "step:final-step > step:complete-task",
+    "step:initialize-task > step:step1-process",
+    "step:step1-process > wait:wait",
+    "step:step?-process > condition:step < 6",
+    "try:try > end:End [error]",
+    "try:try > step:initialize-task",
+    "wait:wait > loop:loop: let step = 2; step <= 6; step++ x5",
+    "wait:wait > loop:loop: let step = 2; step <= 6; step++ x5 [next] ~back",
+    "wait:wait > step:final-step"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/approval-workflow/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:create-request",
+    "try:try",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-request",
+    "step:create-request > try:try",
+    "try:try > end:End [error]",
+    "try:try > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/batch-processor/index.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:process-items",
+     "branches": [
+      {
+       "branch": "process-item-?",
+       "nodes": [
+        "step:process-item-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:process-items > step:process-item-?",
+    "start:Start > parallel:process-items",
+    "step:process-item-? > end:End"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/child-workflow/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:child-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:child-step",
+    "step:child-step > end:End"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/main-workflow/index.ts": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/order-processor/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:create-order",
+    "wait:wait",
+    "step:send-notification",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-order",
+    "step:create-order > wait:wait",
+    "step:send-notification > end:End",
+    "wait:wait > step:send-notification"
+   ]
+  },
+  "lambda-durable-testing/typescript/sam/src/payment-processor/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:process-payment",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process-payment",
+    "step:process-payment > end:End"
+   ]
+  },
+  "lambda-durable-webhook/nodejs/sam/src/webhook_processor/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:initialize-execution",
+    "try:try",
+    "step:validate-webhook",
+    "condition:validationResult.status === \"failed\"",
+    "step:process-webhook",
+    "step:finalize-webhook",
+    "step:handle-error",
+    "end:End"
+   ],
+   "edges": [
+    "condition:validationResult.status === \"failed\" > end:End [yes]",
+    "condition:validationResult.status === \"failed\" > step:process-webhook [no]",
+    "start:Start > step:initialize-execution",
+    "step:finalize-webhook > end:End",
+    "step:handle-error > end:End",
+    "step:initialize-execution > try:try",
+    "step:process-webhook > step:finalize-webhook",
+    "step:validate-webhook > condition:validationResult.status === \"failed\"",
+    "try:try > step:handle-error [error]",
+    "try:try > step:validate-webhook"
+   ]
+  },
+  "lambda-durable-webhook/python/sam/src/webhook_processor.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate-webhook",
+    "step:process-business-logic",
+    "step:finalize-processing",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate-webhook",
+    "step:finalize-processing > end:End",
+    "step:process-business-logic > step:finalize-processing",
+    "step:validate-webhook > step:process-business-logic"
+   ]
+  },
+  "lambda-durable-webhook/python/sam/tests/test_webhook_processor.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "s3-lambda-textract-bedrock-durable/typescript/cdk/lambda/processor.js": {
+   "nodes": [
+    "start:Start",
+    "step:start-textract",
+    "waitForCondition:wait-textract-complete",
+    "condition:textractResult.status !== \"SUCCEEDED\"",
+    "step:extract-text",
+    "step:bedrock-summarize",
+    "step:store-results",
+    "end:End"
+   ],
+   "edges": [
+    "condition:textractResult.status !== \"SUCCEEDED\" > end:End [yes]",
+    "condition:textractResult.status !== \"SUCCEEDED\" > step:extract-text [no]",
+    "start:Start > step:start-textract",
+    "step:bedrock-summarize > step:store-results",
+    "step:extract-text > step:bedrock-summarize",
+    "step:start-textract > waitForCondition:wait-textract-complete",
+    "step:store-results > end:End",
+    "waitForCondition:wait-textract-complete > condition:textractResult.status !== \"SUCCEEDED\""
+   ]
+  },
+  "saga-pattern-lambda-durable-functions/python/cdk/saga-pattern-cdk/lambda/saga-workflow/index.py": {
+   "nodes": [
+    "start:Start",
+    "step:generate-ids",
+    "try:try",
+    "invoke:reserve_flight_invocation",
+    "invoke:reserve_hotel_invocation",
+    "invoke:reserve_car_invocation",
+    "condition:rental_id",
+    "try:try",
+    "invoke:cancel_car_invocation",
+    "condition:reservation_id",
+    "try:try",
+    "invoke:cancel_hotel_invocation",
+    "condition:booking_id",
+    "try:try",
+    "invoke:cancel_flight_invocation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:booking_id > end:End [no]",
+    "condition:booking_id > try:try [yes]",
+    "condition:rental_id > condition:reservation_id [no]",
+    "condition:rental_id > try:try [yes]",
+    "condition:reservation_id > condition:booking_id [no]",
+    "condition:reservation_id > try:try [yes]",
+    "invoke:cancel_car_invocation > condition:reservation_id",
+    "invoke:cancel_flight_invocation > end:End",
+    "invoke:cancel_hotel_invocation > condition:booking_id",
+    "invoke:reserve_car_invocation > end:End",
+    "invoke:reserve_flight_invocation > invoke:reserve_hotel_invocation",
+    "invoke:reserve_hotel_invocation > invoke:reserve_car_invocation",
+    "start:Start > step:generate-ids",
+    "step:generate-ids > try:try",
+    "try:try > condition:booking_id [Exception]",
+    "try:try > condition:rental_id [Exception]",
+    "try:try > condition:reservation_id [Exception]",
+    "try:try > end:End [Exception]",
+    "try:try > invoke:cancel_car_invocation",
+    "try:try > invoke:cancel_flight_invocation",
+    "try:try > invoke:cancel_hotel_invocation",
+    "try:try > invoke:reserve_flight_invocation"
+   ]
+  },
+  "sfn-dmap-df/typescript/cdk/lib/lambda/item-processor.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-item",
+    "wait:rate-limit-delay",
+    "step:update-catalog",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate-item",
+    "step:update-catalog > end:End",
+    "step:validate-item > wait:rate-limit-delay",
+    "wait:rate-limit-delay > step:update-catalog"
+   ]
+  },
+  "stepfunction-durable-lambda-function/python/cdk/async-durable-lambda/async_durable_function_invocation.py": {
+   "nodes": [
+    "start:Start",
+    "step:create_order",
+    "wait:wait",
+    "step:send_notification",
+    "condition:task_token",
+    "step:send_sfn_task_success",
+    "end:End"
+   ],
+   "edges": [
+    "condition:task_token > end:End [no]",
+    "condition:task_token > step:send_sfn_task_success [yes]",
+    "start:Start > step:create_order",
+    "step:create_order > wait:wait",
+    "step:send_notification > condition:task_token",
+    "step:send_sfn_task_success > end:End",
+    "wait:wait > step:send_notification"
+   ]
+  },
+  "stepfunction-durable-lambda-function/python/cdk/sync-durable-lambda/synchronous_durable_function_invocation.py": {
+   "nodes": [
+    "start:Start",
+    "step:create_order",
+    "wait:wait",
+    "step:send_notification",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create_order",
+    "step:create_order > wait:wait",
+    "step:send_notification > end:End",
+    "wait:wait > step:send_notification"
+   ]
+  }
+ }
+}

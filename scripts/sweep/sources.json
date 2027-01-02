@@ -1,0 +1,125 @@
+{
+  "sources": [
+    {
+      "name": "serverless-patterns",
+      "url": "https://github.com/aws-samples/serverless-patterns",
+      "commit": "b1955920ec67393d879035a900378cb98f0655ef",
+      "license": "MIT-0",
+      "group": "published"
+    },
+    {
+      "name": "sample-lambda-durable-functions",
+      "url": "https://github.com/aws-samples/sample-lambda-durable-functions",
+      "commit": "6a880d3c2abac833b5641e9bda5a9d346c196c11",
+      "license": "MIT-0",
+      "group": "published"
+    },
+    {
+      "name": "sample-ai-workflows-in-aws-lambda-durable-functions",
+      "url": "https://github.com/aws-samples/sample-ai-workflows-in-aws-lambda-durable-functions",
+      "commit": "b496f4eee9cbcdccfbf54a9a433ed8eedbf5692e",
+      "license": "MIT-0",
+      "group": "published"
+    },
+    {
+      "name": "aws-lambda-durable-functions-callback",
+      "url": "https://github.com/awedis/aws-lambda-durable-functions-callback",
+      "commit": "a03486ab9506ccadd296bdcc84d8813c00d0e976",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "RDarrylR_lambda-durable-demo",
+      "url": "https://github.com/RDarrylR/lambda-durable-demo",
+      "commit": "cf729c37dc42a58c6808d1dcfd45b20c865a0935",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "TrickSumo_DurableLambdaCourse",
+      "url": "https://github.com/TrickSumo/DurableLambdaCourse",
+      "commit": "5755746406720066b5ee7d88c6a44839bedb137b",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "andmoredev_durable-functions",
+      "url": "https://github.com/andmoredev/durable-functions",
+      "commit": "cd51d103364b954666efc219b1a840429cd589d5",
+      "license": "none",
+      "group": "community",
+      "note": "The README says MIT, but the repo has no license file."
+    },
+    {
+      "name": "datapointchris_lambda-durable-functions",
+      "url": "https://github.com/datapointchris/lambda-durable-functions",
+      "commit": "ea84faf73cf0a600d276ae06a8550799a5a186a8",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "deeheber_durable-function-weather-site",
+      "url": "https://github.com/deeheber/durable-function-weather-site",
+      "commit": "a62eab325ed2dd8cb4ed71cab5169a528ff85685",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "singledigit_durable-function-video-scanner",
+      "url": "https://github.com/singledigit/durable-function-video-scanner",
+      "commit": "ac0366d4aff955935e0d4d6afcb4372103305e09",
+      "license": "none",
+      "group": "community",
+      "note": "The README says MIT, but the repo has no license file."
+    },
+    {
+      "name": "singledigit_durable-serverlesspresso",
+      "url": "https://github.com/singledigit/durable-serverlesspresso",
+      "commit": "b47e61eb9e55b2e95a73a548d8b0901dfce6a6d5",
+      "license": "none",
+      "group": "community"
+    },
+    {
+      "name": "aws-durable-execution-sdk-js",
+      "url": "https://github.com/aws/aws-durable-execution-sdk-js",
+      "commit": "31f301c0384ffd167e97d1ef08232e70a65d2e4e",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    },
+    {
+      "name": "aws-durable-execution-sdk-python",
+      "url": "https://github.com/aws/aws-durable-execution-sdk-python",
+      "commit": "f850356472b6f81b0e132a89361808dc9a87d1e8",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    },
+    {
+      "name": "aws-durable-execution-sdk-java",
+      "url": "https://github.com/aws/aws-durable-execution-sdk-java",
+      "commit": "c98e598c7e646d259558afc6f7178daf8f214f6f",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    },
+    {
+      "name": "aws-lambda-dotnet",
+      "url": "https://github.com/aws/aws-lambda-dotnet",
+      "commit": "1cbfa70fc07e63cd4081e8b675d735ad91fc9950",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    },
+    {
+      "name": "aws-durable-execution-sdk-go",
+      "url": "https://github.com/aws/aws-durable-execution-sdk-go",
+      "commit": "164b19f0265ab45eb064d51a359b596a4a3b13bf",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    },
+    {
+      "name": "aws-durable-execution-sdk-rust",
+      "url": "https://github.com/aws/aws-durable-execution-sdk-rust",
+      "commit": "5121df1485db238013913b8419fd89e7ea88ba80",
+      "license": "Apache-2.0",
+      "group": "sdk"
+    }
+  ]
+}

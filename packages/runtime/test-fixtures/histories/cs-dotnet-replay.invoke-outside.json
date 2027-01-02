@@ -1,0 +1,95 @@
+{
+  "example": "DotnetReplay.cs",
+  "runtime": "csharp",
+  "case": "invoke-outside",
+  "input": {
+    "mode": "invoke-outside"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-dotnet-replay:2/durable-execution/invoke-outside-1798851834815/94b8ffa3-353b-315f-a8d1-fccb0ef17f33",
+    "DurableExecutionName": "invoke-outside-1798851834815",
+    "Status": "FAILED",
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T01:03:55.121Z",
+    "EndTimestamp": "2027-01-02T01:03:57.930Z",
+    "Error": {
+      "ErrorMessage": "Stub PaymentFunction failed on request",
+      "ErrorType": "Error"
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "94b8ffa3-353b-315f-a8d1-fccb0ef17f33",
+      "Name": "invoke-outside-1798851834815",
+      "EventTimestamp": "2027-01-02T01:03:55.121Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "hold-payment-outside",
+      "EventTimestamp": "2027-01-02T01:03:57.568Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "PaymentFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 3,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "hold-payment-outside",
+      "EventTimestamp": "2027-01-02T01:03:57.622Z",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 4,
+      "EventTimestamp": "2027-01-02T01:03:57.861Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T01:03:55.182Z",
+        "EndTimestamp": "2027-01-02T01:03:57.857Z",
+        "RequestId": "7bf3e127-2162-44e4-8114-b2891910d549"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 5,
+      "EventTimestamp": "2027-01-02T01:03:57.930Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T01:03:57.895Z",
+        "EndTimestamp": "2027-01-02T01:03:57.925Z",
+        "RequestId": "1e0f2de1-6fb4-442f-97d6-8a744d0d9531"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 6,
+      "Id": "94b8ffa3-353b-315f-a8d1-fccb0ef17f33",
+      "Name": "invoke-outside-1798851834815",
+      "EventTimestamp": "2027-01-02T01:03:57.930Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4178 @@
+{
+ "source": "aws-lambda-dotnet",
+ "commit": "1cbfa70fc07e63cd4081e8b675d735ad91fc9950",
+ "handlers": {
+  "Blueprints/BlueprintDefinitions/vs2026/DurableFunction/template/src/BlueprintBaseName.1/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    "step:charge_payment",
+    "wait:settlement_delay",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:charge_payment > wait:settlement_delay",
+    "step:validate_order > step:charge_payment",
+    "wait:settlement_delay > runInChildContext:ship_order"
+   ]
+  },
+  "Blueprints/BlueprintDefinitions/vs2026/DurableFunctionServerless/template/src/BlueprintBaseName.1/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    "step:charge_payment",
+    "wait:settlement_delay",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:charge_payment > wait:settlement_delay",
+    "step:validate_order > step:charge_payment",
+    "wait:settlement_delay > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/src/Amazon.Lambda.Annotations.SourceGenerator/Diagnostics/DiagnosticDescriptors.cs": {
+   "error": "Workflow function 'signature' not found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.Annotations.SourceGenerator/Models/GeneratedMethodModelBuilder.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.Annotations.SourceGenerator/Templates/DurableExecutionInvoke.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.Annotations.SourceGenerator/TypeFullNames.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.Annotations.SourceGenerator/Validation/LambdaFunctionValidator.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.Annotations/DurableExecutionAttribute.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/DurableDiagnostics.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/DurableKnownSymbols.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/DurableScope.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/DurableTaskCombinatorAnalyzer.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/DurableTaskCombinatorCodeFixProvider.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/MutableCaptureAnalyzer.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/NestedDurableOperationAnalyzer.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/NonDeterministicCallAnalyzer.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Analyzers/NonDeterministicCallCodeFixProvider.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Testing/DurableTestRunner.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Testing/ExecutionOrchestrator.cs": {
+   "error": "Workflow function '_handler' not found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution.Testing/FunctionRegistry.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/CallbackConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/CallbackException.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/ChildContextConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/CompletionReason.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/DurableBranch.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/DurableContext.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/DurableExecutionHandler.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/DurableExecutionInvocationInput.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/DurableFunction.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/ICallback.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/IDurableContext.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/IDurableParallel.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/IParallelBranch.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/IWaitForCallbackContext.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/ChildContextOperation.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/ConcurrentOperation.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/IDefaultInnerSerializer.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/IncrementalParallelOperation.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/LambdaCoreLogger.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/MapOperation.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/Internal/ParallelOperation.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/InvokeConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/LoggerConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/MapConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/ParallelConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/WaitForCallbackConfig.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/src/Amazon.Lambda.DurableExecution/WaitStrategy.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/DurableExecutionDiagnosticsTests.cs": {
+   "error": "Workflow function 'Run' not found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/DurableExecutionE2ETests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/DurableExecutionSerializerContextDiagnosticsTests.cs": {
+   "error": "Workflow function 'Run' not found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/DurableExecutionWrapperCompilesTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/DurableExecutionWrapperTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.Annotations.SourceGenerators.Tests/Snapshots/DurableExecution/ValidDurableExecution_ProcessOrder_Generated.g.cs": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/DurableStubs.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/DurableTaskCombinatorAnalyzerTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/DurableTaskCombinatorCodeFixTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/MutableCaptureAnalyzerTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/NestedDurableOperationAnalyzerTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/NonDeterministicCallAnalyzerTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Analyzers.Tests/NonDeterministicCallCodeFixTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.AotPublishTest/Program.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate",
+    "step:validate > wait:delay",
+    "wait:delay > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackAfterWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackConcurrent/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackConcurrentReversed/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackCustomSerdesNumber/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackDuringWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackFailure/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackFailureCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackHeartbeatAlive/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackHeartbeatTimeout/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackResolvesFirst/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackSequential/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackThenStep/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > step:step",
+    "start:Start > createCallback:input",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackTimeout/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > end:End",
+    "start:Start > createCallback:input"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackTimeoutAfterStep/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > step:step",
+    "start:Start > createCallback:input",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackTimeoutAfterWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackTimeoutCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:input",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:input > wait:wait",
+    "start:Start > createCallback:input",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/callback/CallbackWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > end:End",
+    "start:Start > createCallback:approval"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child-serdes",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-serdes > end:End",
+    "start:Start > runInChildContext:child-serdes"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildError/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:error-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:error-child > end:End",
+    "start:Start > runInChildContext:error-child"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildErrorCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > step:step",
+    "start:Start > try:try",
+    "step:step > end:End",
+    "try:try > runInChildContext:run in child context",
+    "try:try > step:step [Exception]"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildErrorNoStep/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:error-no-step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:error-no-step > end:End",
+    "start:Start > runInChildContext:error-no-step"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildInterrupted/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildLargePayload/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > wait:wait",
+    "start:Start > runInChildContext:large-data-processor",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildMultipleSteps/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:multi-steps",
+     "children": [
+      "step:step",
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:multi-steps > end:End",
+    "start:Start > runInChildContext:multi-steps"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildNested/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer",
+     "children": [
+      "step:step",
+      {
+       "node": "runInChildContext:inner",
+       "children": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer > end:End",
+    "start:Start > runInChildContext:outer"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildPrintOnly/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:print-only",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:print-only > wait:wait",
+    "start:Start > runInChildContext:print-only",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildReplay/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > wait:wait",
+    "start:Start > runInChildContext:run in child context",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildReturnsNull/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:returns-null",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:returns-null > end:End",
+    "start:Start > runInChildContext:returns-null"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildStepAndWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:step-and-wait",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:step-and-wait > end:End",
+    "start:Start > runInChildContext:step-and-wait"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildStepRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:retry-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:retry-child > end:End",
+    "start:Start > runInChildContext:retry-child"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildStepRetryExhaustion/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:exhaust-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:exhaust-child > end:End",
+    "start:Start > runInChildContext:exhaust-child"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildStepWaitAfter/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:step-wait-after",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:step-wait-after > step:step",
+    "start:Start > runInChildContext:step-wait-after",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildWaitReplay/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wait-replay",
+     "children": [
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wait-replay > step:step",
+    "start:Start > runInChildContext:wait-replay",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/child/ChildWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:name",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:name > end:End",
+    "start:Start > runInChildContext:name"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeComplexObject/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeCustomPayloadSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeCustomResultSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeEchoTarget/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeFailTarget/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeInChildContext/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "invoke:invoke"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeLargePayload/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeNull/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeReplayRethrows/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > try:try",
+    "try:try > invoke:invoke",
+    "try:try > wait:wait [InvokeException]",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeReplaySkips/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeSequential/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "invoke:invoke > invoke:invoke",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeTargetFails/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeTargetFailsCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [InvokeException]",
+    "try:try > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeThenStep/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > step:step",
+    "start:Start > invoke:invoke",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:name",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:name > end:End",
+    "start:Start > invoke:name"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/InvokeWithTenantId/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/invoke/StepThenInvoke/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > step:step",
+    "step:step > invoke:invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > step:step",
+    "start:Start > map:map",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapConcurrent/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:concurrent",
+    "end:End"
+   ],
+   "edges": [
+    "map:concurrent > end:End",
+    "start:Start > map:concurrent"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:serdes",
+    "end:End"
+   ],
+   "edges": [
+    "map:serdes > end:End",
+    "start:Start > map:serdes"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapEmpty/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:empty",
+    "end:End"
+   ],
+   "edges": [
+    "map:empty > end:End",
+    "start:Start > map:empty"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapFailFast/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:failfast",
+    "end:End"
+   ],
+   "edges": [
+    "map:failfast > end:End",
+    "start:Start > map:failfast"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapFailThenWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:fail-then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:fail-then-wait > wait:wait",
+    "start:Start > map:fail-then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapFlat/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:flat",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:flat > step:step",
+    "start:Start > map:flat",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapItemIndex/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:indexed",
+    "end:End"
+   ],
+   "edges": [
+    "map:indexed > end:End",
+    "start:Start > map:indexed"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapItemNamer/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:named-items",
+    "end:End"
+   ],
+   "edges": [
+    "map:named-items > end:End",
+    "start:Start > map:named-items"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapItemsOnly/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:map",
+    "end:End"
+   ],
+   "edges": [
+    "map:map > end:End",
+    "start:Start > map:map"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapLargeResult/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:large",
+    "end:End"
+   ],
+   "edges": [
+    "map:large > end:End",
+    "start:Start > map:large"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapMinSuccessful/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:min-successful",
+    "end:End"
+   ],
+   "edges": [
+    "map:min-successful > end:End",
+    "start:Start > map:min-successful"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapSuspendIteration/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:suspend",
+     "branches": [
+      {
+       "branch": "index == 1",
+       "nodes": [
+        "condition:index == 1",
+        "wait:wait",
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:index == 1 > step:step [no]",
+    "condition:index == 1 > wait:wait [yes]",
+    "map:suspend > condition:index == 1",
+    "start:Start > map:suspend",
+    "step:step > end:End",
+    "wait:wait > step:step"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapThenWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:then-wait > wait:wait",
+    "start:Start > map:then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapThrowIfError/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:throwing",
+    "end:End"
+   ],
+   "edges": [
+    "map:throwing > end:End",
+    "start:Start > map:throwing"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapToleratedExceeded/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-exceeded",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-exceeded > end:End",
+    "start:Start > map:tolerated-exceeded"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapToleratedPct/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-pct",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-pct > end:End",
+    "start:Start > map:tolerated-pct"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/map/MapToleratedWithin/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated > end:End",
+    "start:Start > map:tolerated"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelAccessors/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:accessors",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:accessors > end:End",
+    "start:Start > parallel:accessors"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelAllFail/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:all-fail",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:all-fail > end:End",
+    "start:Start > parallel:all-fail"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelBadConcurrency/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:bad-concurrency",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:bad-concurrency > end:End",
+    "start:Start > parallel:bad-concurrency"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > end:End",
+    "start:Start > parallel:parallel"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelBranchesOnly/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > end:End",
+    "start:Start > parallel:parallel"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelCombinedConfig/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:combined",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:combined > end:End",
+    "start:Start > parallel:combined"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelConcurrent/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:concurrent",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:concurrent > end:End",
+    "start:Start > parallel:concurrent"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:serde",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:serde > end:End",
+    "start:Start > parallel:serde"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelEmpty/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty > end:End",
+    "start:Start > parallel:empty"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelFailFast/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:fail-fast",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fail-fast > end:End",
+    "start:Start > parallel:fail-fast"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelFailureExceedsTolerance/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:exceed",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:exceed > end:End",
+    "start:Start > parallel:exceed"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelFailurePercentage/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:pct",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:pct > end:End",
+    "start:Start > parallel:pct"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelFailurePercentageExact/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:pct-exact",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:pct-exact > end:End",
+    "start:Start > parallel:pct-exact"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelFlat/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:flat",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:flat > end:End",
+    "start:Start > parallel:flat"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelHeterogeneous/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > end:End",
+    "start:Start > parallel:parallel"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelMinNotReached/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:min-not-reached",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-not-reached > end:End",
+    "start:Start > parallel:min-not-reached"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelMinSuccessful/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:min-success",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-success > end:End",
+    "start:Start > parallel:min-success"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelNamedBranches/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:named-parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:named-parallel > end:End",
+    "start:Start > parallel:named-parallel"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelNested/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:outer",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:outer > end:End",
+    "start:Start > parallel:outer"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelRethrow/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:rethrow",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:rethrow > end:End",
+    "start:Start > parallel:rethrow"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelToleratedFailure/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:tolerant",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerant > end:End",
+    "start:Start > parallel:tolerant"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/parallel/ParallelWithWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:wait-branch",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:wait-branch > end:End",
+    "start:Start > parallel:wait-branch"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/static_typing/ParallelEarlyStart/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:early-start",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:early-start > step:first",
+    "parallel:early-start > step:second",
+    "start:Start > parallel:early-start",
+    "step:first > end:End",
+    "step:second > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/static_typing/ParallelTypedBranches/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:typed-branches",
+     "branches": [
+      {
+       "branch": "inventory",
+       "nodes": [
+        "step:inventory"
+       ]
+      },
+      {
+       "branch": "payment",
+       "nodes": [
+        "step:payment"
+       ]
+      },
+      {
+       "branch": "quote",
+       "nodes": [
+        "step:quote"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:typed-branches > step:inventory",
+    "parallel:typed-branches > step:payment",
+    "parallel:typed-branches > step:quote",
+    "start:Start > parallel:typed-branches",
+    "step:inventory > end:End",
+    "step:payment > end:End",
+    "step:quote > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepAndWaitReplay/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepAtMostOnceNoRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_flaky_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_flaky_step",
+    "step:at_most_once_flaky_step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepAtMostOnceWithRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepComplexObject/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepDefaultRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepErrorCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:step > end:End",
+    "step:step > step:step",
+    "try:try > step:step",
+    "try:try > step:step [StepException]"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepLogging/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepNested/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepNullResult/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepReplayRethrowsFailed/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:step > wait:wait",
+    "try:try > step:step",
+    "try:try > wait:wait [StepException]",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepReplaySkipsSucceeded/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepRetryCustomConfig/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepRetryExhaustion/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepRetryNonRetryable/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepRetrySpecificException/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepWithError/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:custom_step_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:custom_step_name",
+    "step:custom_step_name > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/step/StepWithRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait/WaitBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait/WaitLongDuration/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait/WaitMinutesDuration/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait/WaitMultipleSequential/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait/WaitWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:custom_wait_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:custom_wait_name",
+    "wait:custom_wait_name > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackAfterWait/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step > waitForCallback:input",
+    "wait:wait > step:step",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackComplexResult/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackFailure/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackFailureCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [CallbackFailedException]",
+    "try:try > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackHeartbeatAlive/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackHeartbeatTimeout/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackInChild/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wrapper",
+     "children": [
+      "waitForCallback:input"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wrapper > end:End",
+    "start:Start > runInChildContext:wrapper"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackNoName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackNullResult/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackSequential/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:first",
+    "waitForCallback:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:first",
+    "waitForCallback:first > waitForCallback:second",
+    "waitForCallback:second > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackSubmitterRetry/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackTimeout/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackTimeoutCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [CallbackTimeoutException]",
+    "try:try > waitForCallback:input",
+    "waitForCallback:input > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_callback/WaitForCallbackWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionBasic/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionCheckThrows/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionCheckThrowsCaught/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionComplexObject/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionCustomInitialState/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionCustomSerdes/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionFixedDelay/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionImmediate/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionMaxAttempts/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionMultipleSequential/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End",
+    "waitForCondition:wait for condition > waitForCondition:wait for condition"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionNullResult/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionThenStep/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "step:step > end:End",
+    "waitForCondition:wait for condition > step:step"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/Conformance/wait_for_condition/WaitForConditionWithName/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:poll-status",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:poll-status",
+    "waitForCondition:poll-status > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ApprovalFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/AtMostOnceCrashFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:crash_then_recover",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:crash_then_recover",
+    "step:crash_then_recover > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/CallbackFailedFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approve",
+    "step:submit",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approve > step:submit",
+    "start:Start > createCallback:approve",
+    "step:submit > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/CallbackTimeoutFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approve",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approve > end:End",
+    "start:Start > createCallback:approve"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ChainedInvokeChildFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:compute_line_total",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:compute_line_total",
+    "step:compute_line_total > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ChainedInvokeParentFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ChildContextFailsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:phase",
+     "children": [
+      "step:prepare"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:phase > end:End",
+    "start:Start > runInChildContext:phase"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ChildContextFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "alpha",
+       "nodes": [
+        "step:alpha"
+       ]
+      },
+      {
+       "branch": "beta",
+       "nodes": [
+        "step:beta"
+       ]
+      },
+      {
+       "branch": "gamma",
+       "nodes": [
+        "step:gamma"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:alpha",
+    "parallel:fanout > step:beta",
+    "parallel:fanout > step:gamma",
+    "start:Start > parallel:fanout",
+    "step:alpha > end:End",
+    "step:beta > end:End",
+    "step:gamma > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ChildContextRetryFailsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:phase",
+     "children": [
+      "step:always_fails"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:phase > end:End",
+    "start:Start > runInChildContext:phase"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ClassLibraryFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step_1",
+    "step:step_2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_1",
+    "step:step_1 > step:step_2",
+    "step:step_2 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/CreateCallbackHappyPathFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approve",
+    "step:submit",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approve > step:submit",
+    "start:Start > createCallback:approve",
+    "step:submit > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/FulfillmentFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/IncrementalParallelHeterogeneousFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:process-order",
+     "branches": [
+      {
+       "branch": "inventory",
+       "nodes": [
+        "step:reserve"
+       ]
+      },
+      {
+       "branch": "payment",
+       "nodes": [
+        "step:charge"
+       ]
+      },
+      {
+       "branch": "shipping",
+       "nodes": [
+        "step:quote"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:process-order > step:charge [payment]",
+    "parallel:process-order > step:quote [shipping]",
+    "parallel:process-order > step:reserve [inventory]",
+    "start:Start > parallel:process-order",
+    "step:charge > end:End",
+    "step:quote > end:End",
+    "step:reserve > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/IncrementalParallelReplayFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      }
+     ]
+    },
+    "wait:post-boundary",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:generate [a]",
+    "parallel:fanout > step:generate [b]",
+    "parallel:fanout > step:generate [c]",
+    "start:Start > parallel:fanout",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "wait:boundary > wait:post-boundary",
+    "wait:boundary > wait:post-boundary",
+    "wait:boundary > wait:post-boundary",
+    "wait:post-boundary > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeChildTenantFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:tenant_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:tenant_step",
+    "step:tenant_step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeFailureChildFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:compute_line_total",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:compute_line_total",
+    "step:compute_line_total > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeFailureParentFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeHappyPathChildFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:format",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:format",
+    "step:format > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeHappyPathParentFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:call_child",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:call_child > end:End",
+    "start:Start > invoke:call_child"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeReplayDeterminismChildFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:child_echo",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:child_echo",
+    "step:child_echo > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeReplayDeterminismParentFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:before_invoke",
+    "invoke:echo_invoke",
+    "step:after_invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:echo_invoke > step:after_invoke",
+    "start:Start > step:before_invoke",
+    "step:after_invoke > end:End",
+    "step:before_invoke > invoke:echo_invoke"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/InvokeWithTenantIdFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "invoke:call_with_tenant",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:call_with_tenant > end:End",
+    "start:Start > invoke:call_with_tenant"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/LongRetryChainFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:long_retry_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:long_retry_step",
+    "step:long_retry_step > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/LongerWaitFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapFailureToleranceFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerance",
+     "branches": [
+      {
+       "branch": "ok1",
+       "nodes": [
+        "step:ok1"
+       ]
+      },
+      {
+       "branch": "bad1",
+       "nodes": [
+        "step:bad1"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      },
+      {
+       "branch": "bad2",
+       "nodes": [
+        "step:bad2"
+       ]
+      },
+      {
+       "branch": "ok3",
+       "nodes": [
+        "step:ok3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerance > step:bad1",
+    "parallel:tolerance > step:bad2",
+    "parallel:tolerance > step:ok1",
+    "parallel:tolerance > step:ok2",
+    "parallel:tolerance > step:ok3",
+    "start:Start > parallel:tolerance",
+    "step:bad1 > end:End",
+    "step:bad2 > end:End",
+    "step:ok1 > end:End",
+    "step:ok2 > end:End",
+    "step:ok3 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapFirstSuccessfulFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:race",
+     "branches": [
+      {
+       "branch": "slowest",
+       "nodes": [
+        "wait:wait_3"
+       ]
+      },
+      {
+       "branch": "fastest",
+       "nodes": [
+        "wait:wait_0"
+       ]
+      },
+      {
+       "branch": "mid1",
+       "nodes": [
+        "wait:wait_1"
+       ]
+      },
+      {
+       "branch": "mid2",
+       "nodes": [
+        "wait:wait_2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:race > wait:wait_0 [fastest]",
+    "parallel:race > wait:wait_1 [mid1]",
+    "parallel:race > wait:wait_2 [mid2]",
+    "parallel:race > wait:wait_3 [slowest]",
+    "start:Start > parallel:race",
+    "wait:wait_0 > end:End",
+    "wait:wait_1 > end:End",
+    "wait:wait_2 > end:End",
+    "wait:wait_3 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapFlatNestingFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:fanout",
+     "branches": [
+      {
+       "branch": "generate",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:fanout > step:generate",
+    "start:Start > map:fanout",
+    "step:generate > wait:boundary",
+    "wait:boundary > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapHappyPathFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "alpha",
+       "nodes": [
+        "step:alpha"
+       ]
+      },
+      {
+       "branch": "beta",
+       "nodes": [
+        "step:beta"
+       ]
+      },
+      {
+       "branch": "gamma",
+       "nodes": [
+        "step:gamma"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:alpha",
+    "parallel:fanout > step:beta",
+    "parallel:fanout > step:gamma",
+    "start:Start > parallel:fanout",
+    "step:alpha > end:End",
+    "step:beta > end:End",
+    "step:gamma > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapMaxConcurrencyFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:throttled",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:throttled > end:End",
+    "start:Start > parallel:throttled"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapParallelItemSerializerFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:control_step",
+    "map:map",
+    {
+     "node": "parallel:par",
+     "branches": [
+      {
+       "branch": "p-0",
+       "nodes": [
+        "step:p-0"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > parallel:par",
+    "parallel:par > step:p-0",
+    "start:Start > step:control_step",
+    "step:control_step > map:map",
+    "step:p-0 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapPartialFailureFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:partial",
+     "branches": [
+      {
+       "branch": "ok1",
+       "nodes": [
+        "step:ok1"
+       ]
+      },
+      {
+       "branch": "boom",
+       "nodes": [
+        "step:boom"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:partial > step:boom",
+    "parallel:partial > step:ok1",
+    "parallel:partial > step:ok2",
+    "start:Start > parallel:partial",
+    "step:boom > end:End",
+    "step:ok1 > end:End",
+    "step:ok2 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MapReplayDeterminismFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:fanout",
+     "branches": [
+      {
+       "branch": "generate",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:fanout > step:generate",
+    "start:Start > map:fanout",
+    "step:generate > wait:boundary",
+    "wait:boundary > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/MultipleStepsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelFailureToleranceFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerance",
+     "branches": [
+      {
+       "branch": "ok1",
+       "nodes": [
+        "step:ok1"
+       ]
+      },
+      {
+       "branch": "bad1",
+       "nodes": [
+        "step:bad1"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      },
+      {
+       "branch": "bad2",
+       "nodes": [
+        "step:bad2"
+       ]
+      },
+      {
+       "branch": "ok3",
+       "nodes": [
+        "step:ok3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerance > step:bad1",
+    "parallel:tolerance > step:bad2",
+    "parallel:tolerance > step:ok1",
+    "parallel:tolerance > step:ok2",
+    "parallel:tolerance > step:ok3",
+    "start:Start > parallel:tolerance",
+    "step:bad1 > end:End",
+    "step:bad2 > end:End",
+    "step:ok1 > end:End",
+    "step:ok2 > end:End",
+    "step:ok3 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelFirstSuccessfulFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:race",
+     "branches": [
+      {
+       "branch": "slowest",
+       "nodes": [
+        "wait:wait_3"
+       ]
+      },
+      {
+       "branch": "fastest",
+       "nodes": [
+        "wait:wait_0"
+       ]
+      },
+      {
+       "branch": "mid1",
+       "nodes": [
+        "wait:wait_1"
+       ]
+      },
+      {
+       "branch": "mid2",
+       "nodes": [
+        "wait:wait_2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:race > wait:wait_0 [fastest]",
+    "parallel:race > wait:wait_1 [mid1]",
+    "parallel:race > wait:wait_2 [mid2]",
+    "parallel:race > wait:wait_3 [slowest]",
+    "start:Start > parallel:race",
+    "wait:wait_0 > end:End",
+    "wait:wait_1 > end:End",
+    "wait:wait_2 > end:End",
+    "wait:wait_3 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelFlatNestingFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:generate [a]",
+    "parallel:fanout > step:generate [b]",
+    "parallel:fanout > step:generate [c]",
+    "start:Start > parallel:fanout",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "wait:boundary > end:End",
+    "wait:boundary > end:End",
+    "wait:boundary > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelFlatOverflowFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    "wait:post-overflow",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:a",
+    "parallel:fanout > step:b",
+    "parallel:fanout > step:c",
+    "start:Start > parallel:fanout",
+    "step:a > wait:post-overflow",
+    "step:b > wait:post-overflow",
+    "step:c > wait:post-overflow",
+    "wait:post-overflow > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelHappyPathFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "alpha",
+       "nodes": [
+        "step:alpha"
+       ]
+      },
+      {
+       "branch": "beta",
+       "nodes": [
+        "step:beta"
+       ]
+      },
+      {
+       "branch": "gamma",
+       "nodes": [
+        "step:gamma"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:alpha",
+    "parallel:fanout > step:beta",
+    "parallel:fanout > step:gamma",
+    "start:Start > parallel:fanout",
+    "step:alpha > end:End",
+    "step:beta > end:End",
+    "step:gamma > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelMaxConcurrencyFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "parallel:throttled",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:throttled > end:End",
+    "start:Start > parallel:throttled"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelPartialFailureFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:partial",
+     "branches": [
+      {
+       "branch": "ok1",
+       "nodes": [
+        "step:ok1"
+       ]
+      },
+      {
+       "branch": "boom",
+       "nodes": [
+        "step:boom"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:partial > step:boom",
+    "parallel:partial > step:ok1",
+    "parallel:partial > step:ok2",
+    "start:Start > parallel:partial",
+    "step:boom > end:End",
+    "step:ok1 > end:End",
+    "step:ok2 > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ParallelReplayDeterminismFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:generate",
+        "wait:boundary"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fanout > step:generate [a]",
+    "parallel:fanout > step:generate [b]",
+    "parallel:fanout > step:generate [c]",
+    "start:Start > parallel:fanout",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "step:generate > wait:boundary",
+    "wait:boundary > end:End",
+    "wait:boundary > end:End",
+    "wait:boundary > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/PerOperationSerializerFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:default_step",
+    "step:camel_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:default_step",
+    "step:camel_step > end:End",
+    "step:default_step > step:camel_step"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ReplayAwareLoggerFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "wait:short_wait",
+    "step:process",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate",
+    "step:process > end:End",
+    "step:validate > wait:short_wait",
+    "wait:short_wait > step:process"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/ReplayDeterminismFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:generate_id",
+    "wait:boundary_wait",
+    "step:echo_id",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate_id",
+    "step:echo_id > end:End",
+    "step:generate_id > wait:boundary_wait",
+    "wait:boundary_wait > step:echo_id"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/RetryExhaustionFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/RetryFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/StepFailsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/StepWaitStepFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForCallbackHappyPathFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approve",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approve",
+    "waitForCallback:approve > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForCallbackSubmitterFailsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForConditionExponentialFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForConditionHappyPathFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForConditionMaxAttemptsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForConditionReplayDeterminismFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:before_poll",
+    "waitForCondition:determinism_poll",
+    "step:after_poll",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:before_poll",
+    "step:after_poll > end:End",
+    "step:before_poll > waitForCondition:determinism_poll",
+    "waitForCondition:determinism_poll > step:after_poll"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitForConditionUserCheckThrowsFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.IntegrationTests/TestFunctions/WaitOnlyFunction/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:check_inventory",
+     "branches": [
+      {
+       "branch": "warehouse",
+       "nodes": [
+        "step:warehouse"
+       ]
+      },
+      {
+       "branch": "supplier",
+       "nodes": [
+        "step:supplier"
+       ]
+      }
+     ]
+    },
+    "step:total_stock",
+    {
+     "node": "map:price_items",
+     "branches": [
+      {
+       "branch": "price",
+       "nodes": [
+        "step:price"
+       ]
+      }
+     ]
+    },
+    "step:total_price",
+    "wait:settlement_delay",
+    "waitForCondition:await_settlement",
+    {
+     "node": "runInChildContext:ship_order",
+     "children": [
+      "step:pack",
+      "step:label"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:price_items > step:price",
+    "parallel:check_inventory > step:supplier",
+    "parallel:check_inventory > step:warehouse",
+    "runInChildContext:ship_order > end:End",
+    "start:Start > step:validate_order",
+    "step:price > step:total_price",
+    "step:supplier > step:total_stock",
+    "step:total_price > wait:settlement_delay",
+    "step:total_stock > map:price_items",
+    "step:validate_order > parallel:check_inventory",
+    "step:warehouse > step:total_stock",
+    "wait:settlement_delay > waitForCondition:await_settlement",
+    "waitForCondition:await_settlement > runInChildContext:ship_order"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Testing.Shared/Workflows/DurableWorkflows.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/CallbackOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/ChildContextOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/DurableContextTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/DurableEnvelopeSerializationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/DurableFunctionTests.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate",
+    "step:validate > wait:delay",
+    "wait:delay > end:End"
+   ]
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/DurableResultSerializerContextTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/IncrementalParallelOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/InvokeOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/LambdaManagedInstancesTests.cs": {
+   "error": "Workflow function 'workflow' not found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/MapOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/ParallelOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/PerOperationSerializerTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/SubTypeTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/WaitForCallbackTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/WaitForConditionOperationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/Amazon.Lambda.DurableExecution.Tests/WorkflowCancellationTests.cs": {
+   "error": "No DurableFunction.WrapAsync call or [DurableExecution] method found in <file>"
+  },
+  "Libraries/test/TestDurableServerlessApp/Function.cs": {
+   "nodes": [
+    "start:Start",
+    "step:step_1",
+    "step:step_2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_1",
+    "step:step_1 > step:step_2",
+    "step:step_2 > end:End"
+   ]
+  }
+ }
+}

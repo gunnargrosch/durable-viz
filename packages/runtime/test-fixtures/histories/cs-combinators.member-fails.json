@@ -1,0 +1,234 @@
+{
+  "example": "Combinators.cs",
+  "runtime": "csharp",
+  "case": "member-fails",
+  "input": {},
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-combinators:1/durable-execution/member-fails-1798842554543/3bdfc312-1cc0-3515-897d-ef40dad6186d",
+    "DurableExecutionName": "member-fails-1798842554543",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-01T22:29:14.805Z",
+    "EndTimestamp": "2027-01-01T22:29:17.172Z",
+    "Error": {
+      "ErrorMessage": "Stub PaymentFunction failed on request",
+      "ErrorType": "Error"
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "3bdfc312-1cc0-3515-897d-ef40dad6186d",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:14.805Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "check-address",
+      "EventTimestamp": "2027-01-01T22:29:16.614Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "check-address",
+      "EventTimestamp": "2027-01-01T22:29:16.614Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 4,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:16.614Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "InventoryFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 5,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "check-inventory",
+      "EventTimestamp": "2027-01-01T22:29:16.663Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 6,
+      "EventTimestamp": "2027-01-01T22:29:16.817Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:14.853Z",
+        "EndTimestamp": "2027-01-01T22:29:16.813Z",
+        "RequestId": "0f043191-9090-4140-8cdd-6de9e0727be4"
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "quote-carrier-a",
+      "EventTimestamp": "2027-01-01T22:29:16.911Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "quote-carrier-a",
+      "EventTimestamp": "2027-01-01T22:29:16.957Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 9,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "quote-carrier-b",
+      "EventTimestamp": "2027-01-01T22:29:16.957Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 10,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "quote-carrier-b",
+      "EventTimestamp": "2027-01-01T22:29:16.957Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 11,
+      "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-01T22:29:17.012Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "InventoryFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeSucceeded",
+      "SubType": "ChainedInvoke",
+      "EventId": 12,
+      "Id": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-01T22:29:17.054Z",
+      "ChainedInvokeSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ChainedInvokeStarted",
+      "SubType": "ChainedInvoke",
+      "EventId": 13,
+      "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+      "Name": "hold-payment",
+      "EventTimestamp": "2027-01-01T22:29:17.056Z",
+      "ChainedInvokeStartedDetails": {
+        "FunctionName": "PaymentFunction",
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutedVersion": "$LATEST"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2027-01-01T22:29:17.075Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:16.859Z",
+        "EndTimestamp": "2027-01-01T22:29:17.070Z",
+        "RequestId": "2edc90e3-42fb-4e2a-8e4a-392ed8953c21"
+      }
+    },
+    {
+      "EventType": "ChainedInvokeFailed",
+      "SubType": "ChainedInvoke",
+      "EventId": 15,
+      "Id": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+      "Name": "hold-payment",
+      "EventTimestamp": "2027-01-01T22:29:17.099Z",
+      "ChainedInvokeFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 16,
+      "EventTimestamp": "2027-01-01T22:29:17.172Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-01T22:29:17.141Z",
+        "EndTimestamp": "2027-01-01T22:29:17.168Z",
+        "RequestId": "049aee2a-f6e2-4895-99c9-d74d021b1eb0"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 17,
+      "Id": "3bdfc312-1cc0-3515-897d-ef40dad6186d",
+      "Name": "member-fails-1798842554543",
+      "EventTimestamp": "2027-01-01T22:29:17.172Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

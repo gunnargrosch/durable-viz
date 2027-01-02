@@ -1,0 +1,222 @@
+{
+ "source": "datapointchris_lambda-durable-functions",
+ "commit": "ea84faf73cf0a600d276ae06a8550799a5a186a8",
+ "handlers": {
+  "src/approval_gate/handler.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:review",
+    "condition:line 105",
+    "step:record_outcome",
+    "step:apply_change",
+    "step:record_outcome",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 105 > step:apply_change [no]",
+    "condition:line 105 > step:record_outcome [yes]",
+    "start:Start > try:try",
+    "step:apply_change > step:record_outcome",
+    "step:record_outcome > end:End",
+    "step:record_outcome > end:End",
+    "try:try > condition:line 105 [CallableRuntimeError]",
+    "try:try > waitForCallback:review",
+    "waitForCallback:review > condition:line 105"
+   ]
+  },
+  "src/batch_scoring/handler.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:score_batches",
+     "branches": [
+      {
+       "branch": "score",
+       "nodes": [
+        "step:score",
+        "step:store"
+       ]
+      }
+     ]
+    },
+    "condition:line 170",
+    "step:publish_summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 170 > end:End [yes]",
+    "condition:line 170 > step:publish_summary [no]",
+    "map:score_batches > step:score",
+    "start:Start > map:score_batches",
+    "step:publish_summary > end:End",
+    "step:score > step:store",
+    "step:store > condition:line 170"
+   ]
+  },
+  "src/flaky_api_sync/handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:request_export",
+    "waitForCondition:export_ready",
+    "condition:line 239",
+    {
+     "node": "withRetry:drain",
+     "children": [
+      "step:mint_download_url",
+      "step:store_records"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 239 > end:End [yes]",
+    "condition:line 239 > withRetry:drain [no]",
+    "start:Start > step:request_export",
+    "step:request_export > waitForCondition:export_ready",
+    "waitForCondition:export_ready > condition:line 239",
+    "withRetry:drain > end:End"
+   ]
+  },
+  "src/landing_zone/handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:leader",
+    "condition:line 107",
+    "condition:line 111",
+    "waitForCondition:settle",
+    "step:freeze_manifest",
+    "step:publish_and_start",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 107 > condition:line 111 [no]",
+    "condition:line 107 > end:End [yes]",
+    "condition:line 111 > end:End [yes]",
+    "condition:line 111 > waitForCondition:settle [no]",
+    "start:Start > step:leader",
+    "step:freeze_manifest > step:publish_and_start",
+    "step:leader > condition:line 107",
+    "step:publish_and_start > end:End",
+    "waitForCondition:settle > step:freeze_manifest"
+   ]
+  },
+  "src/nested_payloads/handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:load_previous",
+    "step:discover",
+    "step:persist",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load_previous",
+    "step:discover > step:persist",
+    "step:load_previous > step:discover",
+    "step:persist > end:End"
+   ]
+  },
+  "src/nested_payloads/minimal_handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:discover",
+    "condition:line 69",
+    "step:load_previous",
+    "step:persist",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 69 > step:load_previous [yes]",
+    "condition:line 69 > step:persist [no]",
+    "start:Start > step:discover",
+    "step:discover > condition:line 69",
+    "step:load_previous > step:persist",
+    "step:persist > end:End"
+   ]
+  },
+  "src/order_saga/handler.py": {
+   "nodes": [
+    "start:Start",
+    "step:reserve_stock",
+    "try:try",
+    {
+     "node": "runInChildContext:fulfillment",
+     "children": [
+      "step:charge_card",
+      "step:buy_label"
+     ]
+    },
+    "step:refund_charge",
+    "step:release_stock",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:fulfillment > end:End",
+    "start:Start > step:reserve_stock",
+    "step:refund_charge > step:release_stock",
+    "step:release_stock > end:End",
+    "step:reserve_stock > try:try",
+    "try:try > runInChildContext:fulfillment",
+    "try:try > step:refund_charge [CallableRuntimeError]"
+   ]
+  },
+  "src/pipeline_chain/handler.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:extract_sources",
+     "branches": [
+      {
+       "branch": "extract-orders",
+       "nodes": [
+        "step:read_orders",
+        "step:stage_orders"
+       ]
+      },
+      {
+       "branch": "extract-clickstream",
+       "nodes": [
+        "step:index_clickstream"
+       ]
+      },
+      {
+       "branch": "extract-inventory",
+       "nodes": [
+        "step:snapshot_?"
+       ]
+      }
+     ]
+    },
+    "condition:line 220",
+    "invoke:handoff",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 220 > end:End [yes]",
+    "condition:line 220 > invoke:handoff [no]",
+    "invoke:handoff > end:End",
+    "parallel:extract_sources > step:index_clickstream [extract-clickstream]",
+    "parallel:extract_sources > step:read_orders [extract-orders]",
+    "parallel:extract_sources > step:snapshot_? [extract-inventory]",
+    "start:Start > parallel:extract_sources",
+    "step:index_clickstream > condition:line 220",
+    "step:read_orders > step:stage_orders",
+    "step:snapshot_? > condition:line 220",
+    "step:stage_orders > condition:line 220"
+   ]
+  },
+  "tests/test_minimal_payloads.py": {
+   "nodes": [
+    "start:Start",
+    "step:discover",
+    "step:persist",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:discover",
+    "step:discover > step:persist",
+    "step:persist > end:End"
+   ]
+  }
+ }
+}

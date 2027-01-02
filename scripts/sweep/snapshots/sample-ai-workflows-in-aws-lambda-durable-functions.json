@@ -1,0 +1,212 @@
+{
+ "source": "sample-ai-workflows-in-aws-lambda-durable-functions",
+ "commit": "b496f4eee9cbcdccfbf54a9a433ed8eedbf5692e",
+ "handlers": {
+  "python/src/agent.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: True",
+    "step:converse",
+    "condition:response.get(\"stopReason\") == \"end_turn\"",
+    "loop:loop: block in output.get(\"content\", [])",
+    "condition:\"text\" in block",
+    "loop:loop: block in output.get(\"content\", [])",
+    "condition:\"toolUse\" in block",
+    "runInChildContext:tool:?",
+    "end:End"
+   ],
+   "edges": [
+    "condition:\"text\" in block > end:End [yes]",
+    "condition:\"text\" in block > loop:loop: block in output.get(\"content\", []) [no] ~back",
+    "condition:\"toolUse\" in block > loop:loop: block in output.get(\"content\", []) [no] ~back",
+    "condition:\"toolUse\" in block > runInChildContext:tool:? [yes]",
+    "condition:response.get(\"stopReason\") == \"end_turn\" > loop:loop: block in output.get(\"content\", []) [no]",
+    "condition:response.get(\"stopReason\") == \"end_turn\" > loop:loop: block in output.get(\"content\", []) [yes]",
+    "loop:loop: True > end:End [done]",
+    "loop:loop: True > step:converse",
+    "loop:loop: block in output.get(\"content\", []) > condition:\"text\" in block",
+    "loop:loop: block in output.get(\"content\", []) > condition:\"toolUse\" in block",
+    "loop:loop: block in output.get(\"content\", []) > end:End [done]",
+    "loop:loop: block in output.get(\"content\", []) > loop:loop: True [done] ~back",
+    "runInChildContext:tool:? > loop:loop: block in output.get(\"content\", []) [next] ~back",
+    "start:Start > loop:loop: True",
+    "step:converse > condition:response.get(\"stopReason\") == \"end_turn\""
+   ]
+  },
+  "python/src/durable_strands_agent.py": {
+   "nodes": [
+    "start:Start",
+    "step:strands agent",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:strands agent",
+    "step:strands agent > end:End"
+   ]
+  },
+  "python/src/human_review.py": {
+   "nodes": [
+    "start:Start",
+    "step:extract fields",
+    "waitForCallback:Await Human review",
+    "condition:not review_result.approved",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not review_result.approved > end:End [no]",
+    "condition:not review_result.approved > end:End [yes]",
+    "start:Start > step:extract fields",
+    "step:extract fields > waitForCallback:Await Human review",
+    "waitForCallback:Await Human review > condition:not review_result.approved"
+   ]
+  },
+  "python/src/llm_as_judge.py": {
+   "nodes": [
+    "start:Start",
+    "map:Get candidate answers",
+    "step:judge",
+    "end:End"
+   ],
+   "edges": [
+    "map:Get candidate answers > step:judge",
+    "start:Start > map:Get candidate answers",
+    "step:judge > end:End"
+   ]
+  },
+  "python/src/parallel_invocation.py": {
+   "nodes": [
+    "start:Start",
+    "map:Get perspectives",
+    "end:End"
+   ],
+   "edges": [
+    "map:Get perspectives > end:End",
+    "start:Start > map:Get perspectives"
+   ]
+  },
+  "python/src/prompt_chaining.py": {
+   "nodes": [
+    "start:Start",
+    "step:generate joke",
+    "step:review joke",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate joke",
+    "step:generate joke > step:review joke",
+    "step:review joke > end:End"
+   ]
+  },
+  "python/src/structured_output.py": {
+   "nodes": [
+    "start:Start",
+    "step:extract",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:extract",
+    "step:extract > end:End"
+   ]
+  },
+  "typescript/src/agent.ts": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: true",
+    "step:converse",
+    "condition:response.stopReason === \"end_turn\"",
+    "loop:loop: const block of output.content ?? []",
+    "condition:\"toolUse\" in block && block.toolUse",
+    "runInChildContext:tool:?",
+    "end:End"
+   ],
+   "edges": [
+    "condition:\"toolUse\" in block && block.toolUse > loop:loop: const block of output.content ?? [] [no] ~back",
+    "condition:\"toolUse\" in block && block.toolUse > runInChildContext:tool:? [yes]",
+    "condition:response.stopReason === \"end_turn\" > end:End [yes]",
+    "condition:response.stopReason === \"end_turn\" > loop:loop: const block of output.content ?? [] [no]",
+    "loop:loop: const block of output.content ?? [] > condition:\"toolUse\" in block && block.toolUse",
+    "loop:loop: const block of output.content ?? [] > loop:loop: true [done] ~back",
+    "loop:loop: true > end:End [done]",
+    "loop:loop: true > step:converse",
+    "runInChildContext:tool:? > loop:loop: const block of output.content ?? [] [next] ~back",
+    "start:Start > loop:loop: true",
+    "step:converse > condition:response.stopReason === \"end_turn\""
+   ]
+  },
+  "typescript/src/durable-strands-agent.ts": {
+   "nodes": [
+    "start:Start",
+    "step:strands agent",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:strands agent",
+    "step:strands agent > end:End"
+   ]
+  },
+  "typescript/src/human-review.ts": {
+   "nodes": [
+    "start:Start",
+    "step:extract fields",
+    "waitForCallback:Await Human review",
+    "condition:!reviewResult.approved",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!reviewResult.approved > end:End [no]",
+    "condition:!reviewResult.approved > end:End [yes]",
+    "start:Start > step:extract fields",
+    "step:extract fields > waitForCallback:Await Human review",
+    "waitForCallback:Await Human review > condition:!reviewResult.approved"
+   ]
+  },
+  "typescript/src/llm-as-judge.ts": {
+   "nodes": [
+    "start:Start",
+    "map:Get candidate answers",
+    "step:judge",
+    "end:End"
+   ],
+   "edges": [
+    "map:Get candidate answers > step:judge",
+    "start:Start > map:Get candidate answers",
+    "step:judge > end:End"
+   ]
+  },
+  "typescript/src/parallel-invocation.ts": {
+   "nodes": [
+    "start:Start",
+    "map:Get perspectives",
+    "end:End"
+   ],
+   "edges": [
+    "map:Get perspectives > end:End",
+    "start:Start > map:Get perspectives"
+   ]
+  },
+  "typescript/src/prompt-chaining.ts": {
+   "nodes": [
+    "start:Start",
+    "step:generate joke",
+    "step:review joke",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate joke",
+    "step:generate joke > step:review joke",
+    "step:review joke > end:End"
+   ]
+  },
+  "typescript/src/structured-output.ts": {
+   "nodes": [
+    "start:Start",
+    "step:extract",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:extract",
+    "step:extract > end:End"
+   ]
+  }
+ }
+}

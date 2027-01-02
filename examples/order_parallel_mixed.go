@@ -14,6 +14,10 @@ type OrderEvent struct {
 	OrderID string `json:"orderId"`
 }
 
+type ApprovalResult struct {
+	Approved bool `json:"approved"`
+}
+
 func handler(ctx durable.Context, event OrderEvent) (any, error) {
 	// ParallelMixed takes []durable.AnyBranch. NewTypedBranch keeps each
 	// branch's own result type, and TypedBranch.Result reads it back.
@@ -58,10 +62,10 @@ func handler(ctx durable.Context, event OrderEvent) (any, error) {
 		return nil, err
 	}
 
-	// A callback can carry a custom subtype too.
-	if _, err := durable.WaitForCallback[string](ctx, "manager-approval", func(sc durable.StepContext, callbackID string) error {
+	// The approval comes after the fan-out has finished.
+	if _, err := durable.WaitForCallback[ApprovalResult](ctx, "manager-approval", func(sc durable.StepContext, callbackID string) error {
 		return nil
-	}, durable.WithCallbackSubType("ManagerApproval")); err != nil {
+	}, durable.WithCallbackSerdes(durable.JSONSerdes)); err != nil {
 		return nil, err
 	}
 

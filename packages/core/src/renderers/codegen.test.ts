@@ -6,6 +6,7 @@ import { parseFile } from '../parser.js'
 import type { WorkflowGraph, WorkflowNode, WorkflowBranch } from '../graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
+const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -908,7 +909,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates Python from order processor', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_processor.py'))
+    const graph = parseFile(resolve(fixturesDir, 'order_processor_old.py'))
     const code = generateCode(graph, { language: 'python' })
 
     assert.ok(code.includes('@durable_execution'), 'Should generate decorator')
@@ -918,7 +919,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates Java from OrderProcessor', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderProcessor.java'))
+    const graph = parseFile(resolve(fixturesDir, 'JavaOrderProcessorOld.java'))
     const code = generateCode(graph, { language: 'java' })
 
     assert.ok(code.includes('extends DurableHandler'), 'Should generate class')
@@ -946,14 +947,14 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates C# from OrderWorkflow.cs', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderWorkflow.cs'))
+    const graph = parseFile(resolve(fixturesDir, 'CSharpOrderWorkflowOld.cs'))
     const code = generateCode(graph, { language: 'csharp' })
 
     assertContains(code, 'ctx.StepAsync', 'ctx.ParallelAsync', 'ctx.WaitAsync', 'ctx.WaitForCallbackAsync')
   })
 
   it('generates all languages from config example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const ts = generateCode(graph, { language: 'typescript' })
     assertContains(ts, 'context.step', 'context.parallel', 'context.map', 'context.invoke')
@@ -1089,14 +1090,14 @@ describe('Go code generation', () => {
   })
 
   it('generates Go from the order_workflow example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_old.go'))
     const code = generateCode(graph, { language: 'go' })
 
     assertContains(code, 'package main', 'durable.Start(handler)', 'durable.Step(ctx, "validate-order"', 'durable.Parallel[any](ctx, "prepare-shipment"', 'Name: "generate-label"')
   })
 
   it('generates Go from the order_workflow_config example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
     const code = generateCode(graph, { language: 'go' })
 
     assertContains(code, 'durable.WithSemantics(durable.AtMostOncePerRetry)', 'durable.WithTenantID("tenant-001")', 'durable.WaitForCondition[any]')

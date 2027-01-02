@@ -1,125 +1,145 @@
+//! Example durable function: order processing with the config options of each operation.
+//!
+//! Run: npx durable-viz examples/order_workflow_config.rs --open
+
 use std::time::Duration;
 
 use aws_durable_execution_sdk as durable;
-use durable::builders::map_parallel::CompletionConfig;
+use durable::builders::map_parallel::{CompletionConfig, NestingMode};
 use durable::builders::wait_for_condition::WaitDecision;
+use durable::builders::RetryStrategyConfig;
+use serde::{Deserialize, Serialize};
 
-/// Processes an order end to end, exercising the config-level features:
-/// retry strategies, step semantics, map completion policies, tenant-isolated
-/// invokes, child contexts, and the concurrency combinators.
-async fn handler(
-    event: serde_json::Value,
-    ctx: durable::DurableContext,
-) -> Result<serde_json::Value, durable::BoxError> {
-    // A flaky step with a retry strategy and at-most-once-per-retry semantics.
-    let charged = ctx
-        .step(|step_ctx| async move {
-            if step_ctx.attempt() < 3 {
-                return Err::<u32, durable::BoxError>("transient failure".into());
-            }
-            Ok(99)
-        })
-        .name("charge-payment")
-        .retry_strategy(|_err, attempt| {
-            if attempt >= 3 {
-                durable::RetryDecision::Stop
-            } else {
-                durable::RetryDecision::retry(Duration::from_secs(1))
-            }
-        })
-        .semantics(durable::StepSemantics::AtMostOncePerRetry)
-        .sub_type(durable::OperationSubType::new("ChargeCard").unwrap())
-        .await?;
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OrderEvent {
+    order_id: String,
+    items: Vec<String>,
+    total: f64,
+}
 
-    // A map fan-out tolerating a single failure, bounded to two concurrent items.
-    let processed = ctx
-        .map(vec![1, 2, 3, 4], |_child, item: u32, _idx| async move {
-            Ok(item * 10)
-        })
-        .name("process-items")
-        .completion(
-            CompletionConfig::builder()
-                .tolerated_failure_count(1)
-                .build()?,
-        )
-        .max_concurrency(2)
-        .await?;
-
-    // A chained invoke of another durable function, tenant-isolated.
-    let delegated = ctx
-        .invoke::<serde_json::Value>("tenant-fulfillment", serde_json::json!({ "order": event }))
-        .name("delegate-fulfillment")
-        .tenant_id("tenant-abc-123")
-        .await?;
-
-    // A virtual child context: it has its own namespace but writes no record.
-    let summary = ctx
-        .run_in_child_context(|child| async move {
-            let value = child
-                .step(|_| async { Ok(42) })
-                .name("compute")
-                .await?;
-            Ok(value * 2)
-        })
-        .name("child-branch")
-        .virtual_context()
-        .sub_type(durable::OperationSubType::new("Settlement").unwrap())
-        .await?;
-
-    // A virtual retry block wrapping a single step.
-    let retried = ctx
-        .with_retry(|_child, _attempt| async move { Ok("done".to_owned()) })
-        .name("retry-block")
-        .virtual_context()
-        .retry_strategy(|_err, _attempt| durable::RetryDecision::Stop)
-        .await?;
-
-    // A bounded condition poll.
-    let counted = ctx
-        .wait_for_condition(|_ctx, state: i32| async move { Ok(state + 1) }, 0)
-        .wait_strategy_fn(|state: i32, _attempt| {
-            if state >= 2 {
-                WaitDecision::complete()
-            } else {
-                WaitDecision::continue_with(Duration::from_secs(1))
-            }
-        })
-        .name("poll-gate")
-        .await?;
-
-    // A callback minted and awaited for manager approval.
-    let cb = ctx
-        .create_callback::<String>()
-        .name("manager-approval")
-        .sub_type(durable::OperationSubType::new("ManagerApproval").unwrap())
-        .await?;
-    let approval = cb.result().await?;
-
-    // Race two candidate steps; the winner is checkpointed for replay.
-    let first = ctx
-        .step(|_| async { Ok("a".to_owned()) })
-        .name("candidate-a")
-        .future();
-    let second = ctx
-        .step(|_| async { Ok("b".to_owned()) })
-        .name("candidate-b")
-        .future();
-    let winner = ctx.race([first, second]).name("fastest-candidate").await?;
-
-    Ok(serde_json::json!({
-        "charged": charged,
-        "processed": processed.len(),
-        "delegated": delegated,
-        "summary": summary,
-        "retried": retried,
-        "counted": counted,
-        "approval": approval,
-        "winner": winner,
-    }))
+#[derive(Serialize, Deserialize)]
+struct ApprovalResult {
+    approved: bool,
+    notes: Option<String>,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), lambda_runtime::Error> {
     durable::init_default_subscriber()?;
-    durable::run(handler).await
+    durable::run(|event: OrderEvent, ctx: durable::DurableContext| async move {
+        // Validate the order once per attempt, even when the step is retried
+        let validated = event.clone();
+        let order = ctx
+            .step(move |_| async move { Ok(validated) })
+            .name("validate-order")
+            .semantics(durable::StepSemantics::AtMostOncePerRetry)
+            .sub_type(durable::OperationSubType::new("OrderValidation")?)
+            .await?;
+
+        // Reserve each item, four at a time, and tolerate two failures
+        let reservations = ctx
+            .map(order.items.clone(), |child, item: String, _idx| async move {
+                let reservation = child
+                    .step(move |_| async move { Ok(serde_json::json!({ "item": item, "reserved": true })) })
+                    .name("reserve-item")
+                    .await?;
+                Ok(reservation)
+            })
+            .name("reserve-items")
+            .nesting(NestingMode::Flat)
+            .completion(CompletionConfig::builder().tolerated_failure_count(2).build()?)
+            .max_concurrency(4)
+            .await?;
+
+        // Start fulfillment in another durable function, as a tenant
+        let fulfillment = ctx
+            .invoke::<serde_json::Value>("tenant-fulfillment", serde_json::json!({ "orderId": order.order_id }))
+            .name("start-fulfillment")
+            .tenant_id("tenant-abc-123")
+            .await?;
+
+        // Settle the ledger in a child context that writes no record of its own
+        let settlement = ctx
+            .run_in_child_context(|child| async move {
+                let closed = child
+                    .step(|_| async { Ok(serde_json::json!({ "closed": true })) })
+                    .name("close-ledger")
+                    .await?;
+                Ok(closed)
+            })
+            .name("settlement")
+            .virtual_context()
+            .sub_type(durable::OperationSubType::new("Settlement")?)
+            .await?;
+
+        // Poll until the shipment is ready
+        let shipment = ctx
+            .wait_for_condition(|_step_ctx, polls: i32| async move { Ok(polls + 1) }, 0)
+            .name("await-shipment")
+            .wait_strategy_fn(|polls: i32, _attempt| {
+                if polls >= 2 {
+                    WaitDecision::complete()
+                } else {
+                    WaitDecision::continue_with(Duration::from_secs(1))
+                }
+            })
+            .await?;
+
+        // Ask a manager to approve, and wait for the answer
+        let callback = ctx
+            .create_callback::<ApprovalResult>()
+            .name("manager-approval")
+            .await?;
+        let callback_id = callback.id().to_string();
+        let order_id = order.order_id.clone();
+        ctx.step(move |_| async move {
+            println!("Awaiting approval for {order_id}: {callback_id}");
+            Ok(serde_json::json!({ "notified": true }))
+        })
+        .name("notify-manager")
+        .await?;
+        let approval = callback.result().await?;
+
+        // Charge the payment, and run the whole block again when it fails
+        let total = order.total;
+        let payment = ctx
+            .with_retry(move |child, _attempt| async move {
+                let charged = child
+                    .step(move |_| async move { Ok(serde_json::json!({ "charged": true, "total": total })) })
+                    .name("charge-payment")
+                    .await?;
+                Ok(charged)
+            })
+            .name("retry-payment")
+            .retry_strategy_config(RetryStrategyConfig::builder().max_attempts(3).build())
+            .await?;
+
+        // Pack the order and create its label at the same time
+        let packed = ctx
+            .step(|_| async { Ok(serde_json::json!({ "packed": true })) })
+            .name("pack-order")
+            .future();
+        let label = ctx
+            .invoke::<serde_json::Value>("ShippingFunction", serde_json::json!({ "orderId": order.order_id }))
+            .name("create-label")
+            .future();
+        let prepared = ctx.try_join_all([packed, label]).name("await-prepare").await?;
+
+        ctx.step(|_| async { Ok(serde_json::json!({ "sent": true })) })
+            .name("send-confirmation")
+            .await?;
+
+        Ok::<_, durable::BoxError>(serde_json::json!({
+            "status": if approval.approved { "completed" } else { "rejected" },
+            "orderId": order.order_id,
+            "reserved": reservations.len(),
+            "fulfillment": fulfillment,
+            "settlement": settlement,
+            "payment": payment,
+            "shipment": shipment,
+            "prepared": prepared,
+        }))
+    })
+    .await
 }

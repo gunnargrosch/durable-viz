@@ -1,95 +1,98 @@
-// Command order-workflow demonstrates a durable order processing workflow
-// built with the AWS Durable Execution SDK for Go.
+// Example durable function: order processing workflow.
 //
-// It exercises the core primitives naturally:
-//   - Step for validation, with the result checkpointed for replay
-//   - Parallel for concurrent shipment preparation (label + tracking)
-//   - Wait for a cooling-off period between preparation and charging
-//   - WaitForCallback for an optional manager approval
-//   - An if statement wrapping a durable call for the conditional approval
+// Run: npx durable-viz examples/order_workflow.go --open
 package main
 
 import (
-	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/aws/aws-durable-execution-sdk-go/durable"
 )
 
-// OrderEvent is the workflow input.
 type OrderEvent struct {
-	OrderID         string   `json:"orderId"`
-	CustomerID      string   `json:"customerId"`
-	Amount          float64  `json:"amount"`
-	Items           []string `json:"items"`
-	RequireApproval bool     `json:"requireApproval"`
+	OrderID string   `json:"orderId"`
+	Items   []string `json:"items"`
+	Total   float64  `json:"total"`
 }
 
-// OrderResult is the workflow output.
+type ApprovalResult struct {
+	Approved bool   `json:"approved"`
+	Notes    string `json:"notes"`
+}
+
+type Shipment struct {
+	Shipped    bool   `json:"shipped"`
+	TrackingID string `json:"trackingId"`
+}
+
 type OrderResult struct {
-	Status   string `json:"status"`
-	Label    string `json:"label"`
-	Tracking string `json:"tracking"`
+	Status   string    `json:"status"`
+	OrderID  string    `json:"orderId"`
+	Notes    string    `json:"notes,omitempty"`
+	Shipment *Shipment `json:"shipment,omitempty"`
 }
 
 func handler(ctx durable.Context, event OrderEvent) (OrderResult, error) {
-	// Validate the order before doing any work.
-	if _, err := durable.Step(ctx, "validate-order", func(sc durable.StepContext) (bool, error) {
-		if event.Amount <= 0 {
-			return false, errors.New("order amount must be positive")
-		}
-		return true, nil
-	}); err != nil {
+	// Validate and enrich the order
+	order, err := durable.Step(ctx, "validate-order", func(sc durable.StepContext) (OrderEvent, error) {
+		return event, nil
+	})
+	if err != nil {
 		return OrderResult{}, err
 	}
 
-	// Prepare the shipment in parallel: the label and tracking number are
-	// generated concurrently and looked up by branch name afterwards.
-	shipment, err := durable.Parallel(ctx, "prepare-shipment", []durable.Branch[string]{
+	// Check inventory and reserve payment in parallel
+	results, err := durable.Parallel(ctx, "prepare-order", []durable.Branch[map[string]any]{
 		{
-			Name: "generate-label",
-			Func: func(branch durable.Context) (string, error) {
-				return durable.Step(branch, "label", func(sc durable.StepContext) (string, error) {
-					return fmt.Sprintf("https://labels.example.com/%s", event.OrderID), nil
-				})
+			Name: "check-inventory",
+			Func: func(branch durable.Context) (map[string]any, error) {
+				return durable.Invoke[map[string]any](branch, "check-inventory", "InventoryFunction", map[string]any{"items": order.Items})
 			},
 		},
 		{
-			Name: "generate-tracking",
-			Func: func(branch durable.Context) (string, error) {
-				return durable.Step(branch, "tracking", func(sc durable.StepContext) (string, error) {
-					return fmt.Sprintf("TRK-%s", event.OrderID), nil
-				})
+			Name: "reserve-payment",
+			Func: func(branch durable.Context) (map[string]any, error) {
+				return durable.Invoke[map[string]any](branch, "reserve-payment", "PaymentFunction", map[string]any{"total": order.Total})
 			},
 		},
 	})
 	if err != nil {
-		return OrderResult{}, fmt.Errorf("prepare shipment: %w", err)
-	}
-	label, _ := shipment.Result("generate-label")
-	tracking, _ := shipment.Result("generate-tracking")
-
-	// Cooling-off period before charging the customer.
-	if err := durable.Wait(ctx, "cooling-off", 5*time.Second); err != nil {
-		return OrderResult{}, fmt.Errorf("wait interrupted: %w", err)
+		return OrderResult{}, err
 	}
 
-	// Pause for a human approval only when the order requires it.
-	if event.RequireApproval {
-		if _, err := durable.WaitForCallback[string](ctx, "manager-approval", func(sc durable.StepContext, callbackID string) error {
-			// TODO: notify the approver with callbackID
+	// Synthesize preparation results
+	if _, err := durable.Step(ctx, "review-results", func(sc durable.StepContext) (int, error) {
+		return results.SuccessCount(), nil
+	}); err != nil {
+		return OrderResult{}, err
+	}
+
+	// High-value orders need manager approval
+	if event.Total > 5000 {
+		approval, err := durable.WaitForCallback[ApprovalResult](ctx, "manager-approval", func(sc durable.StepContext, callbackID string) error {
+			log.Printf("Awaiting approval for %s: %s", event.OrderID, callbackID)
 			return nil
-		}, durable.WithCallbackTimeout(24*time.Hour)); err != nil {
-			return OrderResult{}, fmt.Errorf("approval failed: %w", err)
+		}, durable.WithCallbackTimeout(24*time.Hour), durable.WithCallbackSerdes(durable.JSONSerdes))
+		if err != nil {
+			return OrderResult{}, err
+		}
+
+		if !approval.Approved {
+			return OrderResult{Status: "rejected", OrderID: event.OrderID, Notes: approval.Notes}, nil
 		}
 	}
 
-	return OrderResult{
-		Status:   "FULFILLED",
-		Label:    label,
-		Tracking: tracking,
-	}, nil
+	// Fulfill the order
+	shipment, err := durable.Step(ctx, "fulfill-order", func(sc durable.StepContext) (Shipment, error) {
+		return Shipment{Shipped: true, TrackingID: fmt.Sprintf("TRK-%s", event.OrderID)}, nil
+	})
+	if err != nil {
+		return OrderResult{}, err
+	}
+
+	return OrderResult{Status: "completed", OrderID: event.OrderID, Shipment: &shipment}, nil
 }
 
 func main() {

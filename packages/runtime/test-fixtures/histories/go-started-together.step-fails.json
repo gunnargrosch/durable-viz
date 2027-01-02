@@ -1,0 +1,174 @@
+{
+  "example": "started_together.go",
+  "runtime": "go",
+  "case": "step-fails",
+  "input": {
+    "fail": true
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-go-started-together:1/durable-execution/step-fails-1798848545157/5d59df2c-a752-3eba-9cda-fe7e7e487692",
+    "DurableExecutionName": "step-fails-1798848545157",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.542Z",
+    "EndTimestamp": "2027-01-02T00:09:09.194Z",
+    "Error": {
+      "ErrorMessage": "durable: step \"charge-card\" failed after 1 attempts: Error: card declined",
+      "ErrorType": "StepError",
+      "StackTrace": [
+        "main.handler.func1 main.go:18",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.runStepFunc[...] step.go:656",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.executeStepAttempt[...].func3 step.go:494",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.wrapChain plugin.go:783",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.executeStepAttempt[...] step.go:484",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.runStep[...].func1 step.go:387",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.runStep[...] step.go:388",
+        "github.com/aws/aws-durable-execution-sdk-go/durable.StepAsync[...].func1 step.go:208"
+      ]
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "5d59df2c-a752-3eba-9cda-fe7e7e487692",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:05.542Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.087Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 3,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:06.120Z",
+      "WaitStartedDetails": {
+        "Duration": 3,
+        "ScheduledEndTimestamp": "2027-01-02T00:09:09.120Z"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 4,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.120Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.120Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.120Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.120Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 8,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.146Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-02T00:09:06.183Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.614Z",
+        "EndTimestamp": "2027-01-02T00:09:06.179Z",
+        "RequestId": "d6a4e19a-760d-4fc4-b943-eab0a118576b"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 10,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:09.120Z",
+      "WaitSucceededDetails": {
+        "Duration": 3
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 11,
+      "EventTimestamp": "2027-01-02T00:09:09.194Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:09.166Z",
+        "EndTimestamp": "2027-01-02T00:09:09.190Z",
+        "RequestId": "a751110a-fbdc-44e1-bd73-0f4d8155412d"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 12,
+      "Id": "5d59df2c-a752-3eba-9cda-fe7e7e487692",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:09.194Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

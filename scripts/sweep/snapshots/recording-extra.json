@@ -1,0 +1,600 @@
+{
+ "source": "recording-extra",
+ "handlers": {
+  "CombinatorFailures.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseRace:anyOf",
+     "branches": [
+      {
+       "branch": "quick-check",
+       "nodes": [
+        "step:quick-check"
+       ]
+      },
+      {
+       "branch": "slow-check",
+       "nodes": [
+        "invoke:slow-check"
+       ]
+      }
+     ]
+    },
+    "try:try",
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "reserve-stock",
+       "nodes": [
+        "invoke:reserve-stock"
+       ]
+      },
+      {
+       "branch": "hold-payment",
+       "nodes": [
+        "invoke:hold-payment"
+       ]
+      }
+     ]
+    },
+    "step:record-outcome",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:hold-payment > step:record-outcome",
+    "invoke:reserve-stock > step:record-outcome",
+    "invoke:slow-check > try:try",
+    "promiseAll:allOf > invoke:hold-payment",
+    "promiseAll:allOf > invoke:reserve-stock",
+    "promiseRace:anyOf > invoke:slow-check",
+    "promiseRace:anyOf > step:quick-check",
+    "start:Start > promiseRace:anyOf",
+    "step:quick-check > try:try",
+    "step:record-outcome > end:End",
+    "try:try > promiseAll:allOf",
+    "try:try > step:record-outcome [RuntimeException]"
+   ]
+  },
+  "Combinators.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:Task.WhenAll",
+     "branches": [
+      {
+       "branch": "check-address",
+       "nodes": [
+        "step:check-address"
+       ]
+      },
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:Task.WhenAny",
+     "branches": [
+      {
+       "branch": "quote-carrier-a",
+       "nodes": [
+        "step:quote-carrier-a"
+       ]
+      },
+      {
+       "branch": "quote-carrier-b",
+       "nodes": [
+        "step:quote-carrier-b"
+       ]
+      }
+     ]
+    },
+    "promiseAll:Task.WhenAll",
+    "try:try",
+    {
+     "node": "promiseAll:Task.WhenAll",
+     "branches": [
+      {
+       "branch": "reserve-stock",
+       "nodes": [
+        "invoke:reserve-stock"
+       ]
+      },
+      {
+       "branch": "hold-payment",
+       "nodes": [
+        "invoke:hold-payment"
+       ]
+      }
+     ]
+    },
+    "step:record-outcome",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > promiseRace:Task.WhenAny",
+    "invoke:hold-payment > step:record-outcome",
+    "invoke:reserve-stock > step:record-outcome",
+    "promiseAll:Task.WhenAll > invoke:check-inventory",
+    "promiseAll:Task.WhenAll > invoke:hold-payment",
+    "promiseAll:Task.WhenAll > invoke:reserve-stock",
+    "promiseAll:Task.WhenAll > step:check-address",
+    "promiseAll:Task.WhenAll > try:try",
+    "promiseRace:Task.WhenAny > step:quote-carrier-a",
+    "promiseRace:Task.WhenAny > step:quote-carrier-b",
+    "start:Start > promiseAll:Task.WhenAll",
+    "step:check-address > promiseRace:Task.WhenAny",
+    "step:quote-carrier-a > promiseAll:Task.WhenAll",
+    "step:quote-carrier-b > promiseAll:Task.WhenAll",
+    "step:record-outcome > end:End",
+    "try:try > promiseAll:Task.WhenAll",
+    "try:try > step:record-outcome [Exception]"
+   ]
+  },
+  "DotnetReplay.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:input.Mode == \"invoke-outside\"",
+    "invoke:hold-payment-outside",
+    "condition:input.Mode == \"invoke-inside\"",
+    "try:try",
+    "invoke:hold-payment-inside",
+    "condition:input.Mode == \"step-outside\"",
+    "step:charge-card",
+    "wait:settle",
+    "step:record-outcome",
+    "end:End"
+   ],
+   "edges": [
+    "condition:input.Mode == \"invoke-inside\" > condition:input.Mode == \"step-outside\" [no]",
+    "condition:input.Mode == \"invoke-inside\" > try:try [yes]",
+    "condition:input.Mode == \"invoke-outside\" > condition:input.Mode == \"invoke-inside\" [no]",
+    "condition:input.Mode == \"invoke-outside\" > invoke:hold-payment-outside [yes]",
+    "condition:input.Mode == \"step-outside\" > step:charge-card [yes]",
+    "condition:input.Mode == \"step-outside\" > step:record-outcome [no]",
+    "invoke:hold-payment-inside > step:record-outcome",
+    "invoke:hold-payment-outside > step:record-outcome",
+    "start:Start > condition:input.Mode == \"invoke-outside\"",
+    "step:charge-card > wait:settle",
+    "step:record-outcome > end:End",
+    "try:try > invoke:hold-payment-inside",
+    "try:try > step:record-outcome [Exception]",
+    "wait:settle > step:record-outcome"
+   ]
+  },
+  "combinator-failures.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAllSettled:settle-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "charge-payment",
+       "nodes": [
+        "invoke:charge-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAny:first-answer",
+     "branches": [
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "try:try",
+    {
+     "node": "promiseAll:reserve-both",
+     "branches": [
+      {
+       "branch": "reserve-stock",
+       "nodes": [
+        "invoke:reserve-stock"
+       ]
+      },
+      {
+       "branch": "hold-payment",
+       "nodes": [
+        "invoke:hold-payment"
+       ]
+      }
+     ]
+    },
+    "step:record-outcome",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:charge-payment > promiseAny:first-answer",
+    "invoke:check-inventory > promiseAny:first-answer",
+    "invoke:hold-payment > step:record-outcome",
+    "invoke:quote-shipping > try:try",
+    "invoke:reserve-stock > step:record-outcome",
+    "invoke:screen-fraud > try:try",
+    "promiseAll:reserve-both > invoke:hold-payment",
+    "promiseAll:reserve-both > invoke:reserve-stock",
+    "promiseAllSettled:settle-checks > invoke:charge-payment",
+    "promiseAllSettled:settle-checks > invoke:check-inventory",
+    "promiseAny:first-answer > invoke:quote-shipping",
+    "promiseAny:first-answer > invoke:screen-fraud",
+    "start:Start > promiseAllSettled:settle-checks",
+    "step:record-outcome > end:End",
+    "try:try > promiseAll:reserve-both",
+    "try:try > step:record-outcome [error]"
+   ]
+  },
+  "combinators.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:settle-order",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "reserve-stock",
+       "nodes": [
+        {
+         "node": "runInChildContext:reserve-stock",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:shipping-quote",
+     "branches": [
+      {
+       "branch": "primary",
+       "nodes": [
+        "step:primary-quote"
+       ]
+      },
+      {
+       "branch": "fallback",
+       "nodes": [
+        "step:fallback-quote"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:prepare-both",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "charge-payment",
+       "nodes": [
+        "invoke:charge-payment"
+       ]
+      }
+     ]
+    },
+    "step:record-outcome",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:charge-payment > step:record-outcome",
+    "invoke:check-inventory > step:record-outcome",
+    "promiseAll:prepare-both > invoke:charge-payment",
+    "promiseAll:prepare-both > invoke:check-inventory",
+    "promiseAll:settle-order > runInChildContext:reserve-stock",
+    "promiseAll:settle-order > step:charge-card",
+    "promiseRace:shipping-quote > step:fallback-quote [fallback]",
+    "promiseRace:shipping-quote > step:primary-quote [primary]",
+    "runInChildContext:reserve-stock > promiseRace:shipping-quote",
+    "start:Start > promiseAll:settle-order",
+    "step:charge-card > promiseRace:shipping-quote",
+    "step:fallback-quote > promiseAll:prepare-both",
+    "step:primary-quote > promiseAll:prepare-both",
+    "step:record-outcome > end:End"
+   ]
+  },
+  "combinators.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:gather-prices",
+     "branches": [
+      {
+       "branch": "fetch-rates",
+       "nodes": [
+        "step:fetch-rates"
+       ]
+      },
+      {
+       "branch": "fetch-taxes",
+       "nodes": [
+        "step:fetch-taxes"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAllSettled:settle-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "charge-payment",
+       "nodes": [
+        "invoke:charge-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAny:first-answer",
+     "branches": [
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:join!",
+     "branches": [
+      {
+       "branch": "cool-down",
+       "nodes": [
+        "wait:cool-down"
+       ]
+      },
+      {
+       "branch": "compute-score",
+       "nodes": [
+        "step:compute-score"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:charge-payment > promiseAny:first-answer",
+    "invoke:check-inventory > promiseAny:first-answer",
+    "invoke:quote-shipping > promiseAll:join!",
+    "invoke:screen-fraud > promiseAll:join!",
+    "promiseAll:gather-prices > step:fetch-rates",
+    "promiseAll:gather-prices > step:fetch-taxes",
+    "promiseAll:join! > step:compute-score",
+    "promiseAll:join! > wait:cool-down",
+    "promiseAllSettled:settle-checks > invoke:charge-payment",
+    "promiseAllSettled:settle-checks > invoke:check-inventory",
+    "promiseAny:first-answer > invoke:quote-shipping",
+    "promiseAny:first-answer > invoke:screen-fraud",
+    "start:Start > promiseAll:gather-prices",
+    "step:compute-score > end:End",
+    "step:fetch-rates > promiseAllSettled:settle-checks",
+    "step:fetch-taxes > promiseAllSettled:settle-checks",
+    "wait:cool-down > end:End"
+   ]
+  },
+  "invoke-combinators.ts": {
+   "nodes": [
+    "start:Start",
+    "invoke:seq-email",
+    "invoke:seq-sms",
+    "invoke:seq-crm",
+    {
+     "node": "promiseAll:Promise.all",
+     "branches": [
+      {
+       "branch": "all-email",
+       "nodes": [
+        "invoke:all-email"
+       ]
+      },
+      {
+       "branch": "all-sms",
+       "nodes": [
+        "invoke:all-sms"
+       ]
+      },
+      {
+       "branch": "all-crm",
+       "nodes": [
+        "invoke:all-crm"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:par",
+     "branches": [
+      {
+       "branch": "par-email",
+       "nodes": [
+        "invoke:par-email"
+       ]
+      },
+      {
+       "branch": "par-sms",
+       "nodes": [
+        "invoke:par-sms"
+       ]
+      },
+      {
+       "branch": "par-crm",
+       "nodes": [
+        "invoke:par-crm"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:notify-all",
+     "branches": [
+      {
+       "branch": "ctx-email",
+       "nodes": [
+        "invoke:ctx-email"
+       ]
+      },
+      {
+       "branch": "ctx-sms",
+       "nodes": [
+        "invoke:ctx-sms"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:fastest-channel",
+     "branches": [
+      {
+       "branch": "race-email",
+       "nodes": [
+        "invoke:race-email"
+       ]
+      },
+      {
+       "branch": "race-crm",
+       "nodes": [
+        "invoke:race-crm"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:all-crm > parallel:par",
+    "invoke:all-email > parallel:par",
+    "invoke:all-sms > parallel:par",
+    "invoke:ctx-email > promiseRace:fastest-channel",
+    "invoke:ctx-sms > promiseRace:fastest-channel",
+    "invoke:par-crm > promiseAll:notify-all",
+    "invoke:par-email > promiseAll:notify-all",
+    "invoke:par-sms > promiseAll:notify-all",
+    "invoke:race-crm > end:End",
+    "invoke:race-email > end:End",
+    "invoke:seq-crm > promiseAll:Promise.all",
+    "invoke:seq-email > invoke:seq-sms",
+    "invoke:seq-sms > invoke:seq-crm",
+    "parallel:par > invoke:par-crm",
+    "parallel:par > invoke:par-email",
+    "parallel:par > invoke:par-sms",
+    "promiseAll:Promise.all > invoke:all-crm",
+    "promiseAll:Promise.all > invoke:all-email",
+    "promiseAll:Promise.all > invoke:all-sms",
+    "promiseAll:notify-all > invoke:ctx-email",
+    "promiseAll:notify-all > invoke:ctx-sms",
+    "promiseRace:fastest-channel > invoke:race-crm",
+    "promiseRace:fastest-channel > invoke:race-email",
+    "start:Start > invoke:seq-email"
+   ]
+  },
+  "order-parallel-guard.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "condition:results.failureCount > 0",
+    "condition:event.total > 5000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.approved",
+    "step:fulfill-order",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.approved > end:End [yes]",
+    "condition:!approval.approved > step:fulfill-order [no]",
+    "condition:event.total > 5000 > step:fulfill-order [no]",
+    "condition:event.total > 5000 > waitForCallback:manager-approval [yes]",
+    "condition:results.failureCount > 0 > condition:event.total > 5000 [no]",
+    "condition:results.failureCount > 0 > end:End [yes]",
+    "invoke:check-inventory > condition:results.failureCount > 0",
+    "invoke:reserve-payment > condition:results.failureCount > 0",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:fulfill-order > step:send-confirmation",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "waitForCallback:manager-approval > condition:!approval.approved"
+   ]
+  },
+  "step-retries.ts": {
+   "nodes": [
+    "start:Start",
+    "step:record-start",
+    "step:flaky-call",
+    "condition:event.failAtEnd",
+    "step:broken-call",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.failAtEnd > end:End [no]",
+    "condition:event.failAtEnd > step:broken-call [yes]",
+    "start:Start > step:record-start",
+    "step:broken-call > end:End",
+    "step:flaky-call > condition:event.failAtEnd",
+    "step:record-start > step:flaky-call"
+   ]
+  }
+ }
+}

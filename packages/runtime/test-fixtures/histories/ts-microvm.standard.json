@@ -1,0 +1,480 @@
+{
+  "example": "microvm.ts",
+  "runtime": "typescript",
+  "case": "standard",
+  "input": {
+    "key": "build-42"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-microvm:2/durable-execution/standard-1798891609565/8399486a-92c0-39b0-8bf3-06edc343b53a",
+    "DurableExecutionName": "standard-1798891609565",
+    "Status": "SUCCEEDED",
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T12:06:49.757Z",
+    "EndTimestamp": "2027-01-02T12:07:05.186Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "8399486a-92c0-39b0-8bf3-06edc343b53a",
+      "Name": "standard-1798891609565",
+      "EventTimestamp": "2027-01-02T12:06:49.757Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "Microvm",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "build",
+      "EventTimestamp": "2027-01-02T12:06:50.615Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "MicrovmCallback",
+      "EventId": 3,
+      "Id": "ea66c06c1e1c05fa",
+      "Name": "build.callback",
+      "EventTimestamp": "2027-01-02T12:06:50.615Z",
+      "ParentId": "c4ca4238a0b92382",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-1",
+        "Timeout": 300
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmLaunch",
+      "EventId": 4,
+      "Id": "98c6f2c2287f4c73",
+      "Name": "build.launch",
+      "EventTimestamp": "2027-01-02T12:06:50.720Z",
+      "ParentId": "c4ca4238a0b92382",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmLaunch",
+      "EventId": 5,
+      "Id": "98c6f2c2287f4c73",
+      "Name": "build.launch",
+      "EventTimestamp": "2027-01-02T12:06:50.985Z",
+      "ParentId": "c4ca4238a0b92382",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 6,
+      "EventTimestamp": "2027-01-02T12:06:51.008Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:06:49.804Z",
+        "EndTimestamp": "2027-01-02T12:06:51.001Z",
+        "RequestId": "635e61a4-bc4e-468e-b9b6-6f7b8d754561"
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "MicrovmCallback",
+      "EventId": 7,
+      "Id": "ea66c06c1e1c05fa",
+      "Name": "build.callback",
+      "EventTimestamp": "2027-01-02T12:06:52.860Z",
+      "ParentId": "c4ca4238a0b92382",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmTerminate",
+      "EventId": 8,
+      "Id": "13cee27a2bd93915",
+      "Name": "build.terminate",
+      "EventTimestamp": "2027-01-02T12:06:52.999Z",
+      "ParentId": "c4ca4238a0b92382",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmTerminate",
+      "EventId": 9,
+      "Id": "13cee27a2bd93915",
+      "Name": "build.terminate",
+      "EventTimestamp": "2027-01-02T12:06:53.027Z",
+      "ParentId": "c4ca4238a0b92382",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "Microvm",
+      "EventId": 10,
+      "Id": "c4ca4238a0b92382",
+      "Name": "build",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "MicrovmSession",
+      "EventId": 11,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "pipeline",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmSessionId",
+      "EventId": 12,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "pipeline.session",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmSessionId",
+      "EventId": 13,
+      "Id": "8fbdbf5573b18fae",
+      "Name": "pipeline.session",
+      "EventTimestamp": "2027-01-02T12:06:53.057Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmLaunch",
+      "EventId": 14,
+      "Id": "3c46a0407be60a1f",
+      "Name": "pipeline.launch",
+      "EventTimestamp": "2027-01-02T12:06:53.089Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmLaunch",
+      "EventId": 15,
+      "Id": "3c46a0407be60a1f",
+      "Name": "pipeline.launch",
+      "EventTimestamp": "2027-01-02T12:06:53.239Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "MicrovmSessionJob",
+      "EventId": 16,
+      "Id": "c22c60349630d688",
+      "Name": "write",
+      "EventTimestamp": "2027-01-02T12:06:53.266Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "MicrovmCallback",
+      "EventId": 17,
+      "Id": "cefadbd4e385ee74",
+      "Name": "write.callback",
+      "EventTimestamp": "2027-01-02T12:06:53.266Z",
+      "ParentId": "c22c60349630d688",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-2",
+        "Timeout": 300
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmRequest",
+      "EventId": 18,
+      "Id": "28a8bf2a9960ee86",
+      "Name": "write.request",
+      "EventTimestamp": "2027-01-02T12:06:53.297Z",
+      "ParentId": "c22c60349630d688",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmRequest",
+      "EventId": 19,
+      "Id": "28a8bf2a9960ee86",
+      "Name": "write.request",
+      "EventTimestamp": "2027-01-02T12:06:54.648Z",
+      "ParentId": "c22c60349630d688",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 20,
+      "EventTimestamp": "2027-01-02T12:06:54.672Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:06:52.899Z",
+        "EndTimestamp": "2027-01-02T12:06:54.663Z",
+        "RequestId": "a8fc1df1-ce8f-4f8e-927b-f0714030ccb3"
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "MicrovmCallback",
+      "EventId": 21,
+      "Id": "cefadbd4e385ee74",
+      "Name": "write.callback",
+      "EventTimestamp": "2027-01-02T12:06:54.675Z",
+      "ParentId": "c22c60349630d688",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "MicrovmSessionJob",
+      "EventId": 22,
+      "Id": "c22c60349630d688",
+      "Name": "write",
+      "EventTimestamp": "2027-01-02T12:06:54.744Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 23,
+      "Id": "620726cce3cbc8c5",
+      "Name": "pause",
+      "EventTimestamp": "2027-01-02T12:06:54.744Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "WaitStartedDetails": {
+        "Duration": 10,
+        "ScheduledEndTimestamp": "2027-01-02T12:07:04.744Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 24,
+      "EventTimestamp": "2027-01-02T12:06:54.761Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:06:54.712Z",
+        "EndTimestamp": "2027-01-02T12:06:54.758Z",
+        "RequestId": "4661e0ec-1225-44d4-867f-0823db26c714"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 25,
+      "Id": "620726cce3cbc8c5",
+      "Name": "pause",
+      "EventTimestamp": "2027-01-02T12:07:04.744Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "WaitSucceededDetails": {
+        "Duration": 10
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "MicrovmSessionJob",
+      "EventId": 26,
+      "Id": "2db0874cc1843a75",
+      "Name": "read",
+      "EventTimestamp": "2027-01-02T12:07:04.830Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "CallbackStarted",
+      "SubType": "MicrovmCallback",
+      "EventId": 27,
+      "Id": "18e8e1e1b8434524",
+      "Name": "read.callback",
+      "EventTimestamp": "2027-01-02T12:07:04.830Z",
+      "ParentId": "2db0874cc1843a75",
+      "CallbackStartedDetails": {
+        "CallbackId": "callback-3",
+        "Timeout": 300
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmRequest",
+      "EventId": 28,
+      "Id": "3ebfbce991195c75",
+      "Name": "read.request",
+      "EventTimestamp": "2027-01-02T12:07:04.857Z",
+      "ParentId": "2db0874cc1843a75",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmRequest",
+      "EventId": 29,
+      "Id": "3ebfbce991195c75",
+      "Name": "read.request",
+      "EventTimestamp": "2027-01-02T12:07:04.930Z",
+      "ParentId": "2db0874cc1843a75",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "CallbackSucceeded",
+      "SubType": "MicrovmCallback",
+      "EventId": 30,
+      "Id": "18e8e1e1b8434524",
+      "Name": "read.callback",
+      "EventTimestamp": "2027-01-02T12:07:04.941Z",
+      "ParentId": "2db0874cc1843a75",
+      "CallbackSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 31,
+      "EventTimestamp": "2027-01-02T12:07:04.963Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:07:04.781Z",
+        "EndTimestamp": "2027-01-02T12:07:04.959Z",
+        "RequestId": "7dd6e918-2a67-47a6-8774-c0125af46362"
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "MicrovmSessionJob",
+      "EventId": 32,
+      "Id": "2db0874cc1843a75",
+      "Name": "read",
+      "EventTimestamp": "2027-01-02T12:07:05.046Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "MicrovmTerminate",
+      "EventId": 33,
+      "Id": "d9639340c2f0051c",
+      "Name": "pipeline.terminate",
+      "EventTimestamp": "2027-01-02T12:07:05.046Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "MicrovmTerminate",
+      "EventId": 34,
+      "Id": "d9639340c2f0051c",
+      "Name": "pipeline.terminate",
+      "EventTimestamp": "2027-01-02T12:07:05.148Z",
+      "ParentId": "c81e728d9d4c2f63",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "MicrovmSession",
+      "EventId": 35,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "pipeline",
+      "EventTimestamp": "2027-01-02T12:07:05.170Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 36,
+      "EventTimestamp": "2027-01-02T12:07:05.186Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T12:07:05.000Z",
+        "EndTimestamp": "2027-01-02T12:07:05.182Z",
+        "RequestId": "0d7630ea-da61-4aae-a72a-3584fac848d5"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 37,
+      "Id": "8399486a-92c0-39b0-8bf3-06edc343b53a",
+      "Name": "standard-1798891609565",
+      "EventTimestamp": "2027-01-02T12:07:05.186Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

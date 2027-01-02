@@ -1,0 +1,7 @@
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Financial Services (FSI)/FraudDetection/FraudDetection-Lambda/src/index.ts
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Healthcare/PriorAuthorization/src/handlers/coordinator.ts
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Retail/OrderProcessing/lib/lambda/order-processor.ts
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Retail/OrderProcessing/lib/lambda/payment-processor.ts
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Software/AutonomousCodingAgent/orchestrator/src/index.ts
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Software/BedrockBatchInference/batch_orchestrator.py
+.sweep/sources/sample-lambda-durable-functions/Industry Solutions/Software/GitHubRunnersOnMicroVMs/functions/orchestrator/handler.py

@@ -1,0 +1,120 @@
+{
+  "example": "DotnetReplay.cs",
+  "runtime": "csharp",
+  "case": "step-outside",
+  "input": {
+    "mode": "step-outside"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-dotnet-replay:2/durable-execution/step-outside-1798851834821/3dca4b0f-b2c4-3023-8e06-268e9691e569",
+    "DurableExecutionName": "step-outside-1798851834821",
+    "Status": "FAILED",
+    "Version": "2",
+    "StartTimestamp": "2027-01-02T01:03:55.138Z",
+    "EndTimestamp": "2027-01-02T01:04:00.053Z",
+    "Error": {
+      "ErrorMessage": "Card declined",
+      "ErrorType": "System.InvalidOperationException",
+      "StackTrace": [
+        "   at DotnetReplay.Function.<>c.<<Workflow>b__2_0>d.MoveNext() in /home/gunnar/Projects/durable-viz/recording/csharp/DotnetReplay/DotnetReplay.cs:line 50",
+        "--- End of stack trace from previous location ---",
+        "   at Amazon.Lambda.DurableExecution.Internal.StepOperation`1.ExecuteFunc(Int32 attemptNumber, CancellationToken cancellationToken)"
+      ]
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "3dca4b0f-b2c4-3023-8e06-268e9691e569",
+      "Name": "step-outside-1798851834821",
+      "EventTimestamp": "2027-01-02T01:03:55.138Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T01:03:57.727Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T01:03:57.926Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 4,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "settle",
+      "EventTimestamp": "2027-01-02T01:03:57.926Z",
+      "WaitStartedDetails": {
+        "Duration": 2,
+        "ScheduledEndTimestamp": "2027-01-02T01:03:59.926Z"
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 5,
+      "EventTimestamp": "2027-01-02T01:03:58.054Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T01:03:55.193Z",
+        "EndTimestamp": "2027-01-02T01:03:58.050Z",
+        "RequestId": "50e1eb27-32ee-44b3-9bf6-8ba642c283ec"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 6,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "settle",
+      "EventTimestamp": "2027-01-02T01:03:59.926Z",
+      "WaitSucceededDetails": {
+        "Duration": 2
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 7,
+      "EventTimestamp": "2027-01-02T01:04:00.053Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T01:04:00.006Z",
+        "EndTimestamp": "2027-01-02T01:04:00.047Z",
+        "RequestId": "47a4d0ae-643c-41ce-99d6-ec6c1698c535"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 8,
+      "Id": "3dca4b0f-b2c4-3023-8e06-268e9691e569",
+      "Name": "step-outside-1798851834821",
+      "EventTimestamp": "2027-01-02T01:04:00.053Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

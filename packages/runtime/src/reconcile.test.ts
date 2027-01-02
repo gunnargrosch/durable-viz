@@ -19,7 +19,10 @@ interface Fixture {
 
 function sourceFor(example: string): string {
   const extra = resolve(repoDir, 'recording', 'extra', example)
-  return existsSync(extra) ? extra : resolve(repoDir, 'examples', example)
+  if (existsSync(extra)) return extra
+  // Histories recorded from an example that moved to the core test fixtures.
+  const fixture = resolve(repoDir, 'packages', 'core', 'test-fixtures', example)
+  return existsSync(fixture) ? fixture : resolve(repoDir, 'examples', example)
 }
 
 function overlayFor(file: string): { graph: WorkflowGraph; overlay: RunOverlay } {
@@ -56,7 +59,9 @@ describe('reconcile on recorded runs of the examples', () => {
       assert.deepEqual(overlay.unmatched, [], 'should leave no run operation unmatched')
       const statuses = Object.values(overlay.nodes).map((node) => node.status)
       assert.ok(statuses.some((status) => status !== 'notRun'), 'should mark at least one node as run')
-      if (overlay.executionStatus === 'SUCCEEDED') {
+      // Handlers in the member-fails, fail-second and dotnet-replay cases catch a failed operation and carry on, so their runs
+      // succeed with failed nodes.
+      if (overlay.executionStatus === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second') && !file.includes('dotnet-replay')) {
         assert.ok(!statuses.includes('failed'), 'a succeeded run should have no failed nodes')
       }
     })
@@ -100,9 +105,9 @@ describe('reconcile guard clauses', () => {
   const cases: [string, string, boolean | null][] = [
     ['ts-order-workflow.rejected.json', '!approval.approved', true],
     ['ts-order-workflow.approved.json', '!approval.approved', false],
-    ['java-order-processor.approved.json', '!approval.isApproved()', false],
-    ['cs-order-processor.rejected.json', '!approval.Approved', true],
-    ['cs-order-processor.standard.json', '!approval.Approved', null],
+    ['java-order-processor-old.approved.json', '!approval.isApproved()', false],
+    ['cs-order-processor-old.rejected.json', '!approval.Approved', true],
+    ['cs-order-processor-old.standard.json', '!approval.Approved', null],
   ]
   for (const [file, label, returned] of cases) {
     it(`${file}: takes the yes edge to End only when the guard returned`, () => {
@@ -141,6 +146,35 @@ describe('reconcile a guard after a parallel block', () => {
     const touching = graph.edges.filter((edge) => edge.from === skipped.id || edge.to === skipped.id)
     assert.ok(touching.length >= 3)
     for (const edge of touching) assert.ok(!overlay.takenEdges.includes(key(edge)), key(edge))
+  })
+
+  it('should take only the no edge when the run went on past the next condition', () => {
+    // order-1001: The parallel succeeded, so the run went "no" to `event.total > 5000` and on to fulfill-order.
+    const { graph, overlay } = overlayFor('ts-order-parallel-guard.standard.json')
+    const guard = byLabel(graph, 'results.failureCount > 0')
+    const yes = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'yes')
+    const no = graph.edges.find((edge) => edge.from === guard.id && edge.label === 'no')
+    assert.ok(yes && no)
+    assert.ok(!overlay.takenEdges.includes(key(yes)), 'yes edge')
+    assert.ok(overlay.takenEdges.includes(key(no)), 'no edge')
+    const total = byLabel(graph, 'event.total > 5000')
+    const small = graph.edges.find((edge) => edge.from === total.id && edge.label === 'no')
+    assert.ok(small && overlay.takenEdges.includes(key(small)), 'total no edge')
+    assert.equal(overlay.nodes[byLabel(graph, 'send-confirmation').id]?.status, 'succeeded')
+  })
+
+  it('should stop the path at a callback the run is still waiting on', () => {
+    // order-1002: over 5000, so it waits for manager approval. Nothing after the callback has run.
+    const { graph, overlay } = overlayFor('ts-order-parallel-guard.waiting-approval.json')
+    const approval = byLabel(graph, 'manager-approval')
+    assert.equal(overlay.nodes[approval.id]?.status, 'callback')
+    const into = graph.edges.find((edge) => edge.to === approval.id)
+    assert.ok(into && overlay.takenEdges.includes(key(into)), 'edge into the callback')
+    const out = graph.edges.filter((edge) => edge.from === approval.id)
+    assert.ok(out.length > 0)
+    for (const edge of out) assert.ok(!overlay.takenEdges.includes(key(edge)), key(edge))
+    const check = byLabel(graph, '!approval.approved')
+    assert.ok(!overlay.takenEdges.some((edge) => edge.startsWith(`${check.id}->`)), 'edges out of !approval.approved')
   })
 
   it('should keep both edges when nothing after the condition could have run', () => {
@@ -260,7 +294,7 @@ describe('reconcile repeated operations', () => {
   })
 
   it('should match map items to the item branch through a dynamic name', () => {
-    const { graph, overlay } = overlayFor('ts-order-workflow-config.standard.json')
+    const { graph, overlay } = overlayFor('ts-order-workflow-config-old.standard.json')
     assert.equal(overlay.nodes[byLabel(graph, 'process-?').id].runIds.length, 2)
   })
 
@@ -277,16 +311,25 @@ describe('reconcile repeated operations', () => {
 
 describe('reconcile containers', () => {
   it('should mark a FLAT child context and retry block as run when their steps ran', () => {
-    assert.equal(statusOf('ts-order-workflow-config.standard.json', 'isolated-logic'), 'succeeded')
-    assert.equal(statusOf('ts-order-workflow-config.standard.json', 'retry-fulfillment'), 'succeeded')
+    assert.equal(statusOf('ts-order-workflow-config-old.standard.json', 'isolated-logic'), 'succeeded')
+    assert.equal(statusOf('ts-order-workflow-config-old.standard.json', 'retry-fulfillment'), 'succeeded')
+  })
+
+  it('should match the operations of a Rust retry attempt to the retry block (DV-76)', () => {
+    const { graph, overlay } = overlayFor('rs-order-workflow-config.standard.json')
+    assert.equal(overlay.nodes[byLabel(graph, 'retry-payment').id].status, 'succeeded')
+    // One block run, not one more for its attempt-1 context (DV-80).
+    assert.equal(overlay.nodes[byLabel(graph, 'retry-payment').id].runIds.length, 1)
+    assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].status, 'succeeded')
+    assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].runIds.length, 1)
   })
 
   it('should match a C# parallel branch with no durable calls to its placeholder node', () => {
-    assert.equal(statusOf('cs-order-workflow.standard.json', 'check-inventory'), 'succeeded')
+    assert.equal(statusOf('cs-order-workflow-old.standard.json', 'check-inventory'), 'succeeded')
   })
 
   it('should mark everything after a failed invoke as not run', () => {
-    const { graph, overlay } = overlayFor('ts-order-workflow-config.invoke-failed.json')
+    const { graph, overlay } = overlayFor('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(overlay.nodes[byLabel(graph, 'fulfillment-service').id].status, 'failed')
     assert.equal(overlay.nodes[byLabel(graph, 'send-confirmation').id].status, 'notRun')
   })
@@ -310,5 +353,57 @@ describe('reconcile drift', () => {
     assert.equal(overlay.executionStatus, 'RUNNING')
     assert.equal(overlay.nodes[byLabel(graph, 'fulfill-order').id], undefined)
     assert.ok(!Object.values(overlay.nodes).some((node) => node.status === 'notRun'))
+  })
+})
+
+describe('reconcile a try block (DV-38)', () => {
+  const node = (id: string, extra: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, kind: 'step', label: id, ...extra })
+  const nodes: WorkflowNode[] = [
+    node('start', { kind: 'start', label: 'Start' }),
+    node('try', { kind: 'try', label: 'try', bodyCount: 2, catches: [{ label: 'CallbackError', count: 1 }, { label: 'error', count: 0, exits: true }] }),
+    node('a'),
+    node('b'),
+    node('c'),
+    node('after'),
+    node('end', { kind: 'end', label: 'End' }),
+  ]
+  const graph: WorkflowGraph = { name: 'try', nodes, edges: [] }
+  const step = (id: number, name: string, outcome: 'StepSucceeded' | 'StepFailed' | undefined): HistoryEvent[] => [
+    { EventId: id * 2, EventType: 'StepStarted', Id: name, Name: name, SubType: 'Step' },
+    ...(outcome ? [{ EventId: id * 2 + 1, EventType: outcome, Id: name, Name: name, SubType: 'Step' } as HistoryEvent] : []),
+  ]
+  const taken = (events: HistoryEvent[], status: string) => reconcile(graph, foldHistory(events, { Status: status } as ExecutionSummary)).takenEdges.sort()
+
+  it('should take the block and not the error edges when nothing fails', () => {
+    const events = [...step(1, 'a', 'StepSucceeded'), ...step(2, 'b', 'StepSucceeded'), ...step(3, 'after', 'StepSucceeded')]
+    assert.deepEqual(taken(events, 'SUCCEEDED'), ['a->b', 'after->end', 'b->after', 'start->try', 'try->a'])
+  })
+
+  it('should take the error edge into the catch that ran, and not the way on from the operation that failed', () => {
+    const events = [...step(1, 'a', 'StepSucceeded'), ...step(2, 'b', 'StepFailed'), ...step(3, 'c', 'StepSucceeded'), ...step(4, 'after', 'StepSucceeded')]
+    assert.deepEqual(taken(events, 'SUCCEEDED'), ['a->b', 'after->end', 'c->after', 'start->try', 'try->a', 'try->c'])
+  })
+
+  it('should take the error edge of a catch with no durable work when an operation in the block failed', () => {
+    const events = [...step(1, 'a', 'StepFailed')]
+    assert.deepEqual(taken(events, 'FAILED'), ['start->try', 'try->a', 'try->end'])
+  })
+
+  it('should take no error edge while the block is still running', () => {
+    const events = [...step(1, 'a', undefined)]
+    assert.deepEqual(taken(events, 'RUNNING'), ['start->try', 'try->a'])
+  })
+})
+
+describe('reconcile a combinator that fails inside a try (DV-38)', () => {
+  const { graph, overlay } = overlayFor('ts-combinator-failures.member-fails.json')
+  const taken = new Set(overlay.takenEdges)
+  const key = (from: string, to: string) => `${byLabel(graph, from).id}->${byLabel(graph, to).id}`
+
+  it('should take the error edge to the step after the try, not the way on from the combinator members', () => {
+    const tryNode = graph.nodes.find((node) => node.kind === 'try') as WorkflowNode
+    assert.ok(taken.has(`${tryNode.id}->${byLabel(graph, 'record-outcome').id}`))
+    assert.equal(taken.has(key('reserve-stock', 'record-outcome')), false)
+    assert.equal(taken.has(key('hold-payment', 'record-outcome')), false)
   })
 })

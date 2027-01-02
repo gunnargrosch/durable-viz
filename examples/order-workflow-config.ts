@@ -1,16 +1,13 @@
 /**
- * Example durable function with config-level features:
- * - stepSemantics
- * - nestingType on parallel, map, runInChildContext
- * - completionConfig on parallel, map
- * - tenantId on invoke
- * - custom subType labels
+ * Example durable function: order processing with the config options of each operation.
+ *
+ * Run: npx durable-viz examples/order-workflow-config.ts --open
  */
 
 import {
   withDurableExecution,
   withRetry,
-  defaultSerdes,
+  createRetryStrategy,
   NestingType,
   StepSemantics,
   type DurableContext,
@@ -20,7 +17,11 @@ interface OrderEvent {
   orderId: string
   items: string[]
   total: number
-  requireApproval?: boolean
+}
+
+interface ApprovalResult {
+  approved: boolean
+  notes?: string
 }
 
 export const handler = withDurableExecution(async (
@@ -28,92 +29,88 @@ export const handler = withDurableExecution(async (
   context: DurableContext
 ): Promise<Record<string, unknown>> => {
 
-  // Step with AtMostOncePerRetry semantics
+  // Validate the order once per attempt, even when the step is retried
   const order = await context.step('validate-order', async () => {
-    return { ...event, validated: true, timestamp: new Date().toISOString() }
+    return { ...event, validated: true }
   }, { semantics: StepSemantics.AtMostOncePerRetry, subType: 'OrderValidation' })
 
-  // Parallel with FLAT nesting and firstSuccessful completion
-  const results = await context.parallel('prepare-order', [
-    {
-      name: 'check-inventory',
-      func: async (ctx) => {
-        return await ctx.invoke('check-inventory', 'InventoryFunction', {
-          items: order.items,
-        })
-      },
-    },
-    {
-      name: 'reserve-payment',
-      func: async (ctx) => {
-        return await ctx.invoke('reserve-payment', 'PaymentFunction', {
-          total: order.total,
-        })
-      },
-    },
-  ], {
-    nesting: NestingType.FLAT,
-    completionConfig: { minSuccessful: 1 },
-  })
-
-  // Map with FLAT nesting and allCompleted completion
-  const processed = await context.map('batch-process', event.items,
-    async (ctx, item, index) => {
-      return await ctx.step(`process-${item}`, async () => {
-        return { item, processed: true }
+  // Reserve each item, four at a time, and tolerate two failures
+  const reservations = await context.map('reserve-items', order.items,
+    async (ctx, item) => {
+      return await ctx.step('reserve-item', async () => {
+        return { item, reserved: true }
       })
     },
     {
       nesting: NestingType.FLAT,
-      completionConfig: { toleratedFailurePercentage: 100 },
+      completionConfig: { toleratedFailureCount: 2 },
+      maxConcurrency: 4,
     },
   )
 
-  // Invoke with tenant isolation
-  const shipment = await context.invoke('fulfillment-service', 'tenant-fulfillment',
-    {
-      orderId: event.orderId,
-    },
-    {
-      tenantId: 'tenant-abc-123',
-    },
+  // Start fulfillment in another durable function, as a tenant
+  const fulfillment = await context.invoke('start-fulfillment', 'tenant-fulfillment',
+    { orderId: order.orderId },
+    { tenantId: 'tenant-abc-123' },
   )
 
-  // Run in child context with FLAT nesting
-  const childResult = await context.runInChildContext('isolated-logic',
-    async (childCtx) => {
-      return await childCtx.step('inner-step', async () => {
-        return { done: true }
+  // Settle the ledger in a child context that writes no record of its own
+  const settlement = await context.runInChildContext('settlement',
+    async (child) => {
+      return await child.step('close-ledger', async () => {
+        return { closed: true }
       })
     },
+    { virtualContext: true, subType: 'Settlement' },
+  )
+
+  // Poll until the shipment is ready
+  const shipment = await context.waitForCondition('await-shipment',
+    async (state) => ({ polls: state.polls + 1 }),
     {
-      virtualContext: true,
-      subType: 'Settlement',
+      initialState: { polls: 0 },
+      waitStrategy: (state) => state.polls >= 2
+        ? { shouldContinue: false }
+        : { shouldContinue: true, delay: { seconds: 1 } },
     },
   )
 
-  // withRetry using FLAT nesting (standalone function)
-  await context.step('prepare-fulfillment', async () => ({ ready: true }))
+  // Ask a manager to approve, and wait for the answer
+  const [approvalResult, callbackId] = await context.createCallback<ApprovalResult>('manager-approval')
+  await context.step('notify-manager', async () => {
+    context.logger.info('Awaiting approval', { callbackId, orderId: order.orderId })
+  })
+  const approval = await approvalResult
 
-  const fulfilled = await withRetry(context, 'retry-fulfillment',
-    async (ctx, attempt) => {
-      return await ctx.step(`fulfillment-attempt-${attempt}`, async () => {
-        return { attempted: true }
+  // Charge the payment, and run the whole block again when it fails
+  const payment = await withRetry(context, 'retry-payment',
+    async (ctx) => {
+      return await ctx.step('charge-payment', async () => {
+        return { charged: true, total: order.total }
       })
     },
-    {
-      retryStrategy: createRetryStrategy({ maxAttempts: 3 }),
-      wrapWithRunInChildContext: false,
-    },
-  ) as unknown
+    { retryStrategy: createRetryStrategy({ maxAttempts: 3 }) },
+  )
+
+  // Pack the order and create its label at the same time
+  const [packed, label] = await context.promise.all('await-prepare', [
+    context.step('pack-order', async () => ({ packed: true })),
+    context.invoke('create-label', 'ShippingFunction', { orderId: order.orderId }),
+  ])
 
   await context.step('send-confirmation', async () => {
     return { sent: true }
   })
 
-  return { status: 'completed', orderId: event.orderId }
+  return {
+    status: approval.approved ? 'completed' : 'rejected',
+    orderId: order.orderId,
+    reserved: reservations.succeeded().length,
+    fulfillment,
+    settlement,
+    payment,
+    shipment,
+    packed,
+    label,
+  }
 })
-
-function createRetryStrategy(_config: Record<string, unknown>) {
-  return () => ({ shouldRetry: false })
-}

@@ -65,7 +65,7 @@ public class Function
         // Not a durable operation: left alone
         await Task.WhenAll(Task.Run(() => Warm()), Task.Delay(10));
 
-        // Unresolvable: the list is filled in a loop
+        // A list filled in a loop: one dynamic branch of the combinator
         var shipments = new List<Task<string>>();
         foreach (var parcel in order.Parcels)
         {
@@ -74,8 +74,7 @@ public class Function
         await Task.WhenAll(shipments);
 
         // Two durable calls on one line outside a combinator
-        var stamp = ctx.StepAsync(async (_, _) => { await Task.CompletedTask; }, name: "stamp-order"); var audit = ctx.StepAsync(async (_, _) => { await Task.CompletedTask; }, name: "audit-order");
-        await stamp; await audit;
+        await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; }, name: "stamp-order"); await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; }, name: "audit-order");
 
         await ctx.StepAsync(async (_, _) => { await Task.CompletedTask; }, name: "fulfill-order");
         return new OrderResult();

@@ -1,0 +1,52 @@
+{
+ "source": "RDarrylR_lambda-durable-demo",
+ "commit": "cf729c37dc42a58c6808d1dcfd45b20c865a0935",
+ "handlers": {
+  "src/loan_demo.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:validate_application",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "pull_credit_report",
+       "nodes": [
+        "step:pull_credit_report"
+       ]
+      }
+     ]
+    },
+    "step:calculate_risk_score",
+    "condition:line 397",
+    "condition:line 413",
+    "waitForCallback:manager-approval",
+    "condition:line 439",
+    "waitForCallback:fraud-check",
+    "step:generate_loan_offer",
+    "step:disburse_funds",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 397 > condition:line 413 [no]",
+    "condition:line 397 > end:End [yes]",
+    "condition:line 413 > waitForCallback:fraud-check [no]",
+    "condition:line 413 > waitForCallback:manager-approval [yes]",
+    "condition:line 439 > end:End [yes]",
+    "condition:line 439 > waitForCallback:fraud-check [no]",
+    "parallel:parallel > step:pull_credit_report",
+    "start:Start > try:try",
+    "step:calculate_risk_score > condition:line 397",
+    "step:disburse_funds > end:End",
+    "step:generate_loan_offer > step:disburse_funds",
+    "step:pull_credit_report > step:calculate_risk_score",
+    "step:validate_application > parallel:parallel",
+    "try:try > end:End [Exception]",
+    "try:try > step:validate_application",
+    "waitForCallback:fraud-check > step:generate_loan_offer",
+    "waitForCallback:manager-approval > condition:line 439"
+   ]
+  }
+ }
+}

@@ -1,0 +1,178 @@
+{
+  "example": "try-blocks.ts",
+  "runtime": "typescript",
+  "case": "ok",
+  "input": {
+    "mode": "ok"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-try-blocks:1/durable-execution/ok-1798848545156/f31dca5a-970f-3512-81a2-53dcb817c733",
+    "DurableExecutionName": "ok-1798848545156",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.482Z",
+    "EndTimestamp": "2027-01-02T00:09:06.598Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "f31dca5a-970f-3512-81a2-53dcb817c733",
+      "Name": "ok-1798848545156",
+      "EventTimestamp": "2027-01-02T00:09:05.482Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.398Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.398Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.482Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.482Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:06.519Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:06.519Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:06.547Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 9,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:06.547Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 10,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "finish",
+      "EventTimestamp": "2027-01-02T00:09:06.577Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 11,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "finish",
+      "EventTimestamp": "2027-01-02T00:09:06.577Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 12,
+      "EventTimestamp": "2027-01-02T00:09:06.598Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.531Z",
+        "EndTimestamp": "2027-01-02T00:09:06.593Z",
+        "RequestId": "1caef93b-42ba-48bf-a4b4-f568e535b06b"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 13,
+      "Id": "f31dca5a-970f-3512-81a2-53dcb817c733",
+      "Name": "ok-1798848545156",
+      "EventTimestamp": "2027-01-02T00:09:06.598Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

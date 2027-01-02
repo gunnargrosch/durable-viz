@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { renderMermaid } from '@durable-viz/core'
 import { checkSourceDrift } from './drift.js'
 import { foldHistory } from './fold.js'
-import { formatRunText, plainDateTime, runBannerHtml, runTreeToGraph, timeHtml } from './render.js'
+import { formatRunText, plainDateTime, runBannerHtml, runImageLabelRows, runTreeToGraph, timeHtml } from './render.js'
 import type { ExecutionSummary, HistoryEvent, RunTree } from './types.js'
 
 const historiesDir = resolve(import.meta.dirname, '..', 'test-fixtures', 'histories')
@@ -112,5 +112,29 @@ describe('banner dates', () => {
   it('should escape the prefix and keep text it cannot parse', () => {
     assert.equal(timeHtml('soon', '<b> '), '<span data-time="soon" data-time-prefix="&lt;b&gt; ">&lt;b&gt; soon</span>')
     assert.equal(plainDateTime('2026-12-08T13:27:24Z'), '2026-12-08 13:27:24 UTC')
+  })
+})
+
+describe('runImageLabelRows', () => {
+  it('describes the run as the banner does, without times', () => {
+    const run = tree('ts-order-workflow.standard.json')
+    const [summary, ...rest] = runImageLabelRows(run)
+    assert.deepEqual(summary[0], { text: run.name, style: 'strong' })
+    assert.deepEqual(summary[1], { text: 'SUCCEEDED', style: 'status', status: 'SUCCEEDED' })
+    assert.ok(summary.some((item) => /^\d+ invocations?$/.test(item.text)))
+    assert.deepEqual(rest, [])
+  })
+
+  it('adds the error, cut to one line, and the notes that the source may not match', () => {
+    const run = tree('ts-order-workflow.standard.json')
+    run.error = { message: `Card declined\n  at charge (handler.ts:12)\n${'x'.repeat(300)}` }
+    const rows = runImageLabelRows(run, { drift: { changed: true, message: 'handler.ts changed.' }, unmatched: 1 })
+    const error = rows[1][0]
+    assert.equal(error.style, 'error')
+    assert.ok(error.text.startsWith('Card declined at charge (handler.ts:12)'))
+    assert.equal(error.text.length, 160)
+    assert.ok(error.text.endsWith('...'))
+    assert.deepEqual(rows[2], [{ text: 'handler.ts changed.', style: 'warning' }])
+    assert.deepEqual(rows[3], [{ text: '1 operation in this run is not in the source. It is shown under "Not in source".', style: 'warning' }])
   })
 })

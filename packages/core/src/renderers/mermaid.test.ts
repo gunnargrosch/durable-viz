@@ -6,6 +6,7 @@ import { formatDuration, renderMermaid } from './mermaid.js'
 import { buildEdges, loopLabel, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '../graph.js'
 
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
+const fixturesDir = resolve(import.meta.dirname, '../../../..', 'packages/core/test-fixtures')
 
 describe('renderMermaid', () => {
   it('produces valid Mermaid syntax for TypeScript', () => {
@@ -75,17 +76,17 @@ describe('renderMermaid', () => {
   })
 
   it('includes config annotations in labels for TypeScript', () => {
-    const graph = parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation')
-    assert.ok(output.includes('min successful: 1'), 'Should show completion config annotation')
+    assert.ok(output.includes('minSuccessful:1'), 'Should show completion config annotation')
     assert.ok(output.includes('AtMostOncePerRetry'), 'Should show step semantics annotation')
     assert.ok(output.includes('tenant tenant-abc-123'), 'Should show tenant ID annotation')
   })
 
   it('includes config annotations in labels for Python', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation for Python')
@@ -93,7 +94,7 @@ describe('renderMermaid', () => {
   })
 
   it('includes config annotations in labels for Java', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation for Java')
@@ -102,7 +103,7 @@ describe('renderMermaid', () => {
   })
 
   it('includes Rust primitives and max_concurrency annotation', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow.rs'))
+    const graph = parseFile(resolve(fixturesDir, 'rust_order_workflow_old.rs'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('validate-order'), 'Should include the Rust step label')
@@ -112,7 +113,7 @@ describe('renderMermaid', () => {
   })
 
   it('renders Go primitives, subgraphs, and config annotations', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('charge-payment'), 'Should include the Go step label')
@@ -434,5 +435,50 @@ describe('renderMermaid options for printed Mermaid and finished runs', () => {
     assert.match(renderMermaid(graph, { style: 'card', overlay: overlay('FAILED', []) }), dimmed)
     assert.doesNotMatch(renderMermaid(graph, { style: 'card', overlay: overlay('FAILED', into) }), dimmed)
     assert.doesNotMatch(renderMermaid(graph, { style: 'card', overlay: overlay('RUNNING', []) }), dimmed)
+  })
+})
+
+describe('renderMermaid try blocks (DV-38)', () => {
+  const node = (id: string, extra: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, kind: 'step', label: id, ...extra })
+  const nodes: WorkflowNode[] = [
+    node('node_start', { kind: 'start', label: 'Start' }),
+    node('try_1', { kind: 'try', label: 'try', bodyCount: 2, catches: [{ label: 'CallbackError', count: 1 }, { label: 'error', count: 0, exits: true }] }),
+    node('a'),
+    node('b'),
+    node('c'),
+    node('after'),
+    node('node_end', { kind: 'end', label: 'End' }),
+  ]
+  const graph: WorkflowGraph = { name: 'try', nodes, edges: buildEdges(nodes) }
+  const output = renderMermaid(graph, { clicks: false })
+  const lines = output.split('\n').map((line) => line.trim())
+
+  it('should draw the block in a group labelled try, with an on error node at its foot and no node for the try itself', () => {
+    const open = lines.indexOf('subgraph sub_try_1["try"]')
+    assert.ok(open >= 0)
+    assert.deepEqual(lines.slice(open + 1, open + 6), ['a[a]', 'b[b]', 'try_1_error(on error)', 'b ~~~ try_1_error', 'end'])
+    assert.ok(!lines.some((line) => line.startsWith('try_1[')))
+  })
+
+  it('should end the edge into the try at its box and draw the error edges from the on error node', () => {
+    assert.ok(lines.includes('node_start --> sub_try_1'))
+    assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;CallbackError&nbsp;&nbsp;| c'))
+    assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;error&nbsp;&nbsp;| node_end'))
+    assert.ok(lines.includes('b --> after'))
+    assert.ok(lines.includes('c --> after'))
+    assert.ok(!lines.some((line) => line.includes('try_1 --> a')))
+  })
+
+  it('should dim the error edges the run did not take, and the on error node when none was taken, counting the invisible link', () => {
+    const overlay: RunOverlay = {
+      executionArn: 'arn', executionStatus: 'SUCCEEDED', unmatched: [],
+      nodes: { a: { runIds: ['a'], status: 'succeeded', attempts: 1 }, b: { runIds: ['b'], status: 'succeeded', attempts: 1 }, c: { runIds: [], status: 'notRun', attempts: 0 }, after: { runIds: ['after'], status: 'succeeded', attempts: 1 } },
+      takenEdges: ['node_start->try_1', 'try_1->a', 'a->b', 'b->after', 'after->node_end'],
+    }
+    const card = renderMermaid(graph, { style: 'card', overlay, clicks: false }).split('\n').map((line) => line.trim())
+    const links = card.filter((line) => line.includes('-->') || line.includes('-.->') || line.includes('~~~'))
+    const dimmed = card.find((line) => line.startsWith('linkStyle'))?.replace(/^linkStyle (\S+).*/, '$1').split(',').map(Number) ?? []
+    assert.deepEqual(dimmed.map((index) => links[index]).map((line) => line.split(' ')[0]).sort(), ['c', 'try_1_error', 'try_1_error'])
+    assert.ok(card.includes('class try_1_error dv-run-notrun'))
   })
 })

@@ -18,9 +18,11 @@ export const defaultLauncher: Launcher = (spec, done) => {
   else exec(spec.shell, (error, _stdout, stderr) => finish(error, stderr))
 }
 
-/** The command that opens a file in the default browser on this platform. */
+/** The command that opens a file, or an http(s) address, in the default browser on this platform. */
 function launchSpecFor(filePath: string): LaunchSpec {
+  const isUrl = /^https?:\/\//.test(filePath)
   if (isWSL()) {
+    if (isUrl) return { shell: `cmd.exe /c start "" "${filePath}"` }
     const winPath = execSync(`wslpath -w ${JSON.stringify(filePath)}`).toString().trim()
     return { shell: `cmd.exe /c start "" "${winPath}"` }
   }
@@ -30,7 +32,7 @@ function launchSpecFor(filePath: string): LaunchSpec {
 }
 
 /**
- * Ask the OS to open a file in the default browser. The launch is asynchronous, so a failure
+ * Ask the OS to open a file, or an http(s) address, in the default browser. The launch is asynchronous, so a failure
  * (no `xdg-open` on a headless host, a failing launcher) arrives later through `onFailure`.
  * The file is already written, so a failure never throws.
  */

@@ -13,7 +13,7 @@ const fixturesDir = resolve(import.meta.dirname, '..', 'test-fixtures')
 
 describe('OpenTelemetry detection', () => {
   it('detects the TypeScript plugin factory and its mode', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_otel.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-otel-old.ts'))
 
     assert.equal(graph.otel?.mode, 'invocation')
     assert.equal(graph.otel?.workflowSpanName, 'OrderWorkflow')
@@ -23,7 +23,7 @@ describe('OpenTelemetry detection', () => {
   })
 
   it('detects the Python decorator plugin factory and its mode', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_processor_otel.py'))
+    const graph = parseFile(resolve(fixturesDir, 'order_processor_otel_old.py'))
 
     assert.equal(graph.otel?.mode, 'invocation')
     assert.equal(graph.otel?.workflowSpanName, 'Workflow')
@@ -58,6 +58,33 @@ describe('OpenTelemetry detection', () => {
       detectJavaOtel('DurableConfig.builder().withPlugins(createPluginFactory()).build()')?.mode,
       undefined,
     )
+  })
+
+  it('reads the mode of a factory whose config holds a call of its own (DV-77)', () => {
+    const python = detectPythonOtel(`
+@durable_execution(
+    plugins=[create_otel_plugin_factory(OtelPluginConfig(workflow_span_name="OrderWorkflow"), mode="invocation")],
+)
+def handler(event, context): ...
+`)
+    assert.equal(python?.mode, 'invocation')
+    assert.equal(python?.workflowSpanName, 'OrderWorkflow')
+
+    const typescript = detectTypeScriptOtel(`
+withDurableExecution(handler, {
+  plugins: [createOtelPluginFactory({ contextExtractor: makeExtractor(), mode: 'invocation' })],
+})
+`)
+    assert.equal(typescript?.mode, 'invocation')
+
+    const java = detectJavaOtel(`DurableConfig.builder().withPlugins(OtelPlugin.factory(
+      OtelPlugin.Mode.EXECUTION, OtelPluginConfig.builder().workflowSpanName("A").build())).build()`)
+    assert.equal(java?.mode, 'execution')
+    assert.equal(java?.workflowSpanName, 'A')
+
+    const javaInvocation = detectJavaOtel(`DurableConfig.builder().withPlugins(OtelPlugin.factory(
+      OtelPlugin.Mode.INVOCATION, OtelPluginConfig.builder().workflowSpanName("A").build())).build()`)
+    assert.equal(javaInvocation?.mode, 'invocation')
   })
 
   it('follows a relative helper and reports its runtime modes', () => {
@@ -113,7 +140,7 @@ describe('OpenTelemetry detection', () => {
   })
 
   it('renders the expected span tree', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_otel.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-otel-old.ts'))
     const tree = renderOtelTree(graph)
 
     assert.ok(tree)
@@ -126,7 +153,7 @@ describe('OpenTelemetry detection', () => {
   })
 
   it('adds the plugin mode to the Mermaid output without repeating span names', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_otel.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-otel-old.ts'))
     const mermaid = renderMermaid(graph)
 
     assert.match(mermaid, /%% OTel plugin: invocation mode, Workflow span "OrderWorkflow"/)

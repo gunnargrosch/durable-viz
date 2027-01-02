@@ -1,12 +1,13 @@
 import { Command } from 'commander'
 import { resolve, basename } from 'node:path'
 import { writeFileSync, readFileSync } from 'node:fs'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, imageLabel, imageLabelScript, otelModeLabel, parseFile, parseImageLabelKinds, renderMermaid, renderOtelTree, type ImageLabel, type ImageLabelKind, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import type { LoadedRun, SourceDrift } from '@durable-viz/runtime'
 import { version } from '../package.json'
 import { UsageError, getTempDir } from './platform.js'
 import { DEFAULT_PNG_SCALE, exportImage, parseImageOptions, type ImageOptions } from './image.js'
 import { openInBrowser } from './open.js'
+import { checkLiveOptions, hashSignature, startLiveServer, type LiveFrame } from './live.js'
 import { SKILL_TEXT, SKILL_VERSION } from './skill.js'
 import { describeChosenExecution, describeNoExecutions, formatExecutionList, functionArnRegion, parseExecutionRequest, type ExecutionRequest } from './executions.js'
 
@@ -22,7 +23,15 @@ interface RunPage {
 
 type DateFormat = 'locale' | 'iso'
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry): string {
+/** A page that follows its run: The run's signature as the page has it, and the delay before its first read. */
+interface LivePage {
+  since: string
+  delayMs: number
+  /** How long the page waits before it tries again after a failed read. */
+  retryMs: number
+}
+
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage, label?: ImageLabel, labelShow: readonly ImageLabelKind[] = []): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -32,6 +41,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
   const telemetryDetail = telemetry ? `records to ${telemetry.exporters.length ? telemetry.exporters.join(', ') : 'the default exporter'}, no spans` : ''
   const telemetryBadge = telemetry ? `<span class="otel-badge" title="Telemetry plugin: ${telemetryDetail}">Telemetry</span>` : ''
   const otelTab = otelTree ? '<button data-tab="otel">OTel</button>' : ''
+  const labelMenu = label?.parts ? imageLabelMenuHtml(label, labelShow) : ''
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,6 +88,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
     }
     h1 span { color: var(--dv-fg); }
     .otel-badge { display: inline-block; margin-left: 0.6rem; padding: 0.15rem 0.45rem; border: 1px solid var(--dv-chrome-border); border-radius: 999px; color: var(--dv-chrome-text); font-size: 0.7rem; font-weight: 500; white-space: nowrap; }
+    .label-part { border-style: dashed; }
     .controls {
       display: flex;
       gap: 0.5rem;
@@ -93,6 +104,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
       font-size: 0.9rem;
     }
     .controls button:hover { background: var(--dv-chrome-border); }
+    .controls select { background: var(--dv-chrome); border: 1px solid var(--dv-chrome-border); color: var(--dv-fg); padding: 0.3rem 0.4rem; border-radius: 6px; font-size: 0.9rem; cursor: pointer; }
     .controls span { color: var(--dv-chrome-muted); font-size: 0.8rem; }
     .diagram-container {
       flex: 1;
@@ -178,18 +190,19 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
 </head>
 <body>
   <header>
-    <h1>durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</h1>
+    <h1>durable-viz: <span>${title}</span><span id="label-preview"></span>${otelBadge}${telemetryBadge}</h1>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
       <button id="zoom-in">+</button>
       <button id="zoom-fit">Fit</button>
       <button id="toggle-direction">LR</button>
-      <button id="download-png">Save PNG</button>
+      ${labelMenu}<button id="download-png">Save PNG</button>
       <button id="toggle-source">Source</button>
     </div>
   </header>
   ${run?.banner ?? ''}
+  ${live ? '<div class="run-live-error" id="live-error" hidden></div>' : ''}
   <div class="diagram-container" id="container">
     <div class="diagram-wrapper" id="wrapper">
       <pre class="mermaid">
@@ -364,6 +377,51 @@ ${run.panelScript}
       }
       return defaults;
     }
+    ${imageLabelScript()}
+    // The label above the diagram in an exported image: badges and the run, see imageLabel. A live update replaces it.
+    let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
+    // The parts the Label menu adds: file, language or both. --label sets the first choice.
+    let imageLabelShow = ${JSON.stringify(labelShow)};
+    // The chosen parts are shown in the title, in front of the OTel badge, as they'll be in the image.
+    const labelPreview = document.getElementById('label-preview');
+    function showLabelPreview() {
+      if (!labelPreview) return;
+      labelPreview.textContent = '';
+      const parts = (imageLabelData && imageLabelData.parts) || {};
+      for (const kind of ['file', 'language']) {
+        if (imageLabelShow.indexOf(kind) === -1 || !parts[kind]) continue;
+        const pill = document.createElement('span');
+        pill.className = 'otel-badge label-part';
+        pill.title = 'Added above the diagram by Save PNG';
+        pill.textContent = parts[kind];
+        labelPreview.appendChild(pill);
+      }
+    }
+    showLabelPreview();
+    const imageLabelMenu = document.getElementById('image-label');
+    if (imageLabelMenu) imageLabelMenu.onchange = () => { imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; showLabelPreview(); };
+    // The size of an exported image in diagram units: the diagram, the label above it and the padding.
+    function exportBox(svg) {
+      const vb = svg.viewBox.baseVal;
+      const width = vb.width || svg.clientWidth;
+      const height = vb.height || svg.clientHeight;
+      const fontFamily = getComputedStyle(svg).fontFamily;
+      const labelRows = composeImageLabel(imageLabelData, imageLabelShow);
+      const label = imageLabelSize(labelRows, fontFamily);
+      // A label wider than the diagram widens the image, and the diagram stays centered under it.
+      const contentWidth = Math.max(width, label.width);
+      const x = vb.x - (contentWidth - width) / 2 - EXPORT_PADDING;
+      return {
+        x,
+        y: vb.y - EXPORT_PADDING - label.height,
+        width: contentWidth + EXPORT_PADDING * 2,
+        height: height + label.height + EXPORT_PADDING * 2,
+        labelX: x + EXPORT_PADDING,
+        labelY: vb.y - label.height,
+        labelRows,
+        fontFamily,
+      };
+    }
     function serializeWithStyles(svg) {
       const clone = svg.cloneNode(true);
       const originals = [svg, ...svg.querySelectorAll('*')];
@@ -392,25 +450,22 @@ ${run.panelScript}
       // Mermaid embeds a style sheet of its own. Every value that differs from the default is now
       // written on its element, so the sheet has nothing left to add and only brings back what the page overrode.
       clone.querySelectorAll('style').forEach((sheet) => sheet.remove());
-      const vb = svg.viewBox.baseVal;
-      const width = vb.width || svg.clientWidth;
-      const height = vb.height || svg.clientHeight;
-      const fullWidth = width + EXPORT_PADDING * 2;
-      const fullHeight = height + EXPORT_PADDING * 2;
+      const box = exportBox(svg);
       clone.removeAttribute('style');
-      clone.setAttribute('viewBox', (vb.x - EXPORT_PADDING) + ' ' + (vb.y - EXPORT_PADDING) + ' ' + fullWidth + ' ' + fullHeight);
-      clone.setAttribute('width', fullWidth);
-      clone.setAttribute('height', fullHeight);
+      clone.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.width + ' ' + box.height);
+      clone.setAttribute('width', box.width);
+      clone.setAttribute('height', box.height);
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       if (!TRANSPARENT) {
         const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        background.setAttribute('x', vb.x - EXPORT_PADDING);
-        background.setAttribute('y', vb.y - EXPORT_PADDING);
-        background.setAttribute('width', fullWidth);
-        background.setAttribute('height', fullHeight);
+        background.setAttribute('x', box.x);
+        background.setAttribute('y', box.y);
+        background.setAttribute('width', box.width);
+        background.setAttribute('height', box.height);
         background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
         clone.insertBefore(background, clone.firstChild);
       }
+      drawImageLabel(clone, box.labelRows, box.labelX, box.labelY, box.fontFamily);
       return new XMLSerializer().serializeToString(clone);
     }
 
@@ -422,9 +477,7 @@ ${run.panelScript}
         const svg = wrapper.querySelector('svg');
         if (!svg) { reject(new Error('The diagram did not render.')); return; }
         const svgData = serializeWithStyles(svg);
-        const bb = svg.viewBox.baseVal;
-        const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
-        const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
+        const { width: sw, height: sh } = exportBox(svg);
         const pixelScale = Math.min(PNG_SCALE, MAX_CANVAS_SIDE / Math.max(sw, sh));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(sw * pixelScale);
@@ -470,7 +523,7 @@ ${run.panelScript}
     }` : ''}
 
     function getMermaidSource() { return classicRaw; }
-    const jsonSource = document.getElementById('graph-json').textContent;
+    let jsonSource = document.getElementById('graph-json').textContent;
     const otelSource = ${JSON.stringify(otelTree ?? '')};
     const sourcePanel = document.getElementById('source-panel');
     const sourceContent = document.getElementById('source-content');
@@ -492,6 +545,65 @@ ${run.panelScript}
       if (visible) sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
     };
 
+    ${live ? `// Live following: The CLI serves this page and answers /update with the newest drawing. It is swapped in
+    // off screen, so pan, zoom and an open details panel stay, as in the VS Code panel.
+    let liveSince = ${JSON.stringify(live.since)};
+    let liveDelay = ${live.delayMs};
+    let liveRenders = 0;
+    const liveError = document.getElementById('live-error');
+    function showLiveError(message) {
+      liveError.textContent = message ? 'Could not read the run: ' + message + '. Trying again.' : '';
+      liveError.hidden = !message;
+    }
+    async function applyUpdate(update) {
+      imageLabelData = update.imageLabel ?? null;
+      const banner = document.querySelector('.run-banner');
+      if (banner) {
+        banner.outerHTML = update.banner;
+        const details = document.getElementById('execution-details');
+        if (details) details.onclick = () => window.durableVizDetails.show('__execution');
+        window.durableVizDetails.formatTimes();
+      }
+      // Keep the direction the page shows, in case the toggle and the update crossed.
+      const direction = mermaidRaw.startsWith('graph LR') ? 'graph LR' : 'graph TD';
+      mermaidRaw = update.mermaid.replace(/^graph (TD|LR)/, direction);
+      classicRaw = update.classicMermaid.replace(/^graph (TD|LR)/, direction);
+      jsonSource = update.graphJson;
+      if (sourcePanel.classList.contains('visible')) {
+        sourceContent.textContent = activeTab === 'mermaid' ? getMermaidSource() : activeTab === 'otel' ? otelSource : jsonSource;
+      }
+      try {
+        const { svg, bindFunctions } = await mermaid.render('dv-live-' + (++liveRenders), mermaidRaw);
+        const mermaidEl = wrapper.querySelector('.mermaid');
+        mermaidEl.innerHTML = svg;
+        mermaidEl.setAttribute('data-processed', 'true');
+        if (bindFunctions) bindFunctions(mermaidEl);
+      } catch (error) {
+        console.error('durable-viz: live update failed to render', error);
+      }
+      window.durableVizDetails.update(update.details);
+    }
+    async function livePoll() {
+      let next = ${live.retryMs};
+      try {
+        const response = await fetch('/update?since=' + encodeURIComponent(liveSince) + '&delay=' + liveDelay, { cache: 'no-store' });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || 'HTTP ' + response.status);
+        showLiveError('');
+        if (body.changed && body.update) await applyUpdate(body.update);
+        liveSince = body.signature;
+        liveDelay = body.nextDelayMs;
+        next = body.nextDelayMs;
+        // Polling stops with the run. The server has sent the final state, and the CLI ends.
+        if (!body.active) { document.body.dataset.live = 'finished'; return; }
+      } catch (error) {
+        showLiveError(error && error.message || String(error));
+      }
+      setTimeout(livePoll, next);
+    }
+    document.body.dataset.live = 'following';
+    setTimeout(livePoll, liveDelay);` : ''}
+
     setTimeout(() => {
       fitToView();
       wrapper.classList.add('ready');
@@ -507,10 +619,12 @@ interface CliOptions {
   name?: string
   json?: boolean
   open?: boolean
+  live?: boolean
   image?: string
   theme?: string
   scale?: string
   transparent?: boolean
+  label?: string | true
   skill?: boolean
   skillVersion?: boolean
   durableExecutionArn?: string
@@ -522,6 +636,33 @@ interface CliOptions {
   profile?: string
   region?: string
   dateFormat: string
+}
+
+/** The Label menu next to Save PNG: whether the image gets the file name, the language or both. */
+function imageLabelMenuHtml(label: ImageLabel, show: readonly ImageLabelKind[]): string {
+  const choices: Array<[string, string]> = [['', 'No file label'], ['file', 'Label: file name'], ['language', 'Label: language'], ['file,language', 'Label: file and language']]
+  const current = (['file', 'language'] as const).filter((kind) => show.includes(kind)).join(',')
+  const options = choices
+    .filter(([value]) => value.split(',').every((kind) => !kind || label.parts?.[kind as ImageLabelKind]))
+    .map(([value, text]) => `<option value="${value}"${value === current ? ' selected' : ''}>${text}</option>`)
+  return `<select id="image-label" title="What Save PNG adds above the diagram">${options.join('')}</select>\n      `
+}
+
+/**
+ * Read --label. It only changes an image, so it needs --image or --open (whose Save PNG uses it),
+ * and it names the handler file, so it needs one.
+ */
+function parseLabelOption(options: CliOptions, file: string | undefined): ImageLabelKind[] | undefined {
+  if (options.label === undefined) return undefined
+  // A bare --label adds both.
+  const value = options.label === true ? 'file,language' : options.label
+  if (!options.image && !options.open) throw new UsageError('--label only changes an image, so it needs --image or --open.')
+  if (!file) throw new UsageError('--label shows the handler file, so it needs a handler file.')
+  try {
+    return parseImageLabelKinds(value)
+  } catch (error) {
+    throw new UsageError((error as Error).message)
+  }
 }
 
 /** A run from AWS (--durable-execution-arn) or from a saved history file (--history). */
@@ -637,10 +778,12 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
   }
   if (file === '') throw new UsageError('The handler file path is an empty string.')
   const request = parseExecutionRequest(options, file)
+  checkLiveOptions(options)
   const wantsRun = Boolean(options.durableExecutionArn || options.history || request.kind === 'newest')
 
   const image = parseImageOptions(options)
   if (image && options.json) throw new UsageError('--image and --json cannot be used together.')
+  const labelKinds = parseLabelOption(options, file)
   if (request.kind === 'list') {
     await listExecutionsForCli(options, request)
     return
@@ -662,7 +805,8 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
     if (options.open || options.image) {
       const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
       const title = options.name ?? basename(filePath, '.ts')
-      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry), image, options)
+      const label = imageLabel(graph, { filePath })
+      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry, undefined, label, labelKinds), image, options)
     } else {
       // Printed Mermaid goes into Markdown, where click callbacks do nothing.
       console.log(renderMermaid(graph, { direction, clicks: false }))
@@ -671,48 +815,158 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
   }
 
   const runtime = await import('@durable-viz/runtime')
-  const { tree, deployed } = await loadRunForCli(options, request)
+  const loaded = await loadRunForCli(options, request)
+  const { tree, deployed } = loaded
 
-  let graph: WorkflowGraph
-  let overlay: RunOverlay
-  let drift: SourceDrift | undefined
-  let title: string
-  if (file) {
-    const filePath = resolve(file)
-    graph = parseFile(filePath, { name: options.name })
-    overlay = runtime.reconcile(graph, tree)
-    drift = runtime.checkSourceDrift(filePath, deployed)
-    title = options.name ?? basename(filePath)
-  } else {
-    ({ graph, overlay } = runtime.runTreeToGraph(tree))
-    title = options.name ?? tree.name ?? 'execution'
+  // The handler is read once. A followed run is drawn over it again on every read.
+  const filePath = file ? resolve(file) : undefined
+  const fileGraph = filePath ? parseFile(filePath, { name: options.name }) : undefined
+
+  /** The graph, overlay and drift of one read of the run. */
+  const drawRun = (run: LoadedRun) => {
+    let graph: WorkflowGraph
+    let overlay: RunOverlay
+    let drift: SourceDrift | undefined
+    let title: string
+    if (filePath && fileGraph) {
+      graph = fileGraph
+      overlay = runtime.reconcile(graph, run.tree)
+      drift = runtime.checkSourceDrift(filePath, run.deployed)
+      title = options.name ?? basename(filePath)
+    } else {
+      ({ graph, overlay } = runtime.runTreeToGraph(run.tree))
+      title = options.name ?? run.tree.name ?? 'execution'
+    }
+    return { graph, overlay, drift, title }
   }
 
   if (options.json) {
+    const { graph, overlay, drift } = drawRun(loaded)
     console.log(JSON.stringify({ graph, overlay, run: tree, deployed, drift }, null, 2))
     return
   }
   if (options.open || options.image) {
-    const cardMermaid = renderMermaid(graph, { direction, style: 'card', overlay })
-    const classic = renderMermaid(graph, { direction })
-    const runPage: RunPage = {
-      banner: runtime.runBannerHtml(tree, {
-        deployed,
-        drift,
-        unmatched: overlay.unmatched.length,
-        actions: '<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>',
-      }),
-      css: runtime.runBannerCss() + runtime.detailsPanelCss(),
-      panelHtml: runtime.detailsPanelHtml(),
-      panelScript: runtime.detailsPanelScript(),
-      detailsJson: runtime.detailsJson(runtime.overlayDetails(graph, overlay, tree)),
-      dateFormat,
+    /** Everything the page shows of one read of the run. `following` says whether the banner offers Live. */
+    const viewOf = (run: LoadedRun, following: boolean) => {
+      const { graph, overlay, drift, title } = drawRun(run)
+      const status = following
+        ? '<span class="run-live-badge" title="This page reads the run again while it goes, and stops when it finishes">Live</span>'
+        : options.live ? '<span class="run-live-done">Finished, no longer updating</span>' : ''
+      const details = runtime.overlayDetails(graph, overlay, run.tree)
+      const runPage: RunPage = {
+        banner: runtime.runBannerHtml(run.tree, {
+          deployed: run.deployed,
+          drift,
+          unmatched: overlay.unmatched.length,
+          actions: `${status}<button id="execution-details" title="Status, timing and configuration of the execution">Details</button>`,
+        }),
+        css: runtime.runBannerCss() + runtime.detailsPanelCss() + (options.live ? LIVE_CSS : ''),
+        panelHtml: runtime.detailsPanelHtml(),
+        panelScript: runtime.detailsPanelScript(),
+        detailsJson: runtime.detailsJson(details),
+        dateFormat,
+      }
+      const label = imageLabel(graph, {
+        filePath,
+        runRows: runtime.runImageLabelRows(run.tree, { drift, unmatched: overlay.unmatched.length }),
+      })
+      return {
+        graph,
+        title,
+        runPage,
+        details,
+        label,
+        cardMermaid: renderMermaid(graph, { direction, style: 'card', overlay }),
+        classic: renderMermaid(graph, { direction }),
+        graphJson: JSON.stringify({ graph, overlay }, null, 2),
+      }
     }
-    await deliver((imageOptions) => buildHtml(cardMermaid, classic, title, JSON.stringify({ graph, overlay }, null, 2), graph.otel, renderOtelTree(graph), runPage, imageOptions, graph.telemetry), image, options)
+    const pageOf = (view: ReturnType<typeof viewOf>, imageOptions?: ImageOptions, live?: LivePage) =>
+      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live, view.label, labelKinds)
+
+    if (options.live && runtime.isExecutionActive(tree.status)) {
+      await followRun(options, loaded, runtime, (run, following) => {
+        const view = viewOf(run, following)
+        const signature = hashSignature(runtime.runSignature(run.tree))
+        return {
+          signature,
+          active: following,
+          status: run.tree.status,
+          page: pageOf(view, undefined, { since: signature, delayMs: runtime.LIVE_MIN_DELAY_MS, retryMs: runtime.LIVE_MAX_DELAY_MS }),
+          update: { banner: view.runPage.banner, mermaid: view.cardMermaid, classicMermaid: view.classic, graphJson: view.graphJson, details: view.details, imageLabel: view.label ?? null },
+        }
+      })
+      return
+    }
+    if (options.live) console.error(`The run is ${tree.status}, so there is nothing to follow. Drawn once.`)
+    const view = viewOf(loaded, false)
+    await deliver((imageOptions) => pageOf(view, imageOptions), image, options)
     return
   }
-  console.log(runtime.formatRunText(tree, file ? { overlay, graph } : {}))
+  const { graph, overlay, drift } = drawRun(loaded)
+  console.log(runtime.formatRunText(tree, filePath ? { overlay, graph } : {}))
   if (drift?.message) console.log(`\nNote: ${drift.message}`)
+}
+
+const LIVE_CSS = `
+.run-live-badge { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; color: var(--dv-fg); font-weight: 600; }
+.run-live-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #1f6feb; animation: dv-live-pulse 1.6s ease-in-out infinite; }
+.run-live-done { margin-right: 6px; color: var(--dv-muted); }
+.run-live-error { padding: 4px 16px; font-size: 12px; color: #d29922; border-bottom: 1px solid var(--dv-border); flex-shrink: 0; }
+.run-live-error[hidden] { display: none; }
+@keyframes dv-live-pulse { 50% { opacity: 0.25; } }
+`
+
+/**
+ * --open --live: Serve the page of a running execution on 127.0.0.1, open it, and keep it current until the
+ * run finishes or Ctrl-C. Returns when that happens. `frameOf` draws one read of the run.
+ */
+async function followRun(
+  options: CliOptions,
+  first: LoadedRun,
+  runtime: typeof import('@durable-viz/runtime'),
+  frameOf: (run: LoadedRun, following: boolean) => LiveFrame,
+): Promise<void> {
+  const executionArn = first.tree.executionArn
+  const profile = runtime.resolveProfile(options.profile)
+  const region = await runtime.resolveRegion({ region: options.region, profile, executionArn })
+  const client = runtime.createLambdaClient({ profile, region })
+
+  let finish: (outcome: 'finished' | 'stopped') => void = () => {}
+  const outcome = new Promise<'finished' | 'stopped'>((done) => { finish = done })
+  let lastError = ''
+  const server = await startLiveServer({
+    first: frameOf(first, true),
+    refresh: async () => {
+      try {
+        const run = await runtime.loadRun(client, executionArn, { profile })
+        return frameOf(run, runtime.isExecutionActive(run.tree.status))
+      } catch (error) {
+        throw runtime.describeAwsError(error, 'lambda:GetDurableExecution', profile)
+      }
+    },
+    onError: (error) => {
+      // Once per message: the page asks again every 30 seconds.
+      const message = error instanceof Error ? error.message : String(error)
+      if (message !== lastError) console.error(`Warning: could not read the run: ${message}`)
+      lastError = message
+    },
+    onFinished: (frame) => {
+      console.log(`The run finished: ${frame.status}.`)
+      finish('finished')
+    },
+  })
+  process.once('SIGINT', () => finish('stopped'))
+  process.once('SIGTERM', () => finish('stopped'))
+
+  console.log(`Following ${first.tree.name ?? executionArn} at ${server.url}`)
+  console.log('The page updates while the run goes. Press Ctrl-C to stop.')
+  openInBrowser(server.url, (reason) => {
+    console.error(`Warning: could not open a browser (${reason}). Open ${server.url} yourself.`)
+  })
+  const result = await outcome
+  await server.close()
+  if (result === 'stopped') console.log('Stopped following.')
 }
 
 const program = new Command()
@@ -724,10 +978,12 @@ const program = new Command()
   .option('-n, --name <name>', 'Override the workflow name')
   .option('--json', 'Output the raw workflow graph as JSON instead of Mermaid')
   .option('-o, --open', 'Open the diagram in your browser')
+  .option('--live', 'With --open and a deployed run, serve the page on 127.0.0.1 and keep it up to date while the run goes, until it finishes or you press Ctrl-C')
   .option('-i, --image <file>', 'Write the diagram to a .png or .svg file using headless Chrome, Edge or Chromium (set DURABLE_VIZ_BROWSER to pick one)')
   .option('--theme <theme>', 'Colors for --image, light or dark (default: light)')
   .option('--scale <n>', 'Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)')
   .option('--transparent', 'Leave the background out of --image, so it sits on a slide or page of any color')
+  .option('--label [parts]', 'Add the handler file name, its language or both above the diagram in an image: file, language, or both when left out')
   .option('--durable-execution-arn <arn>', 'Show a deployed execution: Over the handler file when one is given, on its own otherwise')
   .option('--history <file>', 'Show an execution from a saved get-durable-execution-history JSON file instead of calling AWS')
   .option('--function <name>', 'Show the newest execution of a durable function, by name or ARN')
@@ -745,6 +1001,7 @@ Examples:
   durable-viz handler.ts --image diagram.png            PNG for slides and documents
   durable-viz handler.ts -d LR --image diagram.svg      wide SVG for web pages
   durable-viz handler.ts --image d.png --theme dark --transparent --scale 2
+  durable-viz handler.py --image d.png --label           file name and language above it
   durable-viz handler.ts --durable-execution-arn <arn> --image run.png
   durable-viz handler.ts --function orders --status FAILED --open
   durable-viz --function orders --list-executions

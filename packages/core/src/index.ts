@@ -7,6 +7,7 @@ export { RustParser } from './parsers/rust.js'
 export { GoParser } from './parsers/go.js'
 export { renderMermaid, formatDuration, type MermaidOptions } from './renderers/mermaid.js'
 export { cardDiagramCss, cardLegendHtml } from './renderers/card-theme.js'
+export { composeImageLabel, imageLabel, imageLabelScript, languageOf, parseImageLabelKinds, IMAGE_LABEL_KINDS, type ImageLabel, type ImageLabelItem, type ImageLabelKind, type ImageLabelOptions } from './renderers/image-label.js'
 export { generateCode, type CodeGenLanguage, type CodeGenOptions } from './renderers/codegen.js'
 export type {
   WorkflowGraph,
