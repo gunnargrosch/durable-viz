@@ -2598,13 +2598,13 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
     ])
   })
 
-  it('draws if (x) break in a case as if (!x) around the rest', () => {
+  it('draws if (x) break in a case as a jump past the switch', () => {
     const graph = parseHandler('typescript_switch', 'breakInCase')
     assert.deepEqual(listNodes(graph), [
       'start: Start',
       "condition: event.kind === 'a'",
       'step: first',
-      'condition: !event.skipRest',
+      'condition: event.skipRest',
       'step: second',
       'step: other',
       'step: finish',
@@ -2614,9 +2614,9 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
       "Start -> event.kind === 'a'",
       "event.kind === 'a' -> first [yes]",
       "event.kind === 'a' -> other [no]",
-      'first -> !event.skipRest',
-      '!event.skipRest -> second [yes]',
-      '!event.skipRest -> finish [no]',
+      'first -> event.skipRest',
+      'event.skipRest -> finish [yes]',
+      'event.skipRest -> second [no]',
       'second -> finish',
       'other -> finish',
       'finish -> End',
@@ -2628,7 +2628,7 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
     assert.deepEqual(listNodes(graph), [
       'start: Start',
       "condition: event.kind === 'a'",
-      'condition: !event.skip',
+      'condition: event.skip',
       'step: work',
       'step: other',
       'step: finish',
@@ -2636,10 +2636,10 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
     ])
     assert.deepEqual(listEdges(graph), [
       "Start -> event.kind === 'a'",
-      "event.kind === 'a' -> !event.skip [yes]",
+      "event.kind === 'a' -> event.skip [yes]",
       "event.kind === 'a' -> other [no]",
-      '!event.skip -> work [yes]',
-      '!event.skip -> finish [no]',
+      'event.skip -> finish [yes]',
+      'event.skip -> work [no]',
       'work -> finish',
       'other -> finish',
       'finish -> End',
@@ -2651,7 +2651,7 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
     assert.deepEqual(listNodes(graph), [
       'start: Start',
       "condition: event.kind === 'a'",
-      'condition: !event.skip',
+      'condition: event.skip',
       'step: work',
       'step: other',
       'step: finish',
@@ -2659,14 +2659,148 @@ describe('TypeScriptParser switch statements (DV-55)', () => {
     ])
     assert.deepEqual(listEdges(graph), [
       "Start -> event.kind === 'a'",
-      "event.kind === 'a' -> !event.skip [yes]",
+      "event.kind === 'a' -> event.skip [yes]",
       "event.kind === 'a' -> other [no]",
-      '!event.skip -> work [yes]',
-      '!event.skip -> finish [no]',
+      'event.skip -> finish [yes]',
+      'event.skip -> work [no]',
       'work -> End',
       'other -> finish',
       'finish -> End',
     ])
+  })
+
+  it('draws a break in an if, an else and a nested block as a jump past the switch', () => {
+    const graph = parseHandler('typescript_switch', 'breakNested')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'step: first',
+      'condition: event.mode === 1',
+      'step: mode-one',
+      'condition: event.stop',
+      'step: mode-one-more',
+      'step: else-work',
+      'condition: event.halt',
+      'step: else-more',
+      'step: rest-of-a',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> first [yes]",
+      "event.kind === 'a' -> other [no]",
+      'first -> event.mode === 1',
+      'event.mode === 1 -> mode-one [yes]',
+      'event.mode === 1 -> else-work [no]',
+      'mode-one -> event.stop',
+      'event.stop -> finish [yes]',
+      'event.stop -> mode-one-more [no]',
+      'mode-one-more -> rest-of-a',
+      'else-work -> event.halt',
+      'event.halt -> finish [yes]',
+      'event.halt -> else-more [no]',
+      'else-more -> rest-of-a',
+      'rest-of-a -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+    const flags = graph.nodes.filter((node) => node.breaksSwitch).map((node) => node.label)
+    assert.deepEqual(flags, ['event.stop', 'event.halt'])
+    assert.deepEqual(graph.nodes.filter((node) => node.breakable).map((node) => node.label), ["event.kind === 'a'"])
+  })
+
+  it('leaves the switch from an else branch with work, inside a loop, and the loop goes on', () => {
+    const graph = parseHandler('typescript_switch', 'breakInElse')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const item of event.items',
+      "condition: item.kind === 'a'",
+      'condition: item.ready',
+      'step: go',
+      'step: wait',
+      'step: after-ready',
+      'step: other',
+      'step: record',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const item of event.items',
+      "loop: const item of event.items -> item.kind === 'a'",
+      'loop: const item of event.items -> End [done]',
+      "item.kind === 'a' -> item.ready [yes]",
+      "item.kind === 'a' -> other [no]",
+      'item.ready -> go [yes]',
+      'item.ready -> wait [no]',
+      'go -> after-ready',
+      'wait -> record [break]',
+      'after-ready -> record',
+      'other -> record',
+      'record -> loop: const item of event.items [next] (back)',
+    ])
+  })
+
+  it('keeps a break in a loop in a case as a loop break', () => {
+    const graph = parseHandler('typescript_switch', 'breakLoopInCase')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'loop: loop: const item of event.items',
+      'step: each',
+      'condition: item.done',
+      'step: after-loop',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> loop: const item of event.items [yes]",
+      "event.kind === 'a' -> other [no]",
+      'loop: const item of event.items -> each',
+      'loop: const item of event.items -> after-loop [done]',
+      'each -> item.done',
+      'item.done -> after-loop [yes]',
+      'item.done -> loop: const item of event.items [no] (back)',
+      'after-loop -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+    assert.equal(graph.nodes.some((node) => node.breaksSwitch || node.breakable), false)
+  })
+
+  it('finds the switch from a later case when the first case returns', () => {
+    const graph = parseHandler('typescript_switch', 'breakAfterReturnCase')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'stop'",
+      'step: stop',
+      "condition: event.kind === 'a'",
+      'step: a',
+      'condition: event.skip',
+      'step: a-more',
+      'step: other',
+      'step: finish',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'stop'",
+      "event.kind === 'stop' -> stop [yes]",
+      "event.kind === 'stop' -> event.kind === 'a' [no]",
+      'stop -> End',
+      "event.kind === 'a' -> a [yes]",
+      "event.kind === 'a' -> other [no]",
+      'a -> event.skip',
+      'event.skip -> finish [yes]',
+      'event.skip -> a-more [no]',
+      'a-more -> finish',
+      'other -> finish',
+      'finish -> End',
+    ])
+    const head = graph.nodes.find((node) => node.breakable)
+    assert.equal(head?.label, "event.kind === 'stop'")
+    assert.equal(head?.thenSkip, 5)
   })
 })
 
@@ -3128,7 +3262,7 @@ describe('TypeScriptParser labeled switch and block (DV-52)', () => {
       'start: Start',
       'condition: event.kind === \'a\'',
       'step: prepare-a',
-      'condition: !event.skip',
+      'condition: event.skip',
       'step: finish-a',
       'condition: event.kind === \'b\'',
       'step: run-b',
@@ -3140,9 +3274,9 @@ describe('TypeScriptParser labeled switch and block (DV-52)', () => {
       'Start -> event.kind === \'a\'',
       'event.kind === \'a\' -> prepare-a [yes]',
       'event.kind === \'a\' -> event.kind === \'b\' [no]',
-      'prepare-a -> !event.skip',
-      '!event.skip -> finish-a [yes]',
-      '!event.skip -> after [no]',
+      'prepare-a -> event.skip',
+      'event.skip -> after [yes]',
+      'event.skip -> finish-a [no]',
       'finish-a -> after',
       'event.kind === \'b\' -> run-b [yes]',
       'event.kind === \'b\' -> run-default [no]',
@@ -3233,11 +3367,124 @@ describe('TypeScriptParser labeled switch and block (DV-52)', () => {
       'event.kind === \'a\' -> run-default [no]',
       'event.retry -> retry-a [yes]',
       'event.retry -> run-a [no]',
-      'retry-a -> after',
+      'retry-a -> after [break]',
       'run-a -> after',
       'run-default -> after',
       'after -> End',
     ])
+  })
+
+  it('draws break label from a loop and an else in a labeled switch', () => {
+    const graph = parseHandler('typescript_labeled_blocks', 'labeledSwitchDeep')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      "condition: event.kind === 'a'",
+      'loop: loop: const item of event.items',
+      'step: each',
+      'condition: item.fatal',
+      'step: after-loop',
+      "condition: event.kind === 'b'",
+      'condition: event.ready',
+      'step: ready',
+      'step: not-ready',
+      'condition: event.giveUp',
+      'step: retry',
+      'step: after-b',
+      'step: other',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      "Start -> event.kind === 'a'",
+      "event.kind === 'a' -> loop: const item of event.items [yes]",
+      "event.kind === 'a' -> event.kind === 'b' [no]",
+      'loop: const item of event.items -> each',
+      'loop: const item of event.items -> after-loop [done]',
+      'each -> item.fatal',
+      'item.fatal -> after [yes]',
+      'item.fatal -> loop: const item of event.items [no] (back)',
+      'after-loop -> after',
+      "event.kind === 'b' -> event.ready [yes]",
+      "event.kind === 'b' -> other [no]",
+      'event.ready -> ready [yes]',
+      'event.ready -> not-ready [no]',
+      'ready -> after-b',
+      'not-ready -> event.giveUp',
+      'event.giveUp -> after [yes]',
+      'event.giveUp -> retry [no]',
+      'retry -> after-b',
+      'after-b -> after',
+      'other -> after',
+      'after -> End',
+    ])
+  })
+
+  it('draws break label from a loop in a labeled block, and leaves the loop too', () => {
+    const graph = parseHandler('typescript_labeled_blocks', 'labeledBlockLoop')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const item of event.items',
+      'step: each',
+      'condition: item.fatal',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const item of event.items',
+      'loop: const item of event.items -> each',
+      'loop: const item of event.items -> after [done]',
+      'each -> item.fatal',
+      'item.fatal -> after [yes]',
+      'item.fatal -> loop: const item of event.items [no] (back)',
+      'after -> End',
+    ])
+    assert.equal(graph.nodes.find((node) => node.kind === 'loop')?.breakable, true)
+  })
+
+  it('draws break label from an else in a labeled block that is one if', () => {
+    const graph = parseHandler('typescript_labeled_blocks', 'labeledBlockElse')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'condition: event.ready',
+      'step: ready',
+      'step: prepare',
+      'condition: event.skip',
+      'step: finish-prepare',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> event.ready',
+      'event.ready -> ready [yes]',
+      'event.ready -> prepare [no]',
+      'ready -> after',
+      'prepare -> event.skip',
+      'event.skip -> after [yes]',
+      'event.skip -> finish-prepare [no]',
+      'finish-prepare -> after',
+      'after -> End',
+    ])
+  })
+
+  it('reads a labeled block of several units with a loop in it, and draws no jump for the break in the loop', () => {
+    const graph = parseHandler('typescript_labeled_blocks', 'labeledBlockSeveral')
+    assert.deepEqual(listNodes(graph), [
+      'start: Start',
+      'loop: loop: const item of event.items',
+      'step: each',
+      'step: more',
+      'step: after',
+      'end: End',
+    ])
+    assert.deepEqual(listEdges(graph), [
+      'Start -> loop: const item of event.items',
+      'loop: const item of event.items -> each',
+      'loop: const item of event.items -> more [done]',
+      'each -> loop: const item of event.items [next] (back)',
+      'more -> after',
+      'after -> End',
+    ])
+    assert.equal(graph.nodes.some((node) => node.breaksSwitch || node.breakable), false)
   })
 })
 

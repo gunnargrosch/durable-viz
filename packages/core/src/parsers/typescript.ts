@@ -1121,12 +1121,18 @@ function isForEachCallback(fn: Node | undefined): boolean {
   return Node.isPropertyAccessExpression(callee) && callee.getName() === 'forEach'
 }
 
+/** Labeled blocks whose `break label` is drawn as a jump past the block (DV-52), while they are being read. */
+const breakableBlocks = new Set<Node>()
+
 /**
  * `continue` or `break` that jumps a loop: unlabeled, or labeled (`depth` is how many loops out the
- * labeled loop is, 0 for the innermost, DV-52), and for `break` not inside a `switch` that sits within the loop
- * (that break leaves the switch). A `return` with no value in a `forEach` callback counts as `continue`.
+ * labeled loop is, 0 for the innermost, DV-52). A `break` that leaves a `switch` (plain, or naming the
+ * labeled switch or a labeled block being read as breakable) has `leavesSwitch`: the graph sends it past
+ * the whole chain, from any depth in the case and out of any loop between (DV-55). It is drawn when no other
+ * `switch` or breakable block sits between the break and its target. A `return` with no value in a
+ * `forEach` callback counts as `continue`.
  */
-function loopJumpOf(statement: Node | undefined): { jump: 'continue' | 'break'; depth: number } | undefined {
+function loopJumpOf(statement: Node | undefined): { jump: 'continue' | 'break'; depth: number; leavesSwitch?: boolean } | undefined {
   if (!statement) return undefined
   const kind = statement.getKind()
   if (kind === SyntaxKind.ReturnStatement) {
@@ -1142,18 +1148,26 @@ function loopJumpOf(statement: Node | undefined): { jump: 'continue' | 'break'; 
   const label = (statement as ContinueStatement | BreakStatement).getLabel()?.getText()
   const isBreak = kind === SyntaxKind.BreakStatement
   let loops = 0
+  // Another switch or breakable block between the break and its target: the graph would pick that one.
+  let between = false
+  const breakable = (node: Node) => node.getKind() === SyntaxKind.SwitchStatement || breakableBlocks.has(node)
   for (let parent = statement.getParent(); parent; parent = parent.getParent()) {
     if (label !== undefined) {
       if (Node.isLabeledStatement(parent) && parent.getLabel().getText() === label) {
+        const target = parent.getStatement()
         // The loops passed before the label, less the labeled loop itself, are how many loops out it goes.
-        return loops >= 1 && LOOP_KINDS.has(parent.getStatement().getKind())
-          ? { jump: isBreak ? 'break' : 'continue', depth: loops - 1 }
-          : undefined
+        if (LOOP_KINDS.has(target.getKind())) {
+          return loops >= 1 ? { jump: isBreak ? 'break' : 'continue', depth: loops - 1 } : undefined
+        }
+        return isBreak && !between && breakable(target) ? { jump: 'break', depth: 0, leavesSwitch: true } : undefined
       }
+      if (isBreak && breakable(parent) && labelOf(parent) !== label) between = true
     } else if (LOOP_KINDS.has(parent.getKind())) {
       return { jump: isBreak ? 'break' : 'continue', depth: 0 }
     } else if (isBreak && parent.getKind() === SyntaxKind.SwitchStatement) {
-      return undefined
+      return !between ? { jump: 'break', depth: 0, leavesSwitch: true } : undefined
+    } else if (isBreak && breakableBlocks.has(parent)) {
+      between = true
     }
     if (LOOP_KINDS.has(parent.getKind())) loops++
     if (Node.isFunctionLikeDeclaration(parent) || Node.isArrowFunction(parent) || Node.isFunctionExpression(parent)) return undefined
@@ -1167,14 +1181,18 @@ interface BranchEnd {
   throws: boolean
   /** For a labeled `continue` or `break` of an outer loop, how many loops out (DV-52). */
   depth?: number
+  /** The `break` leaves the innermost `switch` or labeled block, not a loop (DV-55, DV-52). */
+  leavesSwitch?: boolean
 }
 
 /** How a list of statements ends, or undefined when it ends with none of `return`, `throw`, `continue` and `break`. */
-function endOfStatements(statements: Node[]): BranchEnd | undefined {
+function endOfStatements(statements: Node[], caseEnd = false): BranchEnd | undefined {
   const last = statements[statements.length - 1]
   if (!last) return undefined
   const jump = loopJumpOf(last)
-  if (jump) return { end: jump.jump, throws: false, ...(jump.depth > 0 ? { depth: jump.depth } : {}) }
+  // A `break` that ends a switch case rejoins after the switch like any case: no jump to draw.
+  if (jump?.leavesSwitch && caseEnd) return undefined
+  if (jump) return { end: jump.jump, throws: false, ...(jump.depth > 0 ? { depth: jump.depth } : {}), ...(jump.leavesSwitch ? { leavesSwitch: true } : {}) }
   if (Node.isReturnStatement(last)) return { end: 'exit', throws: false }
   if (Node.isThrowStatement(last)) return { end: 'exit', throws: true }
   return undefined
@@ -1231,6 +1249,24 @@ function labelOf(statement: Node): string | undefined {
 }
 
 /**
+ * Whether a labeled block with a `break label` in it is one statement that is drawn as one unit: a loop,
+ * a try, or an `if` whose first branch isn't only a jump, so its first node can be `breakable` (DV-52).
+ */
+function oneUnitBlock(block: Node, label: string | undefined): boolean {
+  if (!Node.isBlock(block) || label === undefined) return false
+  if (!block.getDescendantsOfKind(SyntaxKind.BreakStatement).some((b) => b.getLabel()?.getText() === label)) return false
+  let list = block.getStatements()
+  while (list.length === 1 && Node.isBlock(list[0])) list = (list[0] as Block).getStatements()
+  if (list.length !== 1) return false
+  const only = list[0]
+  if (LOOP_KINDS.has(only.getKind()) || Node.isTryStatement(only)) return true
+  if (!Node.isIfStatement(only)) return false
+  const then = only.getThenStatement()
+  const first = Node.isBlock(then) ? then.getStatements() : [then]
+  return first.length > 1 || !(Node.isBreakStatement(first[0]) || Node.isContinueStatement(first[0]) || Node.isReturnStatement(first[0]) || Node.isThrowStatement(first[0]))
+}
+
+/**
  * The statements of an `if (x) { ...; break }` with no else whose `break` leaves the enclosing `switch` or
  * labeled block (`label`, or a plain `break` when `plainBreak` is set), without the break. Otherwise undefined.
  */
@@ -1246,9 +1282,10 @@ function leavingIf(node: Node, label: string | undefined, plainBreak: boolean): 
 }
 
 /**
- * Read statements of a `switch` case or a labeled block in which an `if (x) { ...; break }` leaves the
- * statement (DV-55, DV-52). What follows that `if` runs only when `x` is false: it is the "no" side, or
- * for a guard with no durable work the "yes" side of `!x`. Read again for any later such `if`.
+ * Read the statements of a labeled block of several units in which an `if (x) { ...; break label }` leaves
+ * the block (DV-52). What follows that `if` runs only when `x` is false: it is the "no" side, or for a
+ * guard with no durable work the "yes" side of `!x`. Read again for any later such `if`. Breaks in a
+ * `switch` and in a block that is one unit use the shared jump instead (`breaksSwitch`, DV-55).
  */
 function readLeavingGuards(
   statements: Node[],
@@ -1293,8 +1330,6 @@ function readSwitch(
   const pre = extractClause([statement.getExpression()]).nodes
   const inSource: Array<{ entry: Clause; statements: Node[] }> = []
 
-  const switchLabel = labelOf(statement)
-  const caseNodes = (statements: Node[]) => readLeavingGuards(statements, switchLabel, true, extractClause)
   for (const clause of statement.getClauses()) {
     if (Node.isCaseClause(clause)) labels.push(`${subject} === ${conditionLabel(clause.getExpression())}`)
     else hasDefault = true
@@ -1303,13 +1338,11 @@ function readSwitch(
     if (statements.length === 1 && Node.isBlock(statements[0])) statements = statements[0].getStatements()
     if (statements.length === 0 && clause !== statement.getClauses()[statement.getClauses().length - 1]) continue
     const isDefault = Node.isDefaultClause(clause) || hasDefault
-    const read = caseNodes(statements)
     const entry: Clause = {
       kind: isDefault ? 'else' : chain.some((c) => c.kind !== 'else') ? 'elseif' : 'if',
       ...(isDefault ? {} : { condition: labels.join(' or ') }),
-      nodes: read.nodes,
-      // With a break guard in it the case's ends are marked inside, so the "break" side isn't read as a return.
-      end: read.guarded ? undefined : endOfStatements(statements),
+      nodes: extractClause(statements).nodes,
+      end: endOfStatements(statements, true),
       line: lineOf(clause),
     }
     labels = []
@@ -1346,6 +1379,43 @@ function readSwitch(
 }
 
 /**
+ * `markRangeEnd` for a branch end. A `break` that leaves a switch or labeled block also gets `breaksSwitch`
+ * on every node it marks, so the graph sends it past the chain, not to a loop (DV-55). A catch clause with no
+ * durable work can't carry it (`TryCatch` has no such flag): its jump is dropped.
+ */
+function markEnd(list: WorkflowNode[], end: BranchEnd): void {
+  if (!end.leavesSwitch) {
+    markRangeEnd(list, end.end, end.throws, end.depth)
+    return
+  }
+  const before = new Map<object, string | undefined>()
+  const jumps = (target: { loopJump?: string; elseJump?: string; doneJump?: string }) => `${target.loopJump}|${target.elseJump}|${target.doneJump}`
+  for (const node of list) {
+    before.set(node, jumps(node))
+    for (const clause of node.catches ?? []) before.set(clause, jumps(clause))
+  }
+  markRangeEnd(list, end.end, end.throws, end.depth)
+  for (const node of list) {
+    if (jumps(node) !== before.get(node)) node.breaksSwitch = true
+    for (const clause of node.catches ?? []) if (jumps(clause) !== before.get(clause)) delete clause.loopJump
+  }
+}
+
+/**
+ * Mark the head of a switch drawn as a chain as `breakable` when a `break` inside it leaves it: the first
+ * condition with work, whose unit has to cover the rest of the chain (DV-55).
+ */
+function markBreakable(flat: WorkflowNode[]): void {
+  if (!flat.some((node) => node.breaksSwitch)) return
+  const at = flat.findIndex((node) => node.kind === 'condition' && !node.thenExits)
+  if (at < 0) return
+  const head = flat[at]
+  head.breakable = true
+  const rest = flat.length - 1 - at - (head.thenCount ?? 1)
+  if (rest > (head.thenSkip ?? 0)) head.thenSkip = rest
+}
+
+/**
  * Turn a clause chain into flat nodes. A condition node is followed by its
  * body. A body that does not return skips the later clauses via `thenSkip`, so
  * it rejoins the flow after the last one. An `else` body is plain nodes after
@@ -1376,6 +1446,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
           thenExits: true,
           ...(end.end !== 'exit' ? { loopJump: end.end } : {}),
           ...(end.end !== 'exit' && end.depth ? { jumpDepth: end.depth } : {}),
+          ...(end.leavesSwitch ? { breaksSwitch: true } : {}),
           ...(end.throws ? { throws: true } : {}),
           sourceLine: clause.line,
         },
@@ -1424,7 +1495,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
     out.push(...segment.pre)
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
-    if (segment.end && segment.nodes.length > 0) markRangeEnd(segment.nodes, segment.end.end, segment.end.throws, segment.end.depth)
+    if (segment.end && segment.nodes.length > 0) markEnd(segment.nodes, segment.end)
   })
   if (elseEnd) {
     const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
@@ -1434,6 +1505,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
         if (elseEnd.throws) lastCond.elseThrows = true
       } else {
         lastCond.elseJump = elseEnd.end
+        if (elseEnd.leavesSwitch) lastCond.breaksSwitch = true
         // One depth serves the guard's own jump and its else; a guard with a different depth on each side keeps the first.
         if (elseEnd.depth && lastCond.jumpDepth === undefined) lastCond.jumpDepth = elseEnd.depth
       }
@@ -1768,13 +1840,41 @@ function extractFromBlock(
       continue
     }
 
-    // `blk: { ... if (x) break blk ... }`: what follows the `if` runs only when `x` is false (DV-52)
+    // `blk: { ... break blk ... }`: a `break blk` at any depth leaves the block (DV-52). It is drawn with the
+    // shared jump when the block is one statement that becomes one unit whose first node can be `breakable`.
+    // For a block of several units that would need the jump to span them (see the DV-52 log); its direct
+    // `if (x) break blk` guards are rewritten instead: what follows one runs only when `x` is false.
     if (Node.isBlock(stmt) && Node.isLabeledStatement(stmt.getParent())) {
-      const read = readLeavingGuards(stmt.getStatements(), labelOf(stmt), false, extractClause)
-      if (read.guarded) {
-        nodes.push(...read.nodes)
+      const label = labelOf(stmt)
+      if (oneUnitBlock(stmt, label)) {
+        breakableBlocks.add(stmt)
+        let block: WorkflowNode[]
+        try {
+          block = extractClause(stmt.getStatements()).nodes
+        } finally {
+          breakableBlocks.delete(stmt)
+        }
+        const head = block.find((node) => (node.kind === 'condition' && !node.thenExits) || node.kind === 'loop' || node.kind === 'try')
+        if (head) {
+          head.breakable = true
+          // A condition's unit has to cover the later clauses, even when its own branch ends the run.
+          if (head.kind === 'condition') {
+            const rest = block.length - 1 - block.indexOf(head) - (head.thenCount ?? 1)
+            if (rest > (head.thenSkip ?? 0)) head.thenSkip = rest
+          }
+        }
+        nodes.push(...block)
         continue
       }
+      const read = readLeavingGuards(stmt.getStatements(), label, false, extractClause)
+      nodes.push(...(read.guarded ? read.nodes : extractClause(stmt.getStatements()).nodes))
+      continue
+    }
+
+    // A bare `{ ... }` block: its statements are read as they are, so the `if`s and `break`s in it count.
+    if (Node.isBlock(stmt)) {
+      nodes.push(...extractClause(stmt.getStatements()).nodes)
+      continue
     }
 
     // if / else if / else chains are read as one unit
@@ -1790,7 +1890,14 @@ function extractFromBlock(
     if (Node.isSwitchStatement(stmt)) {
       const clauses = readSwitch(stmt, extractClause)
       if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.end))) {
-        nodes.push(...emitClauseChain(clauses))
+        const chain = emitClauseChain(clauses)
+        // Only `if (x) break` guards and the conditions around them: no work, nothing that ends the run or
+        // jumps elsewhere, so both sides of every condition go the same way. Nothing to draw.
+        const onlyBreaks = chain.every((node) => node.kind === 'condition' && !node.exits && !node.elseReturns && !node.elseJump
+          && (node.thenExits ? node.breaksSwitch === true : true))
+        if (onlyBreaks) continue
+        markBreakable(chain)
+        nodes.push(...chain)
         for (const clause of clauses) {
           const target = clause.fallsInto?.nodes[0]
           const last = clause.nodes[clause.nodes.length - 1]
@@ -1833,19 +1940,19 @@ function extractFromBlock(
       // A finally that ends with `return` or `throw` overrides the path: its last unit ends the run on every path.
       const finallyEnds = finallyBlock && finallyNodes.length > 0 ? endOfBody(finallyBlock) : undefined
       const markFinally = () => {
-        if (finallyEnds) markRangeEnd(finallyNodes, finallyEnds.end, finallyEnds.throws, finallyEnds.depth)
+        if (finallyEnds) markEnd(finallyNodes, finallyEnds)
       }
 
       if (tryNodes.length > 0 && catchClause && catchBlock) {
         // Any operation in the try block can fail into the catch (DV-38): a try node groups the block.
-        if (tryEnds) markRangeEnd(tryNodes, tryEnds.end, tryEnds.throws, tryEnds.depth)
+        if (tryEnds) markEnd(tryNodes, tryEnds)
         const clause: TryCatch = { label: 'error', count: catchNodes.length, sourceLine: lineOf(catchClause) }
         if (catchEnds) {
-          if (catchNodes.length > 0) markRangeEnd(catchNodes, catchEnds.end, catchEnds.throws, catchEnds.depth)
+          if (catchNodes.length > 0) markEnd(catchNodes, catchEnds)
           else if (catchEnds.end === 'exit') {
             clause.exits = true
             if (catchEnds.throws) clause.throws = true
-          } else {
+          } else if (!catchEnds.leavesSwitch) {
             clause.loopJump = catchEnds.end
             if (catchEnds.depth) clause.jumpDepth = catchEnds.depth
           }
@@ -1866,7 +1973,7 @@ function extractFromBlock(
         // clause carries it. One at the very end needs nothing, the block runs on into the finally block.
         const leaves = tryNodes.some((node) => node.exits || node.thenExits || node.elseReturns)
         if (finallyNodes.length > 0 && leaves) {
-          if (tryEnds) markRangeEnd(tryNodes, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          if (tryEnds) markEnd(tryNodes, tryEnds)
           markFinally()
           nodes.push({
             id: nextId('try'),
@@ -1880,7 +1987,7 @@ function extractFromBlock(
         } else {
           const flat = [...tryNodes, ...finallyNodes]
           if (finallyEnds) markFinally()
-          else if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
+          else if (tryEnds) markEnd(flat, tryEnds)
           nodes.push(...flat)
         }
       } else if (catchClause && catchBlock && catchNodes.length > 0) {
@@ -1898,6 +2005,7 @@ function extractFromBlock(
               if (tryEnds.throws) cond.elseThrows = true
             } else {
               cond.elseJump = tryEnds.end
+              if (tryEnds.leavesSwitch) cond.breaksSwitch = true
               if (tryEnds.depth) cond.jumpDepth = tryEnds.depth
             }
           }

@@ -97,7 +97,15 @@ export interface WorkflowNode {
    * (`breaksSwitch` on the jumping node) leaves it (DV-55).
    */
   breakable?: boolean
-  /** A `break` on this node leaves the innermost enclosing `switch` (a `breakable` chain), not a loop (DV-55). */
+  /**
+   * With `breakable`, how many flat nodes after this one the breakable region covers, for a labeled
+   * block of several units. Without it, the region is this node's unit (DV-52).
+   */
+  breakSpan?: number
+  /**
+   * A `break` on this node leaves an enclosing `switch` or labeled block (a `breakable` region), not a
+   * loop (DV-55). With `jumpDepth`, it leaves that many more breakable regions out (DV-52).
+   */
   breaksSwitch?: boolean
   /** For loop nodes, whether the run ends when the loop is done (the branch it closes returns or throws, DV-48). */
   doneExits?: boolean
@@ -243,6 +251,8 @@ export interface TryCatch {
   throws?: boolean
   /** For a clause with no durable work that continues or breaks an outer loop, how many loops out (DV-52). */
   jumpDepth?: number
+  /** For a clause with no durable work that ends with a `break` of a switch or labeled block (DV-55). */
+  breaksSwitch?: boolean
   /** Source line of the clause. */
   sourceLine?: number
 }
@@ -662,15 +672,20 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     return flowAfter(bodyEnd, loop)
   }
 
-  const jumpTarget = (index: number, jump: 'continue' | 'break', depth = 0): { target: WorkflowNode; back: boolean } | undefined => {
-    if (jump === 'break' && nodes[index]?.breaksSwitch) {
-      // Leave the innermost switch around this node: go where the whole chain goes on to.
+  const jumpTarget = (index: number, jump: 'continue' | 'break', depth = 0, breaksSwitch?: boolean): { target: WorkflowNode; back: boolean } | undefined => {
+    if (jump === 'break' && (breaksSwitch ?? nodes[index]?.breaksSwitch)) {
+      // Leave the breakable region around this node (a switch or a labeled block), or `depth` more
+      // out: go where the whole region goes on to.
+      const regionEnd = (k: number) => nodes[k].breakSpan !== undefined ? Math.min(k + (nodes[k].breakSpan as number), nodes.length - 1) : unitEnd(nodes, k)
       let head = -1
+      let levels = depth
       for (let k = index - 1; k >= 0; k--) {
-        if (nodes[k].breakable && unitEnd(nodes, k) >= index) { head = k; break }
+        if (!nodes[k].breakable || regionEnd(k) < index) continue
+        if (levels === 0) { head = k; break }
+        levels--
       }
       if (head >= 0) {
-        const last = jumpFrom(unitEnd(nodes, head), head)
+        const last = jumpFrom(regionEnd(head), head)
         return flowAfter(last, head) ?? (endNode ? { target: endNode, back: false } : undefined)
       }
     }
@@ -820,8 +835,8 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       for (const clause of current.catches ?? []) {
         if (clause.count > 0) {
           edges.push({ from: current.id, to: nodes[start].id, label: clause.label })
-        } else if (clause.loopJump && jumpTarget(i, clause.loopJump, clause.jumpDepth)) {
-          pushFlowEdge(current, jumpTarget(i, clause.loopJump, clause.jumpDepth), clause.label)
+        } else if (clause.loopJump && jumpTarget(i, clause.loopJump, clause.jumpDepth, clause.breaksSwitch)) {
+          pushFlowEdge(current, jumpTarget(i, clause.loopJump, clause.jumpDepth, clause.breaksSwitch), clause.label)
         } else if (clause.exits || (thenTerminals.has(end) && !endsLoopInsideBranch(end))) {
           // The catch rethrows or returns, or the try ends a branch that returns. A rethrow inside an
           // outer try block goes to that try's catches.

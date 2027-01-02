@@ -492,3 +492,17 @@ describe('a break out of a switch drawn as a condition chain (DV-55)', () => {
     assert.ok(edges.includes('x>work:no'))
   })
 })
+
+describe('a break out of a labeled block of several units (DV-52)', () => {
+  it('should go past the whole block, or one region further out with jumpDepth', () => {
+    const guard = makeNode('x', 'condition', { thenExits: true, loopJump: 'break', breaksSwitch: true })
+    const head = loopNode('loop', 2)
+    Object.assign(head, { breakable: true, breakSpan: 3 })
+    const nodes = [start, head, guard, makeNode('a'), makeNode('more'), makeNode('tail'), end]
+    assert.ok(describeEdges(buildEdges(nodes)).includes('x>tail:yes'))
+    const outer = makeNode('sw', 'condition', { thenCount: 2, thenSkip: 1, breakable: true })
+    const inner = makeNode('inner', 'condition', { thenCount: 1, breakable: true })
+    const deep = makeNode('b', 'step', { exits: true, loopJump: 'break', breaksSwitch: true, jumpDepth: 1 })
+    assert.ok(describeEdges(buildEdges([start, outer, inner, deep, makeNode('other'), makeNode('tail'), end])).includes('b>tail:break'))
+  })
+})

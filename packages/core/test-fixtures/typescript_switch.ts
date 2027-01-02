@@ -121,4 +121,80 @@ async function returnAfterBreakGuard(event: any, context: DurableContext) {
   await context.step('finish', async () => 3)
 }
 
+// DV-55: a `break` at any depth in a case leaves the switch: in an if, an else, a nested block, with more of the case after it.
+async function breakNested(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'a':
+      await context.step('first', async () => 1)
+      if (event.mode === 1) {
+        await context.step('mode-one', async () => 2)
+        if (event.stop) break
+        await context.step('mode-one-more', async () => 3)
+      } else {
+        {
+          await context.step('else-work', async () => 4)
+          if (event.halt) break
+        }
+        await context.step('else-more', async () => 5)
+      }
+      await context.step('rest-of-a', async () => 6)
+      break
+    default:
+      await context.step('other', async () => 7)
+  }
+  await context.step('finish', async () => 8)
+}
+
+// A break in an else branch with work, and a switch that is the first thing in a loop body.
+async function breakInElse(event: any, context: DurableContext) {
+  for (const item of event.items) {
+    switch (item.kind) {
+      case 'a':
+        if (item.ready) {
+          await context.step('go', async () => item)
+        } else {
+          await context.step('wait', async () => item)
+          break
+        }
+        await context.step('after-ready', async () => item)
+        break
+      default:
+        await context.step('other', async () => item)
+    }
+    await context.step('record', async () => item)
+  }
+}
+
+// A break inside a loop inside the case leaves the loop; a break in a case's first branch leaves the switch.
+async function breakLoopInCase(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'a':
+      for (const item of event.items) {
+        await context.step('each', async () => item)
+        if (item.done) break
+      }
+      await context.step('after-loop', async () => 1)
+      break
+    default:
+      await context.step('other', async () => 2)
+  }
+  await context.step('finish', async () => 3)
+}
+
+// The first case returns: the later cases still belong to the switch's unit.
+async function breakAfterReturnCase(event: any, context: DurableContext) {
+  switch (event.kind) {
+    case 'stop':
+      return await context.step('stop', async () => 1)
+    case 'a':
+      await context.step('a', async () => 2)
+      if (event.skip) break
+      await context.step('a-more', async () => 3)
+      break
+    default:
+      await context.step('other', async () => 4)
+  }
+  await context.step('finish', async () => 5)
+}
+
 export const handler = withDurableExecution(plainSwitch)
