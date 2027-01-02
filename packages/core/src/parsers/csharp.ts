@@ -314,6 +314,8 @@ function lastStatementStart(masked: string): number {
  */
 interface CSharpScope extends LoopScope {
   inSwitch?: boolean
+  /** The switch is not in a loop, so a `continue` or `break` here jumps to no loop. The scope only tells a section from other code. */
+  noLoop?: boolean
   /** The block is the body of a `ForEach` callback, where a `return` ends one pass of the loop. */
   endsPass?: boolean
 }
@@ -334,8 +336,20 @@ function branchEnd(masked: string, scope: LoopScope | undefined): BranchEnd | un
   if (/^throw\b/.test(text)) return { kind: 'exit', throws: true }
   if (!scope) return undefined
   const jump = /^(continue|break)\s*;?\s*$/.exec(text)?.[1] as 'continue' | 'break' | undefined
-  if (!jump || (jump === 'break' && (scope as CSharpScope).inSwitch)) return undefined
+  if (!jump || (scope as CSharpScope).noLoop || (jump === 'break' && (scope as CSharpScope).inSwitch)) return undefined
   return { kind: jump, throws: false }
+}
+
+/** Whether the last statement of a block is a `break`. */
+function endsWithBreak(masked: string): boolean {
+  const start = lastStatementStart(masked)
+  return start !== -1 && /^break\s*;?\s*$/.test(masked.slice(start))
+}
+
+/** The condition that's true when `condition` is false. */
+function negated(condition: string): string {
+  const simple = /^!\s*([\w.]+)$/.exec(condition)
+  return simple ? simple[1] : `not (${condition})`
 }
 
 /** Count newline characters in body[from, to). */
@@ -575,6 +589,8 @@ interface Clause {
   errorLabel?: string
   /** The clause ends with a `continue` or `break` of the loop in `scope`. */
   loopJump?: { kind: 'continue' | 'break'; scope: LoopScope }
+  /** The clause ends with a `break` that leaves the switch it is in (DV-55). */
+  switchBreak?: boolean
   /** Operations in the clause's condition, drawn before it (DV-59). They run when the earlier clauses did not match. */
   pre?: WorkflowNode[]
 }
@@ -872,6 +888,7 @@ function extractNodes(
       ...(end?.throws ? { throws: true } : {}),
       line: lineOfOffset(headerPos),
       ...(jump && loopScope ? { loopJump: { kind: jump, scope: loopScope } } : {}),
+      ...((loopScope as CSharpScope | undefined)?.inSwitch && endsWithBreak(clauseText) ? { switchBreak: true } : {}),
       ...(pre && pre.length > 0 ? { pre } : {}),
     }
   }
@@ -1030,7 +1047,7 @@ function extractNodes(
     })
 
     // A `break` in a section leaves the switch, not the loop around it.
-    const sectionScope: CSharpScope | undefined = loopScope ? { inSwitch: true } : undefined
+    const sectionScope: CSharpScope = { inSwitch: true, ...(loopScope ? {} : { noLoop: true }) }
     const clauses: Clause[] = sections.map((section) => {
       const text = masked.slice(section.from, section.to)
       const end = branchEnd(text, sectionScope)
@@ -1841,6 +1858,38 @@ function extractNodes(
   }
 
   /**
+   * The logic under which the operation at `at` runs, given the `&&`, `||`, `??` and `??=` operators of
+   * its argument (DV-53). The lowest operator splits the argument into operands, and the operation
+   * runs when the operands before its own let it: all true for `&&`, all false for `||`, all null for
+   * `??`. Then the same inside that operand, so `a || b && X` is `not (a) && b`.
+   */
+  const operatorCondition = (
+    start: number,
+    end: number,
+    at: number,
+    operators: { at: number; text: '&&' | '||' | '??' | '??='; after: number }[],
+  ): string => {
+    const text = (from: number, to: number): string => conditionText(from, to).replace(/^return\b\s*/, '')
+    const present = operators.filter((candidate) => candidate.text !== '??=' && candidate.at >= start && candidate.at < end)
+    const lowest = (['??', '||', '&&'] as const).find((name) => present.some((candidate) => candidate.text === name))
+    if (!lowest) return ''
+    const splits = present.filter((candidate) => candidate.text === lowest)
+    const bounds = [start, ...splits.flatMap((split) => [split.at, split.after]), end]
+    const operands: { from: number; to: number }[] = []
+    for (let k = 0; k < bounds.length; k += 2) operands.push({ from: bounds[k], to: bounds[k + 1] })
+    const index = operands.findIndex((operand) => at >= operand.from && at < operand.to)
+    if (index === -1) return ''
+    const before = operands.slice(0, index).map((operand) => text(operand.from, operand.to))
+    const own = operators.filter((candidate) => candidate.at >= operands[index].from && candidate.after <= operands[index].to)
+    const inner = own.length > 0 ? operatorCondition(operands[index].from, operands[index].to, at, own) : ''
+    const here = before.length === 0 ? ''
+      : lowest === '&&' ? before.join(' && ')
+      : lowest === '||' ? `not (${before.join(' || ')})`
+      : before.length === 1 ? `${before[0]} is null` : `(${before.join(' ?? ')}) is null`
+    return [here, inner].filter((part) => part !== '').join(' && ')
+  }
+
+  /**
    * When the text at `pos` only runs in some cases, the parts of the expression around it (DV-27,
    * DV-53): a branch of `cond ? a : b`, or the right side of `&&`, `||`, `??` and `??=`. An operation
    * nested in the arguments of another call takes the condition of the call.
@@ -1886,13 +1935,36 @@ function extractNodes(
           end: endBound,
         }
       }
-      // The last operator before the operation: it runs only when the left side lets it.
-      const operator = operators.filter((candidate) => candidate.after <= at).pop()
+      // The operators before the operation, in its argument: it runs only when they let it.
+      const argumentStart = conditionStart(startBound, at)
+      let argumentEnd = endBound
+      {
+        let nesting = 0
+        for (let k = at; k < endBound; k++) {
+          const ch = masked[k]
+          if (ch === '(' || ch === '[' || ch === '{') nesting++
+          else if (ch === ')' || ch === ']' || ch === '}') nesting--
+          else if (nesting === 0 && ch === ',') {
+            argumentEnd = k
+            break
+          }
+        }
+      }
+      const inArgument = operators.filter((candidate) => (candidate.at >= argumentStart || candidate.text === '??=') && candidate.at < argumentEnd)
+      const operator = inArgument.filter((candidate) => candidate.after <= at).pop()
       if (operator && at < endBound) {
-        const left = conditionText(conditionStart(startBound, operator.at), operator.at).replace(/^return\b\s*/, '')
-        const condition = operator.text === '&&' ? left
-          : operator.text === '||' ? `not (${left})`
-          : `${left} is null`
+        // `x ??= op` assigns, so the operation runs when x is null; the assignment cuts the argument, so read x from the bounds.
+        let condition = operator.text === '??='
+          ? `${conditionText(conditionStart(startBound, operator.at), operator.at).replace(/^return\b\s*/, '')} is null`
+          : operatorCondition(argumentStart, argumentEnd, at, inArgument.filter((candidate) => candidate.text !== '??='))
+        // Inside brackets of an outer conditional, the operation needs that one too.
+        if (startBound > 0 && (masked[startBound - 1] === '(' || masked[startBound - 1] === '[')) {
+          const outer = findConditional(startBound - 1)
+          if (outer) {
+            const outerSide = outer.falseRange && at >= outer.falseRange[0] ? `not (${outer.condition})` : outer.condition
+            condition = `${outerSide} && ${condition}`
+          }
+        }
         return { condition, trueRange: [operator.after, endBound], questionPos: operator.at, end: endBound }
       }
       // Nothing here: the operation may be an argument of a call that is itself conditional.
@@ -1930,6 +2002,27 @@ function extractNodes(
     // if / else if / else chain → one condition node per clause
     if (!insideConsumed && /^if\s*\(/.test(line)) {
       const chain = readIfChain(statementStart)
+      if (chain && chain.clauses.length === 1 && chain.clauses[0].switchBreak) {
+        // `if (x) break;` in a switch section leaves the switch when x holds: what follows runs only when it doesn't (DV-55).
+        // `if (x) { work; break; }` is the same with the work on the x side.
+        const guard = chain.clauses[0]
+        const restEnd = branchEnd(masked.slice(chain.end), loopScope)
+        const rest = nodesInRange(chain.end, body.length)
+        const restClause = (kind: 'if' | 'else', condition: string | undefined): Clause => ({
+          kind,
+          ...(condition ? { condition } : {}),
+          nodes: rest,
+          returns: restEnd !== undefined,
+          ...(restEnd?.throws ? { throws: true } : {}),
+          line: guard.line,
+        })
+        if (guard.nodes.length === 0) {
+          nodes.push(...emitClauseChain([{ ...restClause('if', negated(guard.condition ?? '')), ...(guard.pre ? { pre: guard.pre } : {}) }]))
+        } else {
+          nodes.push(...emitClauseChain([{ ...guard, switchBreak: undefined }, restClause('else', undefined)]))
+        }
+        break
+      }
       if (chain) {
         nodes.push(...emitClauseChain(chain.clauses))
         // Land on the closing line; the for loop's i++ moves past it.
@@ -1944,31 +2037,50 @@ function extractNodes(
       if (statement) {
         const hasFinally = statement.finallyNodes.length > 0
         const finallyBody = statement.finallyBody
-        // A path that ends before the finally block still runs it, so each one gets a copy of its nodes.
-        const withFinally = (nodes: WorkflowNode[]): WorkflowNode[] =>
-          hasFinally && finallyBody ? [...nodes, ...nodesInRange(finallyBody.start, finallyBody.end)] : nodes
-        // Every path ends: the try block and all catch clauses, so the run never reaches the code after the try.
-        const allEnd = statement.tryEnd !== undefined && statement.catches.every((clause) => clause.returns)
-        for (const clause of statement.catches) {
-          if (clause.returns) clause.nodes = withFinally(clause.nodes)
-        }
+        const finallyNodes = statement.finallyNodes
+        // The finally block is drawn once, after the clauses (`finallyCount`): a return or throw in the block or
+        // a catch goes through it before the run ends (DV-60).
+        const finallyCount = hasFinally ? { finallyCount: finallyNodes.length } : {}
         const endOf = (clause: Clause): BranchEnd => ({ kind: clause.loopJump?.kind ?? 'exit', throws: clause.throws === true })
         if (statement.tryNodes.length === 0) {
           // A try with no durable work inside has no group to draw. A catch that holds durable work
           // stays an "on error" decision so its operations are not lost. A catch that holds none (a
           // guard that only returns) is not a decision of the workflow.
           const catches = statement.catches.filter((clause) => clause.nodes.length > 0)
-          nodes.push(...emitClauseChain(catches, { elseReturns: statement.tryEnd !== undefined && (!hasFinally || allEnd) }))
+          const blockEnd = statement.tryEnd
+          // Every path ends the same way: the try block and all catch clauses.
+          const allEnd = blockEnd !== undefined && statement.catches.every((clause) => clause.returns && endOf(clause).kind === blockEnd.kind)
+          if (!hasFinally) {
+            nodes.push(...emitClauseChain(catches, { elseReturns: blockEnd !== undefined && statement.catches.every((clause) => clause.returns) }))
+          } else if (allEnd || catches.length === 0) {
+            // With no try node to carry `finallyCount` the paths meet at the finally block, drawn once, which ends the run
+            // when the try block does (a return in the try block goes through it).
+            for (const clause of catches) if (allEnd) { clause.returns = false; clause.loopJump = undefined; clause.throws = false }
+            nodes.push(...emitClauseChain(catches))
+            nodes.push(...finallyNodes)
+            if (blockEnd) markRangeEnd(finallyNodes, blockEnd.kind, blockEnd.throws)
+          } else {
+            // The try block and the catch clauses leave differently, and there is no try node to carry `finallyCount`:
+            // each path that ends gets its own copy of the finally block (a limit: it shows once per path).
+            const copy = () => (finallyBody ? nodesInRange(finallyBody.start, finallyBody.end) : [])
+            for (const clause of catches) if (clause.returns) clause.nodes = [...clause.nodes, ...copy()]
+            const chain = [...catches]
+            if (blockEnd) {
+              chain.push({
+                kind: 'else',
+                nodes: copy(),
+                returns: true,
+                ...(blockEnd.throws ? { throws: true } : {}),
+                line: absLine,
+                ...(blockEnd.kind !== 'exit' && loopScope ? { loopJump: { kind: blockEnd.kind, scope: loopScope } } : {}),
+              })
+            }
+            nodes.push(...emitClauseChain(chain))
+            nodes.push(...finallyNodes)
+          }
         } else {
-          // A block that ends with a throw with no catch to take it carries the error out of the try.
           const caught = statement.catches.length > 0
           const blockEnd = statement.tryEnd
-          let blockNodes = statement.tryNodes
-          if (blockEnd) {
-            // A throw goes to the catch clauses, which run the finally block, so only a path that leaves the try needs a copy.
-            if (!(blockEnd.throws && caught)) blockNodes = withFinally(blockNodes)
-            markRangeEnd(blockNodes, blockEnd.kind, blockEnd.throws && caught)
-          }
           const tryCatches: TryCatch[] = statement.catches.map((clause) => {
             const end = endOf(clause)
             if (clause.nodes.length > 0 && clause.returns) markRangeEnd(clause.nodes, end.kind, end.throws)
@@ -1981,21 +2093,30 @@ function extractNodes(
               sourceLine: clause.line,
             }
           })
-          // A try with no catch clause catches nothing, so there's no group to draw: its block and finally just follow.
-          if (caught) {
+          // A try with no catch clause catches nothing. It gets a try node only to send a return or throw before
+          // the end of the block through its finally block; otherwise its block and finally just follow.
+          const leaves = caught || (hasFinally && statement.tryNodes.some((node) => node.exits || node.thenExits || node.elseReturns))
+          if (blockEnd && leaves) markRangeEnd(statement.tryNodes, blockEnd.kind, blockEnd.throws)
+          if (leaves) {
             nodes.push({
               id: nextId('try'),
               kind: 'try',
               label: 'try',
-              bodyCount: blockNodes.length,
+              bodyCount: statement.tryNodes.length,
               catches: tryCatches,
+              ...finallyCount,
               sourceLine: absLine,
             })
+            nodes.push(...statement.tryNodes)
+            for (const clause of statement.catches) nodes.push(...clause.nodes)
+            nodes.push(...finallyNodes)
+          } else {
+            // The block runs on into the finally block: an end at the very end of the block ends the run after it.
+            const flat = [...statement.tryNodes, ...finallyNodes]
+            if (blockEnd) markRangeEnd(flat, blockEnd.kind, blockEnd.throws)
+            nodes.push(...flat)
           }
-          nodes.push(...blockNodes)
-          for (const clause of statement.catches) nodes.push(...clause.nodes)
         }
-        if (!allEnd) nodes.push(...statement.finallyNodes)
         i = Math.max(i, lineIndexOf(statement.end - 1))
         continue
       }
@@ -2084,16 +2205,19 @@ function extractNodes(
       const open = lineStarts[i] + forEach.index + forEach[0].length - 1
       const close = findCloseParen(masked, open)
       const receiver = body.slice(statementStart, lineStarts[i] + forEach.index).replace(/^(?:await\s+)?/, '').replace(/\s+/g, ' ').trim()
-      const lambdaArg = close === -1 || receiver === 'Parallel'
-        ? undefined
-        : parseCallArguments(body, masked, open, close).filter((arg) => arg.value.includes('=>')).pop()
+      // `Parallel.ForEach(items, item => ...)` and `Parallel.ForEachAsync(items, options, async (item, ct) => ...)`:
+      // the items are the first argument, the callback the last one.
+      const parallel = /^(?:System\.Threading\.Tasks\.)?Parallel$/.test(receiver)
+      const callArguments = close === -1 ? [] : parseCallArguments(body, masked, open, close)
+      const lambdaArg = (parallel ? callArguments.slice(1) : callArguments).filter((arg) => arg.value.includes('=>')).pop()
+      const source = parallel ? callArguments[0]?.value.replace(/\s+/g, ' ').trim() : receiver
       const lambda = lambdaArg ? parseLambda(masked.slice(lambdaArg.start, lambdaArg.start + lambdaArg.value.length), lambdaArg.start) : undefined
       if (lambda) {
         // A return ends one pass of the loop, as a continue does.
         const scope: CSharpScope = { endsPass: true }
         const bodyNodes = extractNodes(body.slice(lambda.bodyStart, lambda.bodyEnd), contextNames, source, lineOfOffset(lambda.bodyStart), resolving, makeOuter(lambda.bodyStart), scope)
         if (bodyNodes.length > 0) {
-          const header = `${lambda.contextName ?? 'item'} in ${receiver}`
+          const header = `${lambda.contextName ?? 'item'} in ${source}`
           const loopNode: WorkflowNode = {
             id: nextId('loop'),
             kind: 'loop',

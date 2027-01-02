@@ -1547,7 +1547,7 @@ describe('CSharpParser errors thrown in a try, branch ends and finally (DV-47, D
     assert.deepEqual(flow.nodes, [
       'Start', 'try(order.Invalid)', 'order.Invalid', 'charge', 'order.Fraud', 'flag', 'capture', 'reject',
       'try(try)', 'try(inner)', 'inner', 'repair', 'escalate', 'try(hold)', 'hold', 'expire', 'unlock',
-      'unlock#2', 'unlock#3', 'order.Locked', 'audit', 'flush', 'try(order.Gift)', 'order.Gift', 'wrap',
+      'try(order.Locked)', 'order.Locked', 'audit', 'flush', 'try(order.Gift)', 'order.Gift', 'wrap',
       'loop: var part in order.Parts', 'unpack', 'End',
     ])
   })
@@ -1571,29 +1571,35 @@ describe('CSharpParser errors thrown in a try, branch ends and finally (DV-47, D
     assert.ok(flow.edges.includes('try(order.Invalid)>End:FraudException'))
   })
 
-  it('draws a finally block on the path of a catch that returns or throws (DV-60)', () => {
-    assert.deepEqual(graph.nodes.filter((candidate) => candidate.label === 'unlock').map((candidate) => [candidate.exits, candidate.throws]), [
-      [true, undefined],
-      [true, true],
-      [undefined, undefined],
-    ])
+  it('draws the finally block once, after the clauses, and sends a catch that returns through it (DV-60)', () => {
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'unlock').length, 1)
+    const hold = graph.nodes.find((candidate) => candidate.kind === 'try' && candidate.catches?.length === 2 && candidate.bodyCount === 1 && candidate.catches[0].label.startsWith('CallbackException'))!
+    assert.equal(hold.finallyCount, 1)
+    assert.deepEqual(hold.catches!.map((clause) => [clause.count, clause.exits, clause.throws]), [[1, undefined, undefined], [0, true, true]])
+    assert.equal(node('expire').exits, true)
     assert.ok(flow.edges.includes('expire>unlock'))
+    assert.ok(flow.edges.includes('hold>unlock'))
+    assert.ok(flow.edges.includes('try(hold)>unlock:StepException when ex.Code == 409 &&...'))
     assert.ok(flow.edges.includes('unlock>End'))
-    assert.ok(flow.edges.includes('unlock#2>End'))
-    assert.ok(flow.edges.includes('hold>unlock#3'))
-    assert.ok(flow.edges.includes('unlock#3>order.Locked'))
+    assert.ok(flow.edges.includes('unlock>try(order.Locked)'))
   })
 
   it('shows a when filter in the catch label, cut short (DV-60)', () => {
-    const labels = graph.nodes.find((candidate) => candidate.label === 'try' && candidate.bodyCount === 1 && candidate.catches?.length === 2 && candidate.catches[0].count === 2)?.catches?.map((clause) => clause.label)
+    const labels = graph.nodes.find((candidate) => candidate.kind === 'try' && candidate.catches?.[0]?.label.startsWith('CallbackException'))?.catches?.map((clause) => clause.label)
     assert.deepEqual(labels, ['CallbackException when order.TimedOut', 'StepException when ex.Code == 409 &&...'])
   })
 
-  it('draws no try for a try with only a finally, and sends its guard that throws to End', () => {
-    assert.equal(graph.nodes.filter((candidate) => candidate.kind === 'try').length, 5)
-    assert.ok(flow.edges.includes('order.Locked>End:yes'))
+  it('draws a try with no catch for a try with only a finally and a guard that throws, which goes through the finally to End (DV-60)', () => {
+    const locked = graph.nodes.find((candidate) => candidate.kind === 'try' && candidate.catches?.length === 0)!
+    assert.equal(locked.bodyCount, 2)
+    assert.equal(locked.finallyCount, 1)
+    assert.equal(graph.nodes.filter((candidate) => candidate.kind === 'try').length, 6)
+    assert.ok(flow.edges.includes('order.Locked>flush:yes'))
     assert.ok(flow.edges.includes('order.Locked>audit:no'))
     assert.ok(flow.edges.includes('audit>flush'))
+    assert.ok(flow.edges.includes('flush>End'))
+    assert.ok(flow.edges.includes('flush>try(order.Gift)'))
+    assert.ok(!flow.edges.includes('order.Locked>End:yes'))
   })
 
   it('ends a try block and a catch clause that finish with a return after an if or a loop (DV-48)', () => {
@@ -1629,13 +1635,12 @@ describe('CSharpParser errors thrown in a try, branch ends and finally (DV-47, D
       'escalate>try(hold)',
       'try(hold)>hold',
       'try(hold)>expire:CallbackException when order.TimedOut',
-      'try(hold)>unlock#2:StepException when ex.Code == 409 &&...',
-      'hold>unlock#3',
+      'try(hold)>unlock:StepException when ex.Code == 409 &&...',
+      'hold>unlock',
       'expire>unlock',
-      'unlock>End',
-      'unlock#2>End',
-      'unlock#3>order.Locked',
-      'order.Locked>End:yes',
+      'unlock>try(order.Locked)',
+      'try(order.Locked)>order.Locked',
+      'order.Locked>flush:yes',
       'order.Locked>audit:no',
       'audit>flush',
       'flush>try(order.Gift)',
@@ -1647,6 +1652,8 @@ describe('CSharpParser errors thrown in a try, branch ends and finally (DV-47, D
       'loop: var part in order.Parts>unpack',
       'loop: var part in order.Parts>End:done',
       'unpack>loop: var part in order.Parts:next~back',
+      'unlock>End',
+      'flush>End',
     ])
   })
 })
@@ -1942,6 +1949,345 @@ describe('CSharpParser retry strategies and pausing (DV-61)', () => {
       ['later', 'RetryStrategy.FromDelegate', undefined],
       ['approval', 'RetryStrategy.Transient', undefined],
       ['End', undefined, undefined],
+    ])
+  })
+})
+
+describe('CSharpParser the finally block is drawn once (DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpFinallyPaths.cs'))
+  const flow = flowEdges(graph)
+  const tries = graph.nodes.filter((candidate) => candidate.kind === 'try')
+
+  it('draws every node of the workflow, the finally block once for each try that has a try node', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'try(charge)',
+      'charge',
+      'order.Free',
+      'capture',
+      'void',
+      'release',
+      'try(order.Locked)',
+      'order.Locked',
+      'audit',
+      'flush',
+      'scan',
+      'close',
+      'try(order.Skip)',
+      'order.Skip',
+      'repair',
+      'log',
+      'on LoadException',
+      'retry',
+      'release-load',
+      'release-load#2',
+      'order.Quick',
+      'drop',
+      'on CheckException',
+      'reject',
+      'tidy',
+      'End',
+    ])
+  })
+
+  it('sends a return in the try block, and a catch that returns, through the finally block with finallyCount', () => {
+    assert.equal(tries[0].finallyCount, 1)
+    assert.deepEqual(tries[0].catches!.map((clause) => clause.label), ['ChargeException'])
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'release').length, 1)
+    for (const edge of ['order.Free>release:yes', 'capture>release', 'void>release', 'release>End', 'release>try(order.Locked)']) assert.ok(flow.edges.includes(edge), edge)
+    assert.ok(!flow.edges.includes('order.Free>End:yes'))
+    assert.ok(!flow.edges.includes('void>End'))
+  })
+
+  it('draws a try node with no catch for a try with only a finally that has a return before the end of its block', () => {
+    assert.equal(tries[1].finallyCount, 1)
+    assert.deepEqual(tries[1].catches, [])
+    assert.equal(tries[1].bodyCount, 2)
+    for (const edge of ['order.Locked>flush:yes', 'order.Locked>audit:no', 'audit>flush', 'flush>End', 'flush>scan']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('leaves a try with only a finally flat when nothing leaves before the end of its block', () => {
+    assert.equal(tries.length, 3)
+    assert.ok(flow.edges.includes('scan>close'))
+    assert.ok(!flow.edges.some((edge) => edge.startsWith('close>End')))
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'close')?.exits, undefined)
+  })
+
+  it('goes through the finally block from a guard that returns in a try with a catch that has work', () => {
+    assert.equal(tries[2].finallyCount, 1)
+    for (const edge of ['order.Skip>log:yes', 'order.Skip>log:no', 'repair>log', 'log>End', 'log>on LoadException']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('draws the finally block once when a try with no durable work and every catch end the same way', () => {
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'tidy').length, 1)
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'tidy')?.exits, true)
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'reject')?.exits, undefined)
+    for (const edge of ['on CheckException>reject:yes', 'on CheckException>tidy:no', 'reject>tidy', 'tidy>End']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('draws a try with no durable work and only a finally once, ending the run where the try block returns', () => {
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'drop').length, 1)
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'drop')?.exits, true)
+    assert.ok(flow.edges.includes('order.Quick>drop:yes'))
+    assert.ok(flow.edges.includes('drop>End'))
+    assert.ok(flow.edges.includes('order.Quick>on CheckException:no'))
+  })
+
+  it('keeps a copy of the finally block on each path only when they leave differently and no try node can carry it', () => {
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'release-load').length, 2)
+    for (const edge of ['on LoadException>retry:yes', 'on LoadException>release-load:no', 'release-load>End', 'retry>release-load#2', 'release-load#2>order.Quick']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>try(charge)',
+      'try(charge)>charge',
+      'try(charge)>void:ChargeException',
+      'charge>order.Free',
+      'order.Free>release:yes',
+      'order.Free>capture:no',
+      'capture>release',
+      'void>release',
+      'release>try(order.Locked)',
+      'try(order.Locked)>order.Locked',
+      'order.Locked>flush:yes',
+      'order.Locked>audit:no',
+      'audit>flush',
+      'flush>scan',
+      'scan>close',
+      'close>try(order.Skip)',
+      'try(order.Skip)>order.Skip',
+      'try(order.Skip)>repair:ValidationException',
+      'order.Skip>log:yes',
+      'order.Skip>log:no',
+      'repair>log',
+      'log>on LoadException',
+      'on LoadException>retry:yes',
+      'on LoadException>release-load:no',
+      'retry>release-load#2',
+      'release-load>End',
+      'release-load#2>order.Quick',
+      'order.Quick>drop:yes',
+      'order.Quick>on CheckException:no',
+      'drop>End',
+      'on CheckException>reject:yes',
+      'on CheckException>tidy:no',
+      'reject>tidy',
+      'tidy>End',
+      'release>End',
+      'flush>End',
+      'log>End',
+    ])
+  })
+})
+
+describe('CSharpParser a break guard in a switch section (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpSwitchBreak.cs'))
+  const flow = flowEdges(graph)
+  const node = (label: string) => graph.nodes.find((candidate) => candidate.label === label)!
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'order.Kind == "ship"',
+      'pick',
+      'not (order.Held)',
+      'ship',
+      'order.Insured',
+      'insure',
+      'order.Kind == "refund"',
+      'refund',
+      'order.Kind == "audit"',
+      'order.Quiet',
+      'log',
+      'alert',
+      'skip',
+      'loop: var line in order.Lines',
+      'line.Kind == "gift"',
+      'not (line.Wrapped)',
+      'wrap',
+      'count',
+      'End',
+    ])
+  })
+
+  it('reads `if (x) break; rest` as `if (!x) { rest }`, and later guards the same way inside it', () => {
+    assert.equal(node('not (order.Held)').thenCount, 3)
+    assert.equal(node('order.Insured').thenCount, 1)
+    for (const edge of ['pick>not (order.Held)', 'not (order.Held)>ship:yes', 'not (order.Held)>order.Kind == "audit":no', 'ship>order.Insured', 'order.Insured>insure:yes', 'order.Insured>order.Kind == "audit":no', 'insure>order.Kind == "audit"']) assert.ok(flow.edges.includes(edge), edge)
+    assert.ok(!flow.edges.includes('pick>ship'))
+  })
+
+  it('draws the work before the break on the x side and the rest on the other side', () => {
+    assert.equal(node('order.Quiet').thenCount, 1)
+    for (const edge of ['order.Quiet>log:yes', 'order.Quiet>alert:no', 'log>loop: var line in order.Lines', 'alert>loop: var line in order.Lines']) assert.ok(flow.edges.includes(edge), edge)
+    assert.ok(!flow.edges.includes('log>alert'))
+  })
+
+  it('leaves the switch, not the loop around it', () => {
+    assert.equal(node('not (line.Wrapped)').loopJump, undefined)
+    for (const edge of ['not (line.Wrapped)>wrap:yes', 'not (line.Wrapped)>count:no', 'wrap>count', 'count>loop: var line in order.Lines:next~back']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Kind == "ship"',
+      'order.Kind == "ship">pick:yes',
+      'order.Kind == "ship">order.Kind == "refund":no',
+      'pick>not (order.Held)',
+      'not (order.Held)>ship:yes',
+      'not (order.Held)>order.Kind == "audit":no',
+      'ship>order.Insured',
+      'order.Insured>insure:yes',
+      'order.Insured>order.Kind == "audit":no',
+      'insure>order.Kind == "audit"',
+      'order.Kind == "refund">refund:yes',
+      'order.Kind == "refund">order.Kind == "audit":no',
+      'refund>order.Kind == "audit"',
+      'order.Kind == "audit">order.Quiet:yes',
+      'order.Kind == "audit">skip:no',
+      'order.Quiet>log:yes',
+      'order.Quiet>alert:no',
+      'log>loop: var line in order.Lines',
+      'alert>loop: var line in order.Lines',
+      'skip>loop: var line in order.Lines',
+      'loop: var line in order.Lines>line.Kind == "gift"',
+      'loop: var line in order.Lines>End:done',
+      'line.Kind == "gift">not (line.Wrapped):yes',
+      'line.Kind == "gift">count:no',
+      'not (line.Wrapped)>wrap:yes',
+      'not (line.Wrapped)>count:no',
+      'wrap>count',
+      'count>loop: var line in order.Lines:next~back',
+    ])
+  })
+})
+
+describe('CSharpParser Parallel.ForEach and Parallel.ForEachAsync are loops (DV-62)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpParallelForEach.cs'))
+  const flow = flowEdges(graph)
+  const loops = graph.nodes.filter((candidate) => candidate.kind === 'loop')
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'loop: item in order.Items',
+      'label',
+      'loop: item in order.Items#2',
+      'item.Done',
+      'pack',
+      'settle',
+      'loop: item in order.Items.Where(item => item.Ready)',
+      'ship',
+      'End',
+    ])
+  })
+
+  it('draws a loop over the first argument, named after the callback parameter', () => {
+    assert.deepEqual(loops.map((loop) => [loop.loopHeader, loop.bodyCount]), [
+      ['item in order.Items', 1],
+      ['item in order.Items', 3],
+      ['item in order.Items.Where(item => item.Ready)', 1],
+    ])
+  })
+
+  it('reads a return in the callback as the end of one pass, and draws no loop for a callback with no durable work', () => {
+    const guard = graph.nodes.find((candidate) => candidate.label === 'item.Done')!
+    assert.equal(guard.thenExits, true)
+    assert.equal(guard.loopJump, 'continue')
+    assert.equal(loops.length, 3)
+    assert.ok(flow.edges.includes('item.Done>loop: item in order.Items#2:yes~back'))
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>loop: item in order.Items',
+      'loop: item in order.Items>label',
+      'loop: item in order.Items>loop: item in order.Items#2:done',
+      'label>loop: item in order.Items:next~back',
+      'loop: item in order.Items#2>item.Done',
+      'loop: item in order.Items#2>loop: item in order.Items.Where(item => item.Ready):done',
+      'item.Done>loop: item in order.Items#2:yes~back',
+      'item.Done>pack:no',
+      'pack>settle',
+      'settle>loop: item in order.Items#2:next~back',
+      'loop: item in order.Items.Where(item => item.Ready)>ship',
+      'loop: item in order.Items.Where(item => item.Ready)>End:done',
+      'ship>loop: item in order.Items.Where(item => item.Ready):next~back',
+    ])
+  })
+})
+
+describe('CSharpParser an operation after a mix of &&, || and ?? (DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpMixedChains.cs'))
+  const flow = flowEdges(graph)
+  const conditionOf = (operation: string): string | undefined => {
+    const index = graph.nodes.findIndex((candidate) => candidate.label === operation)
+    return graph.nodes[index - 1]?.condition
+  }
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'not (order.A && order.B)',
+      'one',
+      'not (order.A) && order.B',
+      'two',
+      'not (order.A || order.B)',
+      'three',
+      'order.A && order.B',
+      'four',
+      'order.A && not (order.B)',
+      'five',
+      '(order.Code ?? order.Alt) is null',
+      'six',
+      'not (order.A && order.B)#2',
+      'seven',
+      'order.A && order.B || seven',
+      'go',
+      'End',
+    ])
+  })
+
+  it('labels each condition with the exact logic under which the operation runs', () => {
+    assert.deepEqual(['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map(conditionOf), [
+      'not (order.A && order.B)',
+      'not (order.A) && order.B',
+      'not (order.A || order.B)',
+      'order.A && order.B',
+      'order.A && not (order.B)',
+      '(order.Code ?? order.Alt) is null',
+      'not (order.A && order.B)',
+    ])
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>not (order.A && order.B)',
+      'not (order.A && order.B)>one:yes',
+      'not (order.A && order.B)>not (order.A) && order.B:no',
+      'one>not (order.A) && order.B',
+      'not (order.A) && order.B>two:yes',
+      'not (order.A) && order.B>not (order.A || order.B):no',
+      'two>not (order.A || order.B)',
+      'not (order.A || order.B)>three:yes',
+      'not (order.A || order.B)>order.A && order.B:no',
+      'three>order.A && order.B',
+      'order.A && order.B>four:yes',
+      'order.A && order.B>order.A && not (order.B):no',
+      'four>order.A && not (order.B)',
+      'order.A && not (order.B)>five:yes',
+      'order.A && not (order.B)>(order.Code ?? order.Alt) is null:no',
+      'five>(order.Code ?? order.Alt) is null',
+      '(order.Code ?? order.Alt) is null>six:yes',
+      '(order.Code ?? order.Alt) is null>not (order.A && order.B)#2:no',
+      'six>not (order.A && order.B)#2',
+      'not (order.A && order.B)#2>seven:yes',
+      'not (order.A && order.B)#2>order.A && order.B || seven:no',
+      'seven>order.A && order.B || seven',
+      'order.A && order.B || seven>go:yes',
+      'order.A && order.B || seven>End:no',
+      'go>End',
     ])
   })
 })
