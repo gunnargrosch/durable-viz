@@ -312,6 +312,8 @@ function takenEdges(
   // The operations in each try block, by try id, and the try whose block holds each operation (DV-38).
   const tryBlocks = new Map<string, WorkflowNode[]>()
   const blockOf = new Map<string, string>()
+  // For an operation inside a try block's operation, such as a combinator's member, that operation.
+  const blockOwner = new Map<string, WorkflowNode>()
   // Keys of the error edges into the first operation of a catch clause.
   const catchEntries = new Set<string>()
   const collectTries = (list: WorkflowNode[]) => {
@@ -319,7 +321,12 @@ function takenEdges(
       if (node.kind === 'try') {
         const block = list.slice(index + 1, index + 1 + Math.max(node.bodyCount ?? 1, 1))
         tryBlocks.set(node.id, allNodes(block))
-        for (const member of block) blockOf.set(member.id, node.id)
+        for (const member of block) {
+          blockOf.set(member.id, node.id)
+          // The operations inside a block operation (a combinator's or parallel's branches) leave it
+          // by its fan-in edges, so they answer to it.
+          for (const inner of allNodes([member]).slice(1)) blockOwner.set(inner.id, member)
+        }
         let start = index + 1 + Math.max(node.bodyCount ?? 1, 1)
         for (const clause of node.catches ?? []) {
           if (clause.count > 0 && list[start]) catchEntries.add(edgeKey({ from: node.id, to: list[start].id }))
@@ -417,6 +424,10 @@ function takenEdges(
     }
     // An operation in a try block that failed went to a catch, not on to the next node.
     if (source && !isControl(source) && blockOf.has(source.id) && failed(source)) continue
+    // The same for the way out of a block operation that failed, such as a combinator whose member
+    // failed: its fan-in edges leave from the members.
+    const owner = blockOwner.get(edge.from)
+    if (owner && failed(owner) && !allNodes([owner]).some((node) => node.id === edge.to)) continue
     if (source?.kind === 'condition' && edge.label === 'no') {
       const yes = edges.find((candidate) => candidate.from === edge.from && candidate.label === 'yes')
       const yesCount = yes ? count(yes.to) : 0

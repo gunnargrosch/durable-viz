@@ -162,7 +162,8 @@ function cardShape(node: WorkflowNode, run?: OverlayNode): string {
   if (node.kind === 'try') return `(["<span class='dv-kind'>${escQuoted(node.label)}</span>"])`
   const icon = cardIconForKind(node.kind)
   const iconHtml = icon ? `<span class='dv-icon dv-i-${icon}'></span>` : ''
-  const name = escQuoted(node.label)
+  // A started-together group's kind line says what it is, so its name line counts the operations.
+  const name = node.startedTogether ? `${node.branches?.length ?? 0} operations` : escQuoted(node.label)
   const kindLabel = cardKindLabel(node)
   const runHtml = run ? runMeta(run) : ''
   const tooltip = run ? ` title='${runTooltip(run)}'` : ''

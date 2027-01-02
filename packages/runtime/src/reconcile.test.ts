@@ -382,3 +382,16 @@ describe('reconcile a try block (DV-38)', () => {
     assert.deepEqual(taken(events, 'RUNNING'), ['start->try', 'try->a'])
   })
 })
+
+describe('reconcile a combinator that fails inside a try (DV-38)', () => {
+  const { graph, overlay } = overlayFor('ts-combinator-failures.member-fails.json')
+  const taken = new Set(overlay.takenEdges)
+  const key = (from: string, to: string) => `${byLabel(graph, from).id}->${byLabel(graph, to).id}`
+
+  it('should take the error edge to the step after the try, not the way on from the combinator members', () => {
+    const tryNode = graph.nodes.find((node) => node.kind === 'try') as WorkflowNode
+    assert.ok(taken.has(`${tryNode.id}->${byLabel(graph, 'record-outcome').id}`))
+    assert.equal(taken.has(key('reserve-stock', 'record-outcome')), false)
+    assert.equal(taken.has(key('hold-payment', 'record-outcome')), false)
+  })
+})
