@@ -33,6 +33,7 @@ Options:
   --theme <theme>               Colors for --image, light or dark (default: light)
   --scale <n>                   Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)
   --transparent                 Leave the background out of --image
+  --label <parts>               Add the handler's file name, language or both above the diagram in an image
   --durable-execution-arn <arn> Show a deployed execution, over the handler file when one is given
   --history <file>              Show an execution from a saved get-durable-execution-history file
   --function <name>             Show the newest execution of a durable function, by name or ARN
@@ -78,18 +79,22 @@ durable-viz handler.ts
 durable-viz handler.ts --open
 ```
 
-**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too. A run's image has the diagram only, without the banner.
+**Image** writes a PNG or SVG file without opening a window. The format follows the file extension: PNG for slides and documents, SVG for web pages and print, where it stays sharp at any size. It runs your installed Chrome, Edge or Chromium headless, so it needs one of them and network access to `cdn.jsdelivr.net`, which serves Mermaid. If Mermaid doesn't load, it tries once more before it fails. It works with `--durable-execution-arn` and `--history` too.
+
+What the page shows around the diagram goes into the image as a label above it. A handler that registers the OpenTelemetry or Telemetry plugin gets its `OTel: <mode>` or `Telemetry` badge. A run's image gets the run line: the execution name, its status, version and invocations, the run's error (cut to one line), and the notes that the source may have changed since the run or has operations the run doesn't. An image of a handler with none of these has no label.
 
 ```shell
 durable-viz handler.ts --image diagram.png
 durable-viz handler.ts -d LR --image diagram.svg
 durable-viz handler.ts --image slide.png --theme dark --transparent --scale 2
+durable-viz order_workflow.py --image order.png --label file,language
 ```
 
 - `--direction LR` lays the flow out left to right, which suits a wide slide. The default is top to bottom.
 - `--theme light` or `--theme dark` picks the colors. Light is the default.
 - `--transparent` leaves the background out, so the image sits on a slide or page of any color.
 - `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
+- `--label file` adds the handler's file name (without its folders), `--label language` its language, and `--label file,language` both. Use it when images from several handlers sit side by side. It also applies to Save PNG on the `--open` page, and it needs a handler file.
 - `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
 
 **JSON** outputs the raw workflow graph for custom tooling.

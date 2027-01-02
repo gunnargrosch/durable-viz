@@ -11,6 +11,8 @@ export interface LiveUpdate {
   classicMermaid: string
   graphJson: string
   details: unknown
+  /** The label of an exported image, see imageLabel in @durable-viz/core. */
+  imageLabel?: unknown
 }
 
 /** One read of the run: The whole page (for a reload or a first load) and the parts an open page swaps in. */

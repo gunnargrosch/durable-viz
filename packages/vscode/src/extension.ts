@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, imageLabel, imageLabelScript, otelModeLabel, parseFile, type ImageLabel, type ImageLabelKind, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import { generateCode } from '@durable-viz/core'
-import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
+import { checkSourceDrift, createLambdaClient, detailsJson, detailsPanelCss, detailsPanelHtml, detailsPanelScript, isExecutionActive, loadPayloads, overlayDetails, parseExecutionArn, plainDateTime, reconcile, runBannerCss, runBannerHtml, runImageLabelRows, runTreeToGraph, walkRun, type NodeDetail, type OperationPayloads } from '@durable-viz/runtime'
 import { loadExecution, pickExecution, showAwsError, type ActiveRun } from './execution.js'
 
 let extensionContext: vscode.ExtensionContext | undefined
@@ -167,6 +167,10 @@ export function activate(context: vscode.ExtensionContext) {
       if (currentPanel && currentRun && event.affectsConfiguration('durable-viz.dateFormat')) {
         updatePanel(currentPanel, currentFilePath)
       }
+      // So does the image label, which Save PNG reads from the page.
+      if (currentPanel && event.affectsConfiguration('durable-viz.imageLabel')) {
+        updatePanel(currentPanel, currentFilePath)
+      }
     }),
   )
 }
@@ -282,11 +286,19 @@ function openPanel(context: vscode.ExtensionContext, filePath: string | undefine
 interface PanelView {
   graph: WorkflowGraph
   banner: string
+  /** The label Save PNG draws above the diagram. */
+  label?: ImageLabel
   details?: Record<string, NodeDetail>
   mermaid: string
   classicMermaid: string
   json: string
   title: string
+}
+
+/** The optional parts of the Save PNG label, from the durable-viz.imageLabel setting. */
+function imageLabelKinds(): ImageLabelKind[] {
+  const value = vscode.workspace.getConfiguration('durable-viz').get<string>('imageLabel', 'none')
+  return value.split(',').filter((kind): kind is ImageLabelKind => kind === 'file' || kind === 'language')
 }
 
 /** The diagram, banner and details for the handler, the current run, or both. Throws when there is nothing to show. */
@@ -295,6 +307,7 @@ function renderView(filePath: string | undefined): PanelView {
   let overlay: RunOverlay | undefined
   let banner = ''
   let details: Record<string, NodeDetail> | undefined
+  let runRows: ReturnType<typeof runImageLabelRows> | undefined
   if (currentRun) {
     if (filePath) {
       graph = parseFile(filePath)
@@ -304,6 +317,7 @@ function renderView(filePath: string | undefined): PanelView {
     }
     details = overlayDetails(graph, overlay, currentRun.tree)
     const drift = filePath ? checkSourceDrift(filePath, currentRun.deployed) : undefined
+    runRows = runImageLabelRows(currentRun.tree, { drift, unmatched: overlay.unmatched.length })
     const live = isExecutionActive(currentRun.tree.status)
       ? `<label class="run-live" title="Read the execution again every 5 to 30 seconds while it runs and this panel is visible"><input type="checkbox" id="live-toggle"${liveEnabled() ? ' checked' : ''}>Live</label>`
       : ''
@@ -328,6 +342,7 @@ function renderView(filePath: string | undefined): PanelView {
   return {
     graph,
     banner,
+    label: imageLabel(graph, { filePath, show: imageLabelKinds(), runRows }),
     details,
     mermaid: renderMermaid(graph, { direction: currentDirection, style: 'card', overlay }),
     classicMermaid: renderMermaid(graph, { direction: currentDirection }),
@@ -343,7 +358,7 @@ function updatePanel(panel: vscode.WebviewPanel, filePath: string | undefined) {
     const view = renderView(filePath)
     currentSourceFile = view.graph.sourceFile
     panel.title = view.title
-    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details, view.graph.telemetry)
+    panel.webview.html = buildWebviewHtml(view.mermaid, view.classicMermaid, view.graph.name, view.json, currentDirection, view.graph.otel, renderOtelTree(view.graph), view.banner, view.details, view.graph.telemetry, view.label)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     panel.webview.html = buildErrorHtml(message)
@@ -371,6 +386,7 @@ function postRunUpdate(panel: vscode.WebviewPanel): void {
     classicMermaid: view.classicMermaid,
     graphJson: view.json,
     details: view.details,
+    imageLabel: view.label ?? null,
   })
 }
 
@@ -393,7 +409,7 @@ function executionSelectHtml(run: ActiveRun): string {
   return `<select id="execution-select" title="Recent executions of this function">${options.join('')}</select>`
 }
 
-function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>, telemetry?: WorkflowTelemetry): string {
+function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, direction: 'TD' | 'LR', otel?: WorkflowOtel, otelTree?: string, runBanner = '', runDetails?: Record<string, NodeDetail>, telemetry?: WorkflowTelemetry, label?: ImageLabel): string {
 
   const otelDetail = otel
     ? otel.environmentVariable
@@ -838,6 +854,29 @@ ${detailsPanelScript()}
     // Standalone SVG images do not see page CSS, so copy computed styles onto a clone before export.
     const EXPORT_PADDING = 24;
     const SKIP_PROPS = new Set(['transform', 'transform-origin', 'perspective-origin', 'inline-size', 'block-size', 'x', 'y', 'cx', 'cy', 'd']);
+    ${imageLabelScript()}
+    // The label above the diagram in Save PNG: badges and the run, see imageLabel. A run update replaces it.
+    let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
+    // The size of the saved image in diagram units: the diagram, the label above it and the padding.
+    function exportBox(svg) {
+      const vb = svg.viewBox.baseVal;
+      const width = vb.width || svg.clientWidth;
+      const height = vb.height || svg.clientHeight;
+      const fontFamily = getComputedStyle(svg).fontFamily;
+      const label = imageLabelSize(imageLabelData, fontFamily);
+      // A label wider than the diagram widens the image, and the diagram stays centered under it.
+      const contentWidth = Math.max(width, label.width);
+      const x = vb.x - (contentWidth - width) / 2 - EXPORT_PADDING;
+      return {
+        x,
+        y: vb.y - EXPORT_PADDING - label.height,
+        width: contentWidth + EXPORT_PADDING * 2,
+        height: height + label.height + EXPORT_PADDING * 2,
+        labelX: x + EXPORT_PADDING,
+        labelY: vb.y - label.height,
+        fontFamily,
+      };
+    }
     function serializeWithStyles(svg) {
       const clone = svg.cloneNode(true);
       const originals = [svg, ...svg.querySelectorAll('*')];
@@ -853,23 +892,20 @@ ${detailsPanelScript()}
         }
         copies[i].setAttribute('style', css);
       });
-      const vb = svg.viewBox.baseVal;
-      const width = vb.width || svg.clientWidth;
-      const height = vb.height || svg.clientHeight;
-      const fullWidth = width + EXPORT_PADDING * 2;
-      const fullHeight = height + EXPORT_PADDING * 2;
+      const box = exportBox(svg);
       clone.removeAttribute('style');
-      clone.setAttribute('viewBox', (vb.x - EXPORT_PADDING) + ' ' + (vb.y - EXPORT_PADDING) + ' ' + fullWidth + ' ' + fullHeight);
-      clone.setAttribute('width', fullWidth);
-      clone.setAttribute('height', fullHeight);
+      clone.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.width + ' ' + box.height);
+      clone.setAttribute('width', box.width);
+      clone.setAttribute('height', box.height);
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      background.setAttribute('x', vb.x - EXPORT_PADDING);
-      background.setAttribute('y', vb.y - EXPORT_PADDING);
-      background.setAttribute('width', fullWidth);
-      background.setAttribute('height', fullHeight);
+      background.setAttribute('x', box.x);
+      background.setAttribute('y', box.y);
+      background.setAttribute('width', box.width);
+      background.setAttribute('height', box.height);
       background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
       clone.insertBefore(background, clone.firstChild);
+      drawImageLabel(clone, imageLabelData, box.labelX, box.labelY, box.fontFamily);
       return new XMLSerializer().serializeToString(clone);
     }
 
@@ -879,9 +915,7 @@ ${detailsPanelScript()}
       const svgData = serializeWithStyles(svg);
       const canvas = document.createElement('canvas');
       const s = 4;
-      const bb = svg.viewBox.baseVal;
-      const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
-      const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
+      const { width: sw, height: sh } = exportBox(svg);
       canvas.width = sw * s;
       canvas.height = sh * s;
       const ctx = canvas.getContext('2d');
@@ -923,6 +957,7 @@ ${detailsPanelScript()}
     window.addEventListener('message', async (event) => {
       const message = event.data || {};
       if (message.type !== 'runUpdated' || loading) return;
+      imageLabelData = message.imageLabel ?? null;
       const banner = document.querySelector('.run-banner');
       if (banner) {
         banner.outerHTML = message.banner;

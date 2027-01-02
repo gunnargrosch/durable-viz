@@ -99,6 +99,46 @@ describe('durable-viz --image', { skip: onWindows }, () => {
     }
   })
 
+  it('puts the OTel badge in the label of the image, and the file and language with --label', () => {
+    const otel = resolve(__dirname, '../../../examples/order-workflow-otel.ts')
+    const plain = run([otel, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(plain.code, 0, plain.stderr)
+    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /let imageLabelData = \{"rows":\[\[\{"text":"OTel: invocation","style":"badge"\}\]\]\};/)
+    const labelled = run([otel, '--image', resolve(out, 'b.png'), '--label', 'file,language'], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(labelled.code, 0, labelled.stderr)
+    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /"text":"order-workflow-otel\.ts","style":"badge"\},\{"text":"TypeScript","style":"badge"\},\{"text":"OTel: invocation"/)
+  })
+
+  it('draws no label for a handler with nothing to show', () => {
+    const result = run([handler, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    assert.match(readFileSync(fake.pageCopy, 'utf-8'), /let imageLabelData = null;/)
+  })
+
+  it('puts the run in the label of a run image', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-try-blocks.rethrow.json')
+    const tryBlocks = resolve(__dirname, '../../../examples/try-blocks.ts')
+    const result = run([tryBlocks, '--history', history, '--image', resolve(out, 'a.png')], { DURABLE_VIZ_BROWSER: fake.path })
+    assert.equal(result.code, 0, result.stderr)
+    const page = readFileSync(fake.pageCopy, 'utf-8')
+    assert.match(page, /\{"text":"FAILED","style":"status","status":"FAILED"\}/)
+    assert.match(page, /\{"text":"Mail service down","style":"error"\}/)
+  })
+
+  it('exits with 1 for a --label that would do nothing or is unknown', () => {
+    const history = resolve(__dirname, '../../runtime/test-fixtures/histories/ts-try-blocks.rethrow.json')
+    const cases: Array<[string[], RegExp]> = [
+      [[handler, '--label', 'file'], /--label only changes an image, so it needs --image or --open/],
+      [[handler, '--image', resolve(out, 'a.png'), '--label', 'path'], /--label takes file and language, not path/],
+      [['--history', history, '--image', resolve(out, 'a.png'), '--label', 'file'], /--label shows the handler file, so it needs a handler file/],
+    ]
+    for (const [args, message] of cases) {
+      const result = run(args, { DURABLE_VIZ_BROWSER: fake.path })
+      assert.equal(result.code, 1, args.join(' '))
+      assert.match(result.stderr, message)
+    }
+  })
+
   it('exits with 1 and writes nothing when the browser fails', () => {
     const target = resolve(out, 'order.png')
     const result = run([handler, '--image', target], { DURABLE_VIZ_BROWSER: fake.path, FAKE_MODE: 'crash' })

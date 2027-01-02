@@ -1,4 +1,5 @@
-// Render recorded runs in the VS Code panel's webview with headless Chromium and write PNGs to .sweep/panel.
+// Render recorded runs in the VS Code panel's webview with headless Chromium, press Save PNG, and write both to .sweep/panel
+// (<run>.png is the panel, <run>.save.png the saved image with its label).
 //   node scripts/sweep/panel-check.mjs [run-name...]   run names are files in packages/runtime/test-fixtures/histories, without .json
 //   node scripts/sweep/panel-check.mjs --all           every recorded run
 // Exits 1 when a page logs an error. Look at the PNGs yourself: the check cannot tell whether a diagram is right.
@@ -69,8 +70,11 @@ for (const name of runs) {
   const overlay = rt.reconcile(graph, tree)
   const details = rt.overlayDetails(graph, overlay, tree)
   const banner = rt.runBannerHtml(tree, { titleHtml: tree.name ?? name, unmatched: overlay.unmatched.length, actions: '' })
-  let html = ext.buildWebviewHtml(core.renderMermaid(graph, { direction: 'TD', style: 'card', overlay }), core.renderMermaid(graph, { direction: 'TD' }), graph.name, JSON.stringify({ graph, overlay }), 'TD', graph.otel, core.renderOtelTree(graph), banner, details, graph.telemetry)
-  html = html.replace('<head>', '<head><script>window.acquireVsCodeApi = () => ({ postMessage() {}, setState() {}, getState() { return undefined } })</script>')
+  // The Save PNG label, with the file name on as if durable-viz.imageLabel were "file".
+  const label = core.imageLabel(graph, { filePath: src, show: ['file'], runRows: rt.runImageLabelRows(tree, { unmatched: overlay.unmatched.length }) })
+  let html = ext.buildWebviewHtml(core.renderMermaid(graph, { direction: 'TD', style: 'card', overlay }), core.renderMermaid(graph, { direction: 'TD' }), graph.name, JSON.stringify({ graph, overlay }), 'TD', graph.otel, core.renderOtelTree(graph), banner, details, graph.telemetry, label)
+  // Messages to the extension are kept, so the Save PNG image can be read back.
+  html = html.replace('<head>', '<head><script>window.sentMessages = []; window.acquireVsCodeApi = () => ({ postMessage(m) { window.sentMessages.push(m) }, setState() {}, getState() { return undefined } })</script>')
   html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
   const htmlFile = join(out, `${name}.html`)
   writeFileSync(htmlFile, html)
@@ -81,6 +85,11 @@ for (const name of runs) {
   await page.goto(pathToFileURL(htmlFile).href)
   await page.waitForTimeout(4000)
   await page.screenshot({ path: join(out, `${name}.png`), fullPage: true })
+  // Save PNG, as the button does it: the panel posts the image to the extension.
+  await page.click('#download-png')
+  const saved = await page.waitForFunction(() => window.sentMessages.find((m) => m.type === 'savePng')?.data, null, { timeout: 15000 }).then((h) => h.jsonValue()).catch(() => undefined)
+  if (saved) writeFileSync(join(out, `${name}.save.png`), Buffer.from(saved.replace(/^data:image\/png;base64,/, ''), 'base64'))
+  else errors.push('Save PNG produced no image')
   await page.close()
   console.log(`${name}: ${errors.length ? 'ERRORS ' + errors.join(' | ').slice(0, 400) : 'ok'}`)
   if (errors.length) bad++

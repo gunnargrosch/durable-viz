@@ -4,7 +4,7 @@
  */
 
 import { buildEdges, formatBatchFailures, formatDuration } from '@durable-viz/core'
-import type { NodeKind, OverlayNode, RunOverlay, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
+import type { ImageLabelItem, NodeKind, OverlayNode, RunOverlay, WorkflowGraph, WorkflowNode } from '@durable-viz/core'
 import { walkRun } from './fold.js'
 import { batchFailures } from './batch.js'
 import type { DeployedVersion } from './aws/client.js'
@@ -237,10 +237,39 @@ export function runBannerHtml(
   if (tree.error?.message) notes.push(`<div class="run-error">${escapeHtml(tree.error.message)}</div>`)
   if (options.drift?.message) notes.push(`<div class="run-drift">${escapeHtml(options.drift.message)}</div>`)
   const unmatched = options.unmatched ?? 0
-  if (unmatched > 0) {
-    notes.push(`<div class="run-drift">${unmatched} operation${unmatched === 1 ? '' : 's'} in this run ${unmatched === 1 ? 'is' : 'are'} not in the source. ${unmatched === 1 ? 'It is' : 'They are'} shown under "Not in source".</div>`)
-  }
+  if (unmatched > 0) notes.push(`<div class="run-drift">${escapeHtml(unmatchedNote(unmatched))}</div>`)
   return `<div class="run-banner">${parts.join('')}${notes.join('')}</div>`
+}
+
+function unmatchedNote(count: number): string {
+  return `${count} operation${count === 1 ? '' : 's'} in this run ${count === 1 ? 'is' : 'are'} not in the source. ${count === 1 ? 'It is' : 'They are'} shown under "Not in source".`
+}
+
+/** The longest run error an image label shows. An image can't scroll, so a stack trace is cut. */
+const LABEL_ERROR_LENGTH = 160
+
+/**
+ * The run banner as rows for the label of an exported image (imageLabel in @durable-viz/core):
+ * the execution name, status, version and invocations, then the run's error and the notes that
+ * the source may not match the run. Times are left out: the image has no viewer time zone.
+ */
+export function runImageLabelRows(
+  tree: RunTree,
+  options: { drift?: SourceDrift; unmatched?: number } = {},
+): ImageLabelItem[][] {
+  const summary: ImageLabelItem[] = [
+    { text: tree.name ?? tree.executionArn, style: 'strong' },
+    { text: tree.status.replace('_', ' '), style: 'status', status: tree.status },
+  ]
+  if (tree.version) summary.push({ text: `version ${tree.version}`, style: 'text' })
+  summary.push({ text: `${tree.invocations} invocation${tree.invocations === 1 ? '' : 's'}`, style: 'text' })
+  const rows: ImageLabelItem[][] = [summary]
+  const error = tree.error?.message?.replace(/\s+/g, ' ').trim()
+  if (error) rows.push([{ text: error.length > LABEL_ERROR_LENGTH ? `${error.slice(0, LABEL_ERROR_LENGTH - 3)}...` : error, style: 'error' }])
+  if (options.drift?.message) rows.push([{ text: options.drift.message, style: 'warning' }])
+  const unmatched = options.unmatched ?? 0
+  if (unmatched > 0) rows.push([{ text: unmatchedNote(unmatched), style: 'warning' }])
+  return rows
 }
 
 /** CSS for runBannerHtml. Uses --dv-fg, --dv-muted and --dv-border from the page. */

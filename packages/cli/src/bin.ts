@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import { resolve, basename } from 'node:path'
 import { writeFileSync, readFileSync } from 'node:fs'
-import { cardDiagramCss, cardLegendHtml, otelModeLabel, parseFile, renderMermaid, renderOtelTree, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
+import { cardDiagramCss, cardLegendHtml, imageLabel, imageLabelScript, otelModeLabel, parseFile, parseImageLabelKinds, renderMermaid, renderOtelTree, type ImageLabel, type ImageLabelKind, type RunOverlay, type WorkflowGraph, type WorkflowOtel, type WorkflowTelemetry } from '@durable-viz/core'
 import type { LoadedRun, SourceDrift } from '@durable-viz/runtime'
 import { version } from '../package.json'
 import { UsageError, getTempDir } from './platform.js'
@@ -31,7 +31,7 @@ interface LivePage {
   retryMs: number
 }
 
-function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage): string {
+function buildHtml(mermaid: string, classicMermaid: string, title: string, graphJson: string, otel?: WorkflowOtel, otelTree?: string, run?: RunPage, image?: ImageOptions, telemetry?: WorkflowTelemetry, live?: LivePage, label?: ImageLabel): string {
   const otelDetail = otel
     ? otel.environmentVariable
       ? `${otel.environmentVariable}${otel.modes?.length ? ` (${otel.modes.join(' or ')})` : ''}`
@@ -374,6 +374,29 @@ ${run.panelScript}
       }
       return defaults;
     }
+    ${imageLabelScript()}
+    // The label above the diagram in an exported image: badges and the run, see imageLabel. A live update replaces it.
+    let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
+    // The size of an exported image in diagram units: the diagram, the label above it and the padding.
+    function exportBox(svg) {
+      const vb = svg.viewBox.baseVal;
+      const width = vb.width || svg.clientWidth;
+      const height = vb.height || svg.clientHeight;
+      const fontFamily = getComputedStyle(svg).fontFamily;
+      const label = imageLabelSize(imageLabelData, fontFamily);
+      // A label wider than the diagram widens the image, and the diagram stays centered under it.
+      const contentWidth = Math.max(width, label.width);
+      const x = vb.x - (contentWidth - width) / 2 - EXPORT_PADDING;
+      return {
+        x,
+        y: vb.y - EXPORT_PADDING - label.height,
+        width: contentWidth + EXPORT_PADDING * 2,
+        height: height + label.height + EXPORT_PADDING * 2,
+        labelX: x + EXPORT_PADDING,
+        labelY: vb.y - label.height,
+        fontFamily,
+      };
+    }
     function serializeWithStyles(svg) {
       const clone = svg.cloneNode(true);
       const originals = [svg, ...svg.querySelectorAll('*')];
@@ -402,25 +425,22 @@ ${run.panelScript}
       // Mermaid embeds a style sheet of its own. Every value that differs from the default is now
       // written on its element, so the sheet has nothing left to add and only brings back what the page overrode.
       clone.querySelectorAll('style').forEach((sheet) => sheet.remove());
-      const vb = svg.viewBox.baseVal;
-      const width = vb.width || svg.clientWidth;
-      const height = vb.height || svg.clientHeight;
-      const fullWidth = width + EXPORT_PADDING * 2;
-      const fullHeight = height + EXPORT_PADDING * 2;
+      const box = exportBox(svg);
       clone.removeAttribute('style');
-      clone.setAttribute('viewBox', (vb.x - EXPORT_PADDING) + ' ' + (vb.y - EXPORT_PADDING) + ' ' + fullWidth + ' ' + fullHeight);
-      clone.setAttribute('width', fullWidth);
-      clone.setAttribute('height', fullHeight);
+      clone.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.width + ' ' + box.height);
+      clone.setAttribute('width', box.width);
+      clone.setAttribute('height', box.height);
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       if (!TRANSPARENT) {
         const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        background.setAttribute('x', vb.x - EXPORT_PADDING);
-        background.setAttribute('y', vb.y - EXPORT_PADDING);
-        background.setAttribute('width', fullWidth);
-        background.setAttribute('height', fullHeight);
+        background.setAttribute('x', box.x);
+        background.setAttribute('y', box.y);
+        background.setAttribute('width', box.width);
+        background.setAttribute('height', box.height);
         background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
         clone.insertBefore(background, clone.firstChild);
       }
+      drawImageLabel(clone, imageLabelData, box.labelX, box.labelY, box.fontFamily);
       return new XMLSerializer().serializeToString(clone);
     }
 
@@ -432,9 +452,7 @@ ${run.panelScript}
         const svg = wrapper.querySelector('svg');
         if (!svg) { reject(new Error('The diagram did not render.')); return; }
         const svgData = serializeWithStyles(svg);
-        const bb = svg.viewBox.baseVal;
-        const sw = (bb.width || svg.clientWidth) + EXPORT_PADDING * 2;
-        const sh = (bb.height || svg.clientHeight) + EXPORT_PADDING * 2;
+        const { width: sw, height: sh } = exportBox(svg);
         const pixelScale = Math.min(PNG_SCALE, MAX_CANVAS_SIDE / Math.max(sw, sh));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(sw * pixelScale);
@@ -513,6 +531,7 @@ ${run.panelScript}
       liveError.hidden = !message;
     }
     async function applyUpdate(update) {
+      imageLabelData = update.imageLabel ?? null;
       const banner = document.querySelector('.run-banner');
       if (banner) {
         banner.outerHTML = update.banner;
@@ -580,6 +599,7 @@ interface CliOptions {
   theme?: string
   scale?: string
   transparent?: boolean
+  label?: string
   skill?: boolean
   skillVersion?: boolean
   durableExecutionArn?: string
@@ -591,6 +611,21 @@ interface CliOptions {
   profile?: string
   region?: string
   dateFormat: string
+}
+
+/**
+ * Read --label. It only changes an image, so it needs --image or --open (whose Save PNG uses it),
+ * and it names the handler file, so it needs one.
+ */
+function parseLabelOption(options: CliOptions, file: string | undefined): ImageLabelKind[] | undefined {
+  if (options.label === undefined) return undefined
+  if (!options.image && !options.open) throw new UsageError('--label only changes an image, so it needs --image or --open.')
+  if (!file) throw new UsageError('--label shows the handler file, so it needs a handler file.')
+  try {
+    return parseImageLabelKinds(options.label)
+  } catch (error) {
+    throw new UsageError((error as Error).message)
+  }
 }
 
 /** A run from AWS (--durable-execution-arn) or from a saved history file (--history). */
@@ -711,6 +746,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
 
   const image = parseImageOptions(options)
   if (image && options.json) throw new UsageError('--image and --json cannot be used together.')
+  const labelKinds = parseLabelOption(options, file)
   if (request.kind === 'list') {
     await listExecutionsForCli(options, request)
     return
@@ -732,7 +768,8 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
     if (options.open || options.image) {
       const cardMermaid = renderMermaid(graph, { direction, style: 'card' })
       const title = options.name ?? basename(filePath, '.ts')
-      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry), image, options)
+      const label = imageLabel(graph, { filePath, show: labelKinds })
+      await deliver((imageOptions) => buildHtml(cardMermaid, mermaid, title, JSON.stringify(graph, null, 2), graph.otel, renderOtelTree(graph), undefined, imageOptions, graph.telemetry, undefined, label), image, options)
     } else {
       // Printed Mermaid goes into Markdown, where click callbacks do nothing.
       console.log(renderMermaid(graph, { direction, clicks: false }))
@@ -792,18 +829,24 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
         detailsJson: runtime.detailsJson(details),
         dateFormat,
       }
+      const label = imageLabel(graph, {
+        filePath,
+        show: labelKinds,
+        runRows: runtime.runImageLabelRows(run.tree, { drift, unmatched: overlay.unmatched.length }),
+      })
       return {
         graph,
         title,
         runPage,
         details,
+        label,
         cardMermaid: renderMermaid(graph, { direction, style: 'card', overlay }),
         classic: renderMermaid(graph, { direction }),
         graphJson: JSON.stringify({ graph, overlay }, null, 2),
       }
     }
     const pageOf = (view: ReturnType<typeof viewOf>, imageOptions?: ImageOptions, live?: LivePage) =>
-      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live)
+      buildHtml(view.cardMermaid, view.classic, view.title, view.graphJson, view.graph.otel, renderOtelTree(view.graph), view.runPage, imageOptions, view.graph.telemetry, live, view.label)
 
     if (options.live && runtime.isExecutionActive(tree.status)) {
       await followRun(options, loaded, runtime, (run, following) => {
@@ -814,7 +857,7 @@ async function runCommand(file: string | undefined, options: CliOptions): Promis
           active: following,
           status: run.tree.status,
           page: pageOf(view, undefined, { since: signature, delayMs: runtime.LIVE_MIN_DELAY_MS, retryMs: runtime.LIVE_MAX_DELAY_MS }),
-          update: { banner: view.runPage.banner, mermaid: view.cardMermaid, classicMermaid: view.classic, graphJson: view.graphJson, details: view.details },
+          update: { banner: view.runPage.banner, mermaid: view.cardMermaid, classicMermaid: view.classic, graphJson: view.graphJson, details: view.details, imageLabel: view.label ?? null },
         }
       })
       return
@@ -904,6 +947,7 @@ const program = new Command()
   .option('--theme <theme>', 'Colors for --image, light or dark (default: light)')
   .option('--scale <n>', 'Pixels per diagram unit in a --image PNG, from 0.5 to 8 (default: 4)')
   .option('--transparent', 'Leave the background out of --image, so it sits on a slide or page of any color')
+  .option('--label <parts>', 'Add the handler file name, its language or both above the diagram in an image: file, language or file,language')
   .option('--durable-execution-arn <arn>', 'Show a deployed execution: Over the handler file when one is given, on its own otherwise')
   .option('--history <file>', 'Show an execution from a saved get-durable-execution-history JSON file instead of calling AWS')
   .option('--function <name>', 'Show the newest execution of a durable function, by name or ARN')
@@ -921,6 +965,7 @@ Examples:
   durable-viz handler.ts --image diagram.png            PNG for slides and documents
   durable-viz handler.ts -d LR --image diagram.svg      wide SVG for web pages
   durable-viz handler.ts --image d.png --theme dark --transparent --scale 2
+  durable-viz handler.py --image d.png --label file,language   file name and language above it
   durable-viz handler.ts --durable-execution-arn <arn> --image run.png
   durable-viz handler.ts --function orders --status FAILED --open
   durable-viz --function orders --list-executions
