@@ -1146,3 +1146,12 @@ describe('GoParser a map whose item function has only a guard (DV-40)', () => {
     assert.deepEqual(graph.nodes[1].branches, [])
   })
 })
+
+describe('GoParser parallel branches built by a function (DV-45)', () => {
+  it('draws one branch per call, with the name each call passes', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_branch_factory.go'))
+    const parallel = graph.nodes.find((n) => n.kind === 'parallel')
+    assert.deepEqual(parallel?.branches?.map((b) => [b.name, b.nodes.map((n) => `${n.kind}:${n.label}`)]), [['branch-a', ['step:branch-a']], ['branch-b', ['step:branch-b']]])
+    assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'parallel', 'end'])
+  })
+})

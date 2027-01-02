@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A map over a function with no durable work draws no step inside it, in every language.** Python drew a step named `branch` (or after the function), Go a step `process item`, and TypeScript a step named after a function reference, though the run has no such step. Java, C# and Rust already drew the map on its own.
 - **An operation left open when a run ends isn't shown as running.** In a run that failed while a child context started alongside the failing step was still going, the context showed "running". Anything still open when the execution has ended is now "cancelled", or "stopped" for a stopped run.
 - **A run takes only the side of a condition it went.** In an `if` / `else if` chain, a condition whose "yes" side starts with a try drew both its "yes" and its "no" as taken, and a later condition the run never reached drew a taken edge when a step after the whole chain ran.
+- **Go parallel branches built by a function are drawn.** Branches built by a helper such as `branch := func(name string) durable.Branch[string] {...}` and listed as `branch("branch-0")` were missing, and 0.18.2 drew the helper's step once at the top level instead. Each call is now a branch, with the name it passes.
 
 ## [0.18.2] - 2027-01-01
 

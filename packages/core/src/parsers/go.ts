@@ -766,6 +766,50 @@ function readTypedBranch(text: string, mask: string, from: number, lineOfOffset:
   }
 }
 
+/**
+ * Read a branch built by a function in the same file, `branch := func(name, fill string) durable.Branch[T]
+ * { return durable.Branch[T]{Name: name, Func: ...} }` or `func branch(...) durable.Branch[T] {...}`,
+ * called as `branch("branch-0", "a")`. A parameter given a string literal is replaced by it in the
+ * branch's name and function, so each call gets its own name.
+ */
+function readBranchFactory(name: string, element: TextPart, text: string, mask: string, source: string): BranchSpec | undefined {
+  const views = sourceViews(source)
+  const definition = new RegExp(`(?:\\b${name}\\s*:?=\\s*func|\\bfunc\\s+${name})\\s*\\(`).exec(views.mask)
+  if (!definition) return undefined
+  const paramsOpen = definition.index + definition[0].length - 1
+  const paramsClose = matchingClose(views.mask, paramsOpen)
+  if (paramsClose === -1) return undefined
+  const params = splitTopLevelParts(views.code, views.mask, paramsOpen + 1, paramsClose)
+    .map((part) => part.text.trim().split(/\s+/)[0])
+  // Go groups parameters of one type: `name, fill string` lists `name` with no type of its own.
+  const bodyOpen = findSignatureBrace(views.mask, paramsClose + 1)
+  if (bodyOpen === -1) return undefined
+  const bodyClose = matchingClose(views.mask, bodyOpen)
+  if (!/Branch\b/.test(views.mask.slice(paramsClose, bodyOpen))) return undefined
+  const ret = /\breturn\s+(?:\w+\.)*Branch\s*\[[^\]]*\]\s*\{/.exec(views.mask.slice(bodyOpen, bodyClose === -1 ? undefined : bodyClose))
+  if (!ret) return undefined
+  // The literal starts after `return` and its spaces, and ends at the brace that closes it.
+  const literalFrom = bodyOpen + ret.index + ret[0].search(/(?:\w+\.)*Branch/)
+  const literalEnd = matchingClose(views.mask, bodyOpen + ret.index + ret[0].length - 1)
+  const literal: TextPart = { text: views.code.slice(literalFrom, literalEnd + 1), start: literalFrom }
+  const spec = readBranchElement(literal, views.code, views.mask, (offset) => lineAtIndex(source, offset), source)
+  if (!spec) return undefined
+
+  const callOpen = mask.indexOf('(', element.start)
+  const callClose = matchingClose(mask, callOpen)
+  const args = splitTopLevelParts(text, mask, callOpen + 1, callClose === -1 ? text.length : callClose)
+  const substitute = (value: string | undefined) => {
+    if (value === undefined) return value
+    let result = value
+    params.forEach((param, index) => {
+      const arg = args[index]?.text.trim()
+      if (param && arg && /^"(?:[^"\\]|\\.)*"$/.test(arg)) result = result.replace(new RegExp(`(?<![\\w."])${param}(?![\\w"])`, 'g'), arg)
+    })
+    return result
+  }
+  return { ...spec, nameText: substitute(spec.nameText), funcText: substitute(spec.funcText) }
+}
+
 /** Read one element of a branch list: `{Name: ..., Func: ...}`, `NewTypedBranch(...)` or a variable holding one. */
 function readBranchElement(
   element: TextPart,
@@ -776,6 +820,13 @@ function readBranchElement(
 ): BranchSpec | undefined {
   if (/^(?:\w+\.)*NewTypedBranch\b/.test(element.text)) {
     return readTypedBranch(text, mask, element.start, lineOfOffset)
+  }
+
+  // A call to a function that returns a branch, such as `branch("branch-0", "a")` (DV-45).
+  const factoryCall = element.text.match(/^([A-Za-z_]\w*)\s*\(/)
+  if (factoryCall && !/^(?:\w+\.)*NewTypedBranch$/.test(factoryCall[1])) {
+    const spec = readBranchFactory(factoryCall[1], element, text, mask, source)
+    if (spec) return spec
   }
 
   if (/^[A-Za-z_]\w*$/.test(element.text)) {
