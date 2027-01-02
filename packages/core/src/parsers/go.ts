@@ -25,11 +25,11 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowEdge, WorkflowGraph } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
 import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
-import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
+import { applyFlowPatches, markLoopJump } from './flow-patches.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -38,7 +38,6 @@ function nextId(prefix: string): string {
 }
 function resetIds(): void {
   nodeCounter = 0
-  labeledJumps.length = 0
   appendedFutures.clear()
 }
 
@@ -341,11 +340,16 @@ function lastTopLevelSemicolon(maskHeader: string): number {
 }
 
 /**
- * The condition under which a call runs, when it is the operand of `&&` or `||` that follows another
+ * The condition under which a call runs, when it is an operand of `&&` or `||` that follows another
  * operand (DV-53): `ok && must(durable.Step(...))` runs the step only when `ok` is true, and `a || step`
  * only when `a` is false. `mask` and `code` are the text before the call, with and without strings.
- * A `&&` or `||` inside a parenthesis group that has closed before the call does not count. The label
- * is the operands before the operator, in the same group as the call.
+ *
+ * The condition is read level by level, from the outermost group of brackets to the one the call is
+ * in, as in the other parsers. At each level `&&` binds tighter than `||`: the call runs when every
+ * earlier `||` term of its level is false and every earlier `&&` operand of its own term is true.
+ * `a && b || X` gives `not (a && b)`, `a || b && X` gives `not (a) && b`, and `a && (b || X)` gives
+ * `a && not (b)`. A group that closed before the call adds nothing, and a comma or `;` starts a new
+ * operand list (`f(a && b, X)` gives no condition).
  */
 function conditionalLead(mask: string, code: string, statement: boolean): string | undefined {
   let from = 0
@@ -353,32 +357,46 @@ function conditionalLead(mask: string, code: string, statement: boolean): string
     const lead = /^(?:return\s+|(?:var\s+)?[\w\s,.*]+?\s*:?=(?!=)\s*)/.exec(mask)
     if (lead) from = lead[0].length
   }
-  const open: number[] = []
-  const operators: Array<{ at: number; op: string; group: number; start: number }> = []
-  let groupCounter = 0
-  const groupIds: number[] = []
-  const groupStarts: number[] = []
+  // One entry per group of brackets still open at the call: where its operand list starts, and its operators.
+  const levels: Array<{ start: number; ops: Array<{ at: number; op: '&&' | '||' }> }> = [{ start: from, ops: [] }]
   for (let i = from; i < mask.length; i++) {
     const ch = mask[i]
+    const level = levels[levels.length - 1]
     if (ch === '(' || ch === '[' || ch === '{') {
-      open.push(i)
-      groupIds.push(++groupCounter)
-      groupStarts.push(i + 1)
+      levels.push({ start: i + 1, ops: [] })
     } else if (ch === ')' || ch === ']' || ch === '}') {
-      open.pop()
-      groupIds.pop()
-      groupStarts.pop()
+      if (levels.length > 1) levels.pop()
+    } else if (ch === ',' || ch === ';') {
+      level.start = i + 1
+      level.ops = []
     } else if ((ch === '&' || ch === '|') && mask[i + 1] === ch) {
-      operators.push({ at: i, op: ch + ch, group: groupIds[groupIds.length - 1] ?? 0, start: groupStarts[groupStarts.length - 1] ?? from })
+      level.ops.push({ at: i, op: (ch + ch) as '&&' | '||' })
       i++
     }
   }
-  // An operator is live when its group is still open at the call, or it is outside every group.
-  const live = operators.filter((operator) => operator.group === 0 || groupIds.includes(operator.group))
-  const last = live[live.length - 1]
-  if (!last) return undefined
-  const left = code.slice(last.start, last.at).replace(/\s+/g, ' ').trim()
-  return last.op === '&&' ? left : `not (${left})`
+  const text = (a: number, b: number): string => code.slice(a, b).replace(/\s+/g, ' ').trim()
+  const parts: string[] = []
+  for (const level of levels) {
+    if (level.ops.length === 0) continue
+    // The operands before the call, and the operator that follows each.
+    const operands: Array<{ text: string; next: '&&' | '||' }> = []
+    let cursor = level.start
+    for (const { at, op } of level.ops) {
+      operands.push({ text: text(cursor, at), next: op })
+      cursor = at + 2
+    }
+    // Split at `||`: every term before the call's own must be false.
+    let term: string[] = []
+    for (const operand of operands) {
+      term.push(operand.text)
+      if (operand.next === '||') {
+        parts.push(`not (${term.join(' && ')})`)
+        term = []
+      }
+    }
+    parts.push(...term)
+  }
+  return parts.length > 0 ? parts.join(' && ') : undefined
 }
 
 // ---------------------------------------------------------------------------
@@ -842,11 +860,48 @@ function extractHandlerDefaults(source: string, alias: string): { stepSemantics?
   return defaults
 }
 
-/** Find the `[]T{...}` literal assigned to `ident`, as an index into the source. */
-function findSliceLiteral(source: string, ident: string): number | undefined {
+/**
+ * The 1-based line that declares the variable `name` that `line` sees (DV-58): the nearest earlier
+ * `name := ...`, `var name ...` or `for name := ...` in a block that still encloses `line`, so a
+ * name declared again in another block or function is a different variable. Without one (a parameter,
+ * or a name declared elsewhere) it is the line of the function.
+ */
+function declarationLine(source: string, name: string, line: number): number {
+  const lines = sourceViews(source).mask.split('\n')
+  const declares = new RegExp(`^(?:(?:for|if|switch)\\s+)?(?:(?:\\w+\\s*,\\s*)*${name}\\b(?:\\s*,\\s*\\w+)*\\s*:=|var\\s+(?:\\w+\\s*,\\s*)*${name}\\b)`)
+  const from = enclosingFunctionLine(source, line)
+  let depth = 0
+  let floor = 0
+  for (let k = Math.min(line, lines.length) - 1; k >= from - 1; k--) {
+    const text = lines[k]
+    let after = depth
+    // The braces of the line that holds the use do not count: the use sits inside the ones it opens.
+    for (const ch of text) {
+      if (ch === '}') after++
+      else if (ch === '{') after--
+    }
+    if (k === line - 1) after = depth
+    if (after < floor) floor = after
+    if (after <= floor && declares.test(text.trim())) return k + 1
+    depth = after
+  }
+  return from
+}
+
+/**
+ * Find the `[]T{...}` literal assigned to `ident`, as an index into the source. With `line`, it is
+ * the literal of the variable that line sees (DV-58); without one, the first in the file.
+ */
+function findSliceLiteral(source: string, ident: string, line?: number): number | undefined {
   const { mask } = sourceViews(source)
-  const match = new RegExp(`\\b${ident}\\b[^=\\n{}]*:?=\\s*\\[\\]`).exec(mask)
-  return match ? match.index + match[0].length - 2 : undefined
+  const pattern = new RegExp(`\\b${ident}\\b[^=\\n{}]*:?=\\s*\\[\\]`, 'g')
+  const wanted = line === undefined ? undefined : declarationLine(source, ident, line)
+  for (let match = pattern.exec(mask); match !== null; match = pattern.exec(mask)) {
+    const at = lineAtIndex(source, match.index)
+    if (wanted === undefined) return match.index + match[0].length - 2
+    if (at <= (line as number) && declarationLine(source, ident, at) === wanted) return match.index + match[0].length - 2
+  }
+  return undefined
 }
 
 /** The 1-based line of the top-level `func` that holds `line`, or 1. */
@@ -887,10 +942,13 @@ function appendedElements(source: string, ident: string, line: number): Array<{ 
   const found: Array<{ element: TextPart; inLoop: boolean }> = []
   const from = enclosingFunctionLine(source, line)
   const pattern = new RegExp(`\\b${ident}\\s*=\\s*append\\s*\\(\\s*${ident}\\s*,`, 'g')
+  const wanted = declarationLine(source, ident, line)
   let match
   while ((match = pattern.exec(mask)) !== null) {
     const at = lineAtIndex(source, match.index)
     if (at < from || at > line) continue
+    // A slice of the same name declared in another block or closure is another slice.
+    if (declarationLine(source, ident, at) !== wanted) continue
     const open = match.index + match[0].indexOf('(', match[0].indexOf('append'))
     const close = matchingClose(mask, open)
     if (close === -1) continue
@@ -1141,7 +1199,7 @@ function extractBranches(
     if (argument.text.startsWith('[]')) {
       addFromLiteral(callText, callMask, argument.start, lineOfCallOffset)
     } else if (/^[A-Za-z_]\w*$/.test(argument.text)) {
-      const literalAt = findSliceLiteral(source, argument.text)
+      const literalAt = findSliceLiteral(source, argument.text, callLine)
       if (literalAt !== undefined) {
         const views = sourceViews(source)
         addFromLiteral(views.code, views.mask, literalAt, lineOfSourceOffset)
@@ -1252,6 +1310,12 @@ function extractNestedFunctionNodes(
   return extractNodes(childBody, [childName], helpers, new Set(), source, childOffset, alias)
 }
 
+/** A `continue` or `break` of a loop, with how many loops out it goes (0 for the innermost, DV-52). */
+interface GoJump {
+  kind: 'continue' | 'break'
+  depth: number
+}
+
 /** One `if`, `else if` or `else` clause of a Go if chain. */
 interface GoClause {
   kind: 'if' | 'elif' | 'else'
@@ -1260,107 +1324,93 @@ interface GoClause {
   returns: boolean
   /** Absolute source line of the clause header. */
   line: number
-  /**
-   * The clause ends with a `continue` or `break` of the loop in `scope`, the innermost loop around
-   * it. `target` is the labeled outer loop when the jump names one (`continue Outer`, DV-52).
-   */
-  loopJump?: { kind: 'continue' | 'break'; scope: LoopScope; target?: LoopScope }
+  /** The clause ends with a `continue` or `break` of a loop around it, or with the `return` of a `ForEach` callback. */
+  loopJump?: GoJump
+}
+
+/** A statement a `continue` or `break` can leave or repeat: a loop, the callback of a `ForEach` (a loop of its own), or a `switch` or `select`. */
+interface JumpFrame {
+  kind: 'loop' | 'callback' | 'switch'
+  label?: string
 }
 
 /**
- * The loop a `continue` or `break` refers to. Inside a `switch` or `select` a bare `break`
- * leaves that statement instead of the loop, so `breaks` is false there.
+ * What a `continue`, `break` or `return` in a block refers to. `frames` are the statements around the
+ * block, outermost first, within the function being read: code in a child context or a branch starts
+ * with none. Inside a `switch` or `select` a bare `break` leaves that statement, so `breaks` is false there.
  */
 interface JumpContext {
-  scope: LoopScope
+  frames: JumpFrame[]
   breaks: boolean
-  /** The labeled loops around this block, by label (DV-52). */
-  labels: Map<string, LoopScope>
-  /** A `return` ends the iteration, as in the callback of a `ForEach` (DV-62). */
-  returnContinues?: boolean
+}
+
+/** How many loops lie inside the frame at `index`. */
+function loopsAfter(frames: JumpFrame[], index: number): number {
+  return frames.slice(index + 1).filter((frame) => frame.kind !== 'switch').length
 }
 
 /**
  * Read the `continue` or `break` a clause ends with, given its last statement. A bare `break` in a
- * `switch` or `select` leaves that statement, and a label that names a loop far out gives the jump
- * a `target` other than the innermost loop.
+ * `switch` or `select` leaves that statement, and so does `break Label` when the label names it. A label
+ * that names a loop far out gives the jump the number of loops in between (`depth`, DV-52). In the
+ * callback of a `ForEach` a `return` at any depth means the next item (DV-62): a `continue` of the
+ * callback's loop.
  */
-function jumpOf(lastStatement: string, jump: JumpContext | undefined): GoClause['loopJump'] {
+function jumpOf(lastStatement: string, jump: JumpContext | undefined): GoJump | undefined {
   if (!jump) return undefined
-  if (jump.returnContinues && /^return\b/.test(lastStatement)) return { kind: 'continue', scope: jump.scope }
+  if (/^return\b/.test(lastStatement)) {
+    const callback = jump.frames.map((frame) => frame.kind).lastIndexOf('callback')
+    return callback === -1 ? undefined : { kind: 'continue', depth: loopsAfter(jump.frames, callback) }
+  }
   const match = /^(continue|break)(?:\s+([A-Za-z_]\w*))?\s*;?$/.exec(lastStatement)
   if (!match) return undefined
   const kind = match[1] as 'continue' | 'break'
   if (match[2]) {
-    const target = jump.labels.get(match[2])
-    if (!target) return undefined
-    return target === jump.scope ? { kind, scope: jump.scope } : { kind, scope: jump.scope, target }
+    const at = jump.frames.map((frame) => frame.label).lastIndexOf(match[2])
+    if (at === -1 || jump.frames[at].kind === 'switch') return undefined
+    return { kind, depth: loopsAfter(jump.frames, at) }
   }
   if (kind === 'break' && !jump.breaks) return undefined
-  return { kind, scope: jump.scope }
+  return { kind, depth: 0 }
+}
+
+/** The key of a slice in `appendedFutures`: its name and the line that declares it, so a name declared again elsewhere is another slice (DV-58). */
+function appendedKey(source: string, name: string, line: number): string {
+  return `${name}@${declarationLine(source, name, line)}`
 }
 
 /**
- * Jumps to a labeled loop that is not the innermost one (DV-52). `buildEdges` draws every
- * `continue` and `break` to the innermost loop, so after it ran the edges of these nodes are moved
- * to the labeled loop.
- */
-interface LabeledJump {
-  marked: WorkflowNode[]
-  kind: 'continue' | 'break'
-  inner: LoopScope
-  target: LoopScope
-}
-const labeledJumps: LabeledJump[] = []
-
-/**
- * Futures added to a slice with `append`, by the slice's name, for the combinator that waits on the
+ * Futures added to a slice with `append`, by the slice and where it is declared, for the combinator that waits on the
  * slice (DV-58). `inLoop` says the future is started once per iteration, so it is drawn as a dynamic branch.
  */
 const appendedFutures = new Map<string, Array<{ node: WorkflowNode; inLoop: boolean }>>()
 
-/** The fields of a node that mark a way out of a branch, to see which nodes `markRangeEnd` marked. */
-function exitMarks(node: WorkflowNode): string {
-  return JSON.stringify([node.exits, node.loopJump, node.doneJump, node.elseJump, node.doneExits, node.elseReturns, node.catches?.map((clause) => [clause.exits, clause.loopJump])])
-}
+/** The node fields `markRangeEnd` sets, so a way out a branch ended itself keeps its own mark. */
+const END_FIELDS = ['exits', 'throws', 'loopJump', 'elseReturns', 'elseJump', 'doneExits', 'doneJump'] as const
 
-/** Mark a branch as ending with `return`, `continue` or `break`, and remember a jump to a labeled loop. */
-function markBranchEnd(list: WorkflowNode[], jump: GoClause['loopJump']): void {
-  if (!jump) {
-    markRangeEnd(list, 'exit')
-    return
-  }
-  const before = list.map(exitMarks)
-  markRangeEnd(list, jump.kind)
-  if (jump.target) {
-    labeledJumps.push({ marked: list.filter((node, index) => exitMarks(node) !== before[index]), kind: jump.kind, inner: jump.scope, target: jump.target })
-  }
-}
-
-/** Move the edges of the labeled jumps from the innermost loop to the loop the label names. */
-function retargetLabeledJumps(nodes: WorkflowNode[], edges: WorkflowEdge[]): void {
-  const endNode = nodes.find((node) => node.kind === 'end')
-  const doneTarget = (loop: WorkflowNode): string | undefined =>
-    edges.find((edge) => edge.from === loop.id && edge.label === 'done')?.to ?? endNode?.id
-  for (const jump of labeledJumps) {
-    const innerLoop = jump.inner.loop
-    const outerLoop = jump.target.loop
-    if (!innerLoop || !outerLoop) continue
-    const from = jump.kind === 'continue' ? innerLoop.id : doneTarget(innerLoop)
-    const to = jump.kind === 'continue' ? outerLoop.id : doneTarget(outerLoop)
-    if (!from || !to) continue
-    for (const node of jump.marked) {
-      for (const edge of edges) {
-        if (edge.from !== node.id || edge.to !== from) continue
-        if (jump.kind === 'continue' && edge.style !== 'back') continue
-        edge.to = to
-        if (jump.kind === 'continue') {
-          edge.style = 'back'
-          edge.label = edge.label ?? 'next'
-        } else {
-          delete edge.style
-        }
+/**
+ * Mark a branch as ending with `return`, `continue` or `break` (DV-48). A `continue` or `break` of an
+ * outer loop carries how many loops out it goes (`jumpDepth`, DV-52). A way out the branch ended
+ * itself keeps its own mark.
+ */
+function markBranchEnd(list: WorkflowNode[], jump: GoJump | undefined): void {
+  const before = new Map<WorkflowNode, Record<string, unknown>>()
+  for (const node of list) before.set(node, Object.fromEntries([...END_FIELDS, 'jumpDepth'].map((field) => [field, (node as unknown as Record<string, unknown>)[field]])))
+  markRangeEnd(list, jump?.kind ?? 'exit', false, jump?.depth ?? 0)
+  for (const node of list) {
+    const was = before.get(node) as Record<string, unknown>
+    const fields = node as unknown as Record<string, unknown>
+    let kept = false
+    for (const field of END_FIELDS) {
+      if (was[field] !== undefined && fields[field] !== was[field]) {
+        fields[field] = was[field]
+        kept = true
       }
+    }
+    // The depth belongs to the jump it was set for.
+    if (kept && node.jumpDepth !== was.jumpDepth) {
+      if (was.jumpDepth === undefined) delete node.jumpDepth
+      else node.jumpDepth = was.jumpDepth as number
     }
   }
 }
@@ -1380,8 +1430,8 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
     && (clause.loopJump !== undefined || !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? ''))
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoClause['loopJump'] }[] = []
-  let elseEnd: 'exit' | NonNullable<GoClause['loopJump']> | undefined
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoJump }[] = []
+  let elseEnd: 'exit' | GoJump | undefined
 
   for (const clause of chain) {
     // A `continue` or `break` with no durable calls before it is a guard of the loop.
@@ -1439,9 +1489,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     } else if (segment.cond && segment.loopJump) {
       // A guard that continues or breaks.
       markLoopJump(segment.cond, segment.loopJump.kind)
-      if (segment.loopJump.target) {
-        labeledJumps.push({ marked: [segment.cond], kind: segment.loopJump.kind, inner: segment.loopJump.scope, target: segment.loopJump.target })
-      }
+      if (segment.loopJump.depth > 0) segment.cond.jumpDepth = segment.loopJump.depth
     }
   })
   if (elseEnd) {
@@ -1452,7 +1500,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
       } else {
         // An else that only continues or breaks sends "no" to the loop, not to End (DV-54).
         lastCond.elseJump = elseEnd.kind
-        if (elseEnd.target) labeledJumps.push({ marked: [lastCond], kind: elseEnd.kind, inner: elseEnd.scope, target: elseEnd.target })
+        if (elseEnd.depth > 0) lastCond.jumpDepth = elseEnd.depth
       }
     }
   }
@@ -1543,14 +1591,14 @@ function resolveCombinatorBranches(
   if (sliceArg.text.startsWith('[]')) {
     literalStart = sliceArg.start
   } else if (/^[A-Za-z_]\w*$/.test(sliceArg.text)) {
-    literalStart = findSliceLiteral(source, sliceArg.text)
+    literalStart = findSliceLiteral(source, sliceArg.text, callLine)
     const views = sourceViews(source)
     text = views.code
     mask = views.mask
     lineOfOffset = (offset) => lineAtIndex(source, offset)
     inPlace = false
     // Futures added to the slice with `append`, one per iteration when the append sits in a loop (DV-58).
-    registered = (appendedFutures.get(sliceArg.text) ?? [])
+    registered = (appendedFutures.get(appendedKey(source, sliceArg.text, callLine)) ?? [])
       .filter((entry) => [nodes, ...outer.map((scope) => scope.nodes)].some((list) => list.includes(entry.node)))
     if (literalStart === undefined && registered.length === 0) return []
   } else {
@@ -1712,7 +1760,8 @@ function extractNodes(
         alias,
         scopes,
       )
-      label += inner.length > 0 && inner[0].label && PRIMITIVES[call.method] ? `${call.method}(${JSON.stringify(inner[0].label)})` : codeText.slice(call.start, call.end)
+      // A durable operation is written as its name, as the other parsers do; a helper call keeps its text.
+      label += inner.length > 0 && inner[0].label && PRIMITIVES[call.method] ? inner[0].label : codeText.slice(call.start, call.end)
       if (inner.length === 0) continue
       const lead = conditionalLead(maskText.slice(0, call.start), codeText.slice(0, call.start), false)
       if (lead) {
@@ -1897,6 +1946,11 @@ function extractNodes(
           else if (ch === '}') depth--
         }
       }
+      // A labeled switch or select can be left with `break Label` (DV-52).
+      const caseJump: JumpContext | undefined = jump && {
+        frames: [...jump.frames, { kind: 'switch', ...(loopLabelName ? { label: loopLabelName } : {}) }],
+        breaks: false,
+      }
       const caseClauses: GoClause[] = headers.map((head, h) => {
         const bodyFrom = lineStarts[head.index] + (head.rest === '' ? lines[head.index].length + 1 : lines[head.index].indexOf(head.rest, lines[head.index].indexOf(':')))
         const bodyTo = h + 1 < headers.length ? lineStarts[headers[h + 1].index] : (close === -1 ? body.length : lineStarts[endLineIdx])
@@ -1911,10 +1965,10 @@ function extractNodes(
           alias,
           scopes,
           // A bare `break` in a case leaves the switch. A `continue` still belongs to the loop.
-          jump ? { ...jump, breaks: false } : undefined,
+          caseJump,
         )
         const lastStatement = blankComments(caseBody).split('\n').map((statementLine) => statementLine.trim()).filter((statementLine) => statementLine !== '').pop() ?? ''
-        const caseJump = jumpOf(lastStatement, jump && { ...jump, breaks: false })
+        const endJump = jumpOf(lastStatement, caseJump)
         const values = head.text.split(',').map((value) => value.trim()).filter((value) => value !== '')
         const condition = head.isDefault
           ? undefined
@@ -1929,9 +1983,9 @@ function extractNodes(
           kind: (head.isDefault ? 'else' : 'if') as GoClause['kind'],
           condition,
           nodes: nodesInCase,
-          returns: /^return\b/.test(lastStatement) || caseJump !== undefined,
+          returns: /^return\b/.test(lastStatement) || endJump !== undefined,
           line: baseLineOffset + head.index,
-          ...(caseJump ? { loopJump: caseJump } : {}),
+          ...(endJump ? { loopJump: endJump } : {}),
         }
       })
       // A default can stand anywhere in a switch, but an else ends a chain.
@@ -1977,12 +2031,13 @@ function extractNodes(
       const { header, braceIdx, forEach } = loopStatement
       const loopBody = extractBlock(body, bodyMask, braceIdx)
       const loopClose = matchingClose(bodyMask, braceIdx)
-      const loopScope: LoopScope = {}
-      const labels = new Map(jump?.labels)
-      if (loopLabelName) labels.set(loopLabelName, loopScope)
+      const loopJump: JumpContext = {
+        frames: [...(jump?.frames ?? []), { kind: forEach ? 'callback' : 'loop', ...(loopLabelName ? { label: loopLabelName } : {}) }],
+        breaks: !forEach,
+      }
       const bodyNodes = extractNodes(
         loopBody, contextNames, helpers, visited, source, baseLineOffset + lineIndexAt(braceIdx), alias, scopes,
-        { scope: loopScope, breaks: !forEach, labels, ...(forEach ? { returnContinues: true } : {}) },
+        loopJump,
       )
 
       if (bodyNodes.length > 0) {
@@ -1996,7 +2051,6 @@ function extractNodes(
           iterations,
           sourceLine: absLine,
         }
-        loopScope.loop = loopNode
         nodes.push(loopNode)
         nodes.push(...bodyNodes)
         // Land on the closing brace line; the for loop's i++ moves past it.
@@ -2030,9 +2084,10 @@ function extractNodes(
       for (const name of appendedFuture[2].split(',').map((part) => part.trim())) {
         const member = scopes.map((scope) => scope.futureVars.get(name)).find((node) => node !== undefined)
         if (!member) continue
-        const list = appendedFutures.get(appendedFuture[1]) ?? []
+        const key = appendedKey(source, appendedFuture[1], absLine)
+        const list = appendedFutures.get(key) ?? []
         list.push({ node: member, inLoop: jump !== undefined })
-        appendedFutures.set(appendedFuture[1], list)
+        appendedFutures.set(key, list)
       }
       continue
     }
@@ -2182,9 +2237,10 @@ function extractNodes(
         const assigned = maskTrimmed.slice(0, call.index).match(/^(?:var\s+)?(\w+)(?:\s+[^=]+?)?\s*:?=\s*$/)
         const appendedTo = /^(\w+)\s*=\s*append\s*\(\s*\1\s*,\s*$/.exec(maskTrimmed.slice(0, call.index))
         if (appendedTo) {
-          const list = appendedFutures.get(appendedTo[1]) ?? []
+          const key = appendedKey(source, appendedTo[1], absLine)
+          const list = appendedFutures.get(key) ?? []
           list.push({ node, inLoop: jump !== undefined })
-          appendedFutures.set(appendedTo[1], list)
+          appendedFutures.set(key, list)
         }
         if (assigned) {
           futureVars.set(assigned[1], node)
@@ -2384,7 +2440,6 @@ export class GoParser implements Parser {
     const allNodes = [startNode, ...workflowNodes, endNode]
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
-    retargetLabeledJumps(allNodes, edges)
     applyFlowPatches(allNodes, edges)
 
     return { name, nodes: allNodes, edges }

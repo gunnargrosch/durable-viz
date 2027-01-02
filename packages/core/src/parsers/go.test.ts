@@ -1384,14 +1384,14 @@ describe('GoParser labeled continue and break (DV-52)', () => {
 describe('GoParser an operation on the right of && or || (DV-53)', () => {
   it('draws the operation as running when the left side is true (&&) or false (||)', () => {
     const graph = parseEntry('go_condition_operand.go', 'andOr')
-    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Enabled', 'check', 'order.Enabled && must(Step("check"))', 'act', 'not (order.Paid)', 'lookup', 'paid', 'ship', 'End'])
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Enabled', 'check', 'order.Enabled && must(check)', 'act', 'not (order.Paid)', 'lookup', 'paid', 'ship', 'End'])
     assert.deepEqual(edgeLines(graph), [
       'Start -> order.Enabled',
       'order.Enabled -> check [yes]',
-      'order.Enabled -> order.Enabled && must(Step("check")) [no]',
-      'check -> order.Enabled && must(Step("check"))',
-      'order.Enabled && must(Step("check")) -> act [yes]',
-      'order.Enabled && must(Step("check")) -> not (order.Paid) [no]',
+      'order.Enabled -> order.Enabled && must(check) [no]',
+      'check -> order.Enabled && must(check)',
+      'order.Enabled && must(check) -> act [yes]',
+      'order.Enabled && must(check) -> not (order.Paid) [no]',
       'act -> not (order.Paid)',
       'not (order.Paid) -> lookup [yes]',
       'not (order.Paid) -> paid [no]',
@@ -1418,12 +1418,12 @@ describe('GoParser an operation on the right of && or || (DV-53)', () => {
 
   it('draws an operation on the left as always running', () => {
     const graph = parseEntry('go_condition_operand.go', 'leftOperand')
-    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'first', 'must(Step("first")) && order.Paid', 'act', 'End'])
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'first', 'must(first) && order.Paid', 'act', 'End'])
     assert.deepEqual(edgeLines(graph), [
       'Start -> first',
-      'first -> must(Step("first")) && order.Paid',
-      'must(Step("first")) && order.Paid -> act [yes]',
-      'must(Step("first")) && order.Paid -> End [no]',
+      'first -> must(first) && order.Paid',
+      'must(first) && order.Paid -> act [yes]',
+      'must(first) && order.Paid -> End [no]',
       'act -> End',
     ])
   })
@@ -1621,5 +1621,317 @@ describe('GoParser loops on one line and ForEach callbacks (DV-62)', () => {
       'each -> loop: ForEach job.Items [next]',
       'finish -> End',
     ])
+  })
+})
+
+/** The nodes with a `jumpDepth`, as [label, jump, depth], in the top level, child contexts and branches. */
+function depths(graph: ReturnType<typeof parseEntry>): Array<[string, string | undefined, number]> {
+  const found: Array<[string, string | undefined, number]> = []
+  const visit = (nodes: WorkflowNode[]) => {
+    for (const node of nodes) {
+      if (node.jumpDepth) found.push([node.label, node.loopJump ?? node.elseJump ?? node.doneJump, node.jumpDepth])
+      for (const branch of node.branches ?? []) visit(branch.nodes)
+      visit(node.children ?? [])
+    }
+  }
+  visit(graph.nodes)
+  return found
+}
+
+/** The branches of a top-level node, with their names, whether they are dynamic and the labels of their nodes. */
+function branchesOf(graph: ReturnType<typeof parseEntry>, label: string) {
+  return graph.nodes.find((node) => node.label === label)!.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((node) => node.label) }))
+}
+
+describe('GoParser labeled jumps through jumpDepth (DV-52)', () => {
+  it('counts the loops between a guard and its label (continue Outer, break Middle)', () => {
+    const graph = parseEntry('go_labeled_depth.go', 'deep')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, region := range regions', 'loop: _, site := range region.Sites', 'loop: _, rack := range site.Racks', 'rack.Hot', 'rack.Broken', 'probe', 'site-done', 'region-done', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, region := range regions',
+      'loop: _, region := range regions -> loop: _, site := range region.Sites',
+      'loop: _, region := range regions -> End [done]',
+      'loop: _, site := range region.Sites -> loop: _, rack := range site.Racks',
+      'loop: _, site := range region.Sites -> region-done [done]',
+      'loop: _, rack := range site.Racks -> rack.Hot',
+      'loop: _, rack := range site.Racks -> site-done [done]',
+      'rack.Hot -> loop: _, region := range regions [yes]',
+      'rack.Hot -> rack.Broken [no]',
+      'rack.Broken -> region-done [yes]',
+      'rack.Broken -> probe [no]',
+      'probe -> loop: _, rack := range site.Racks [next]',
+      'site-done -> loop: _, site := range region.Sites [next]',
+      'region-done -> loop: _, region := range regions [next]',
+    ])
+    assert.deepEqual(depths(graph), [['rack.Hot', "continue", 2], ['rack.Broken', "break", 1]])
+  })
+
+  it('draws a branch that ends with continue Outer and an else that breaks the outer loop', () => {
+    const graph = parseEntry('go_labeled_depth.go', 'branches')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, site := range sites', 'loop: _, rack := range site.Racks', 'rack.Bulk', 'bulk', 'rack.Hot', 'cool', 'rack', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, site := range sites',
+      'loop: _, site := range sites -> loop: _, rack := range site.Racks',
+      'loop: _, site := range sites -> End [done]',
+      'loop: _, rack := range site.Racks -> rack.Bulk',
+      'loop: _, rack := range site.Racks -> loop: _, site := range sites [done]',
+      'rack.Bulk -> bulk [yes]',
+      'rack.Bulk -> rack.Hot [no]',
+      'bulk -> loop: _, site := range sites [next]',
+      'rack.Hot -> cool [yes]',
+      'rack.Hot -> End [no]',
+      'cool -> rack',
+      'rack -> loop: _, rack := range site.Racks [next]',
+    ])
+    assert.deepEqual(depths(graph), [['bulk', "continue", 1], ['rack.Hot', "break", 1]])
+  })
+
+  it('reads a label on a switch: break Pick leaves the switch, continue Outer jumps out of the loops', () => {
+    const graph = parseEntry('go_labeled_depth.go', 'labeledSwitch')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, site := range sites', 'loop: _, rack := range site.Racks', 'rack.Kind == "cold"', 'chill', 'rack.Kind == "skip"', 'other', 'after-pick', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, site := range sites',
+      'loop: _, site := range sites -> loop: _, rack := range site.Racks',
+      'loop: _, site := range sites -> End [done]',
+      'loop: _, rack := range site.Racks -> rack.Kind == "cold"',
+      'loop: _, rack := range site.Racks -> loop: _, site := range sites [done]',
+      'rack.Kind == "cold" -> chill [yes]',
+      'rack.Kind == "cold" -> rack.Kind == "skip" [no]',
+      'chill -> after-pick',
+      'rack.Kind == "skip" -> loop: _, site := range sites [yes]',
+      'rack.Kind == "skip" -> other [no]',
+      'other -> after-pick',
+      'after-pick -> loop: _, rack := range site.Racks [next]',
+    ])
+    assert.deepEqual(depths(graph), [['rack.Kind == "skip"', "continue", 1]])
+  })
+
+  it('reads a label on a select', () => {
+    const graph = parseEntry('go_labeled_depth.go', 'labeledSelect')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, site := range sites', '<-done', 'stop', 'go-on', 'next-site', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, site := range sites',
+      'loop: _, site := range sites -> <-done',
+      'loop: _, site := range sites -> End [done]',
+      '<-done -> stop [yes]',
+      '<-done -> go-on [no]',
+      'stop -> next-site',
+      'go-on -> next-site',
+      'next-site -> loop: _, site := range sites [next]',
+    ])
+  })
+
+  it('draws labeled loops inside a child context and a parallel branch', () => {
+    const graph = parseEntry('go_labeled_depth.go', 'inChildren')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'scan', 'fan', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> scan',
+      'scan -> fan',
+      'fan -> loop: _, site := range sites [left]',
+      'loop: _, site := range sites -> loop: _, rack := range site.Racks',
+      'loop: _, site := range sites -> finish [done]',
+      'loop: _, rack := range site.Racks -> rack.Broken',
+      'loop: _, rack := range site.Racks -> loop: _, site := range sites [done]',
+      'rack.Broken -> finish [yes]',
+      'rack.Broken -> left-rack [no]',
+      'left-rack -> loop: _, rack := range site.Racks [next]',
+      'fan -> right-step [right]',
+      'right-step -> finish',
+      'finish -> End',
+    ])
+    assert.deepEqual(depths(graph), [['rack.Hot', "continue", 1], ['rack.Broken', "break", 1]])
+  })
+})
+
+describe('GoParser a return in a ForEach callback at any depth (DV-62)', () => {
+  it('reads a return in an if, a branch with work and a switch case of a ForEach callback as the next item', () => {
+    const graph = parseEntry('go_foreach_returns.go', 'returnsAtDepth')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: ForEach job.Items', 'item.Skip', 'check', 'item.Bad', 'report', 'item.Kind == "free"', 'item.Kind == "paid"', 'charge', 'ship', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: ForEach job.Items',
+      'loop: ForEach job.Items -> item.Skip',
+      'loop: ForEach job.Items -> finish [done]',
+      'item.Skip -> loop: ForEach job.Items [yes]',
+      'item.Skip -> check [no]',
+      'check -> item.Bad',
+      'item.Bad -> report [yes]',
+      'item.Bad -> item.Kind == "free" [no]',
+      'report -> loop: ForEach job.Items [next]',
+      'item.Kind == "free" -> loop: ForEach job.Items [yes]',
+      'item.Kind == "free" -> item.Kind == "paid" [no]',
+      'item.Kind == "paid" -> charge [yes]',
+      'item.Kind == "paid" -> ship [no]',
+      'charge -> ship',
+      'ship -> loop: ForEach job.Items [next]',
+      'finish -> End',
+    ])
+  })
+
+  it('reads a return in a loop inside the callback as a jump one loop out, and a return in a plain for as the end of the run', () => {
+    const graph = parseEntry('go_foreach_returns.go', 'returnsInNestedLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: ForEach job.Items', 'loop: _, part := range item.Parts', 'part == ""', 'part == "stop"', 'halt', 'part', 'loop: _, item := range job.Items', 'item.Bad', 'plain', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: ForEach job.Items',
+      'loop: ForEach job.Items -> loop: _, part := range item.Parts',
+      'loop: ForEach job.Items -> loop: _, item := range job.Items [done]',
+      'loop: _, part := range item.Parts -> part == ""',
+      'loop: _, part := range item.Parts -> loop: ForEach job.Items [done]',
+      'part == "" -> loop: ForEach job.Items [yes]',
+      'part == "" -> part == "stop" [no]',
+      'part == "stop" -> halt [yes]',
+      'part == "stop" -> part [no]',
+      'halt -> loop: ForEach job.Items [next]',
+      'part -> loop: _, part := range item.Parts [next]',
+      'loop: _, item := range job.Items -> item.Bad',
+      'loop: _, item := range job.Items -> End [done]',
+      'item.Bad -> End [yes]',
+      'item.Bad -> plain [no]',
+      'plain -> loop: _, item := range job.Items [next]',
+    ])
+    assert.deepEqual(depths(graph), [['part == ""', "continue", 1], ['halt', "continue", 1]])
+  })
+
+  it('sends a return in a callback inside a for loop to the callback, not the outer loop', () => {
+    const graph = parseEntry('go_foreach_returns.go', 'callbackInLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range job.Items', 'loop: ForEach item.Parts', 'part == ""', 'part', 'item-done', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range job.Items',
+      'loop: _, item := range job.Items -> loop: ForEach item.Parts',
+      'loop: _, item := range job.Items -> End [done]',
+      'loop: ForEach item.Parts -> part == ""',
+      'loop: ForEach item.Parts -> item-done [done]',
+      'part == "" -> loop: ForEach item.Parts [yes]',
+      'part == "" -> part [no]',
+      'part -> loop: ForEach item.Parts [next]',
+      'item-done -> loop: _, item := range job.Items [next]',
+    ])
+  })
+})
+
+describe('GoParser conditions with several operators and operation names (DV-53)', () => {
+  it('gives an operation after a mix of && and || the exact condition, group by group', () => {
+    const graph = parseEntry('go_condition_nesting.go', 'mixed')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'not (order.A && order.B)', 'or-after-and', 'not (order.A) && order.B', 'and-after-or', 'order.A && not (order.B)', 'in-group', '(order.A || order.B)', 'after-group', 'x || y || z || w', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> not (order.A && order.B)',
+      'not (order.A && order.B) -> or-after-and [yes]',
+      'not (order.A && order.B) -> not (order.A) && order.B [no]',
+      'or-after-and -> not (order.A) && order.B',
+      'not (order.A) && order.B -> and-after-or [yes]',
+      'not (order.A) && order.B -> order.A && not (order.B) [no]',
+      'and-after-or -> order.A && not (order.B)',
+      'order.A && not (order.B) -> in-group [yes]',
+      'order.A && not (order.B) -> (order.A || order.B) [no]',
+      'in-group -> (order.A || order.B)',
+      '(order.A || order.B) -> after-group [yes]',
+      '(order.A || order.B) -> x || y || z || w [no]',
+      'after-group -> x || y || z || w',
+      'x || y || z || w -> End [yes]',
+      'x || y || z || w -> End [no]',
+    ])
+  })
+
+  it('starts a new operand list at a comma and ignores a group that closed before the call', () => {
+    const graph = parseEntry('go_condition_nesting.go', 'arguments')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'second-argument', 'ok && (order.A || order.B)', 'guarded', 'ok && (order.A || order.B) && must(guarded)', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> second-argument',
+      'second-argument -> ok && (order.A || order.B)',
+      'ok && (order.A || order.B) -> guarded [yes]',
+      'ok && (order.A || order.B) -> ok && (order.A || order.B) && must(guarded) [no]',
+      'guarded -> ok && (order.A || order.B) && must(guarded)',
+      'ok && (order.A || order.B) && must(guarded) -> End [yes]',
+      'ok && (order.A || order.B) && must(guarded) -> End [no]',
+    ])
+  })
+
+  it('names a durable operation in an if condition by its name', () => {
+    const graph = parseEntry('go_condition_nesting.go', 'ifLabel')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.A', 'fetch', 'order.A && must(fetch)', 'act', 'order.B', 'fallback', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.A',
+      'order.A -> fetch [yes]',
+      'order.A -> order.A && must(fetch) [no]',
+      'fetch -> order.A && must(fetch)',
+      'order.A && must(fetch) -> act [yes]',
+      'order.A && must(fetch) -> order.B [no]',
+      'act -> End',
+      'order.B -> fallback [yes]',
+      'order.B -> End [no]',
+      'fallback -> End',
+    ])
+  })
+})
+
+describe('GoParser slices that share a name (DV-58)', () => {
+  it('reads the slice of its own function (first function)', () => {
+    const graph = parseEntry('go_shadowed_slices.go', 'firstFunction')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'first-fan', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> first-fan',
+      'first-fan -> one-step [one]',
+      'one-step -> End',
+    ])
+    assert.deepEqual(branchesOf(graph, 'first-fan'), [{'name':'one','dynamic':false,'nodes':['one-step']}])
+  })
+
+  it('reads the slice of its own function when another function has one of the same name', () => {
+    const graph = parseEntry('go_shadowed_slices.go', 'secondFunction')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'second-fan', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> second-fan',
+      'second-fan -> two-step [two]',
+      'two-step -> End',
+    ])
+    assert.deepEqual(branchesOf(graph, 'second-fan'), [{'name':'two','dynamic':false,'nodes':['two-step']}])
+  })
+
+  it('tells a slice declared again in an inner block from the outer one (branches)', () => {
+    const graph = parseEntry('go_shadowed_slices.go', 'shadowedBranches')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'job.Extra', 'inner-fan', 'outer-fan', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> job.Extra',
+      'job.Extra -> inner-fan [yes]',
+      'job.Extra -> outer-fan [no]',
+      'inner-fan -> inner-step [inner]',
+      'inner-step -> outer-fan',
+      'outer-fan -> outer-step [outer-?]',
+      'outer-step -> End',
+    ])
+    assert.deepEqual(branchesOf(graph, 'inner-fan'), [{'name':'inner','dynamic':false,'nodes':['inner-step']}])
+    assert.deepEqual(branchesOf(graph, 'outer-fan'), [{'name':'outer-?','dynamic':true,'nodes':['outer-step']}])
+  })
+
+  it('tells a slice declared again in an inner block from the outer one (futures)', () => {
+    const graph = parseEntry('go_shadowed_slices.go', 'shadowedFutures')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'job.Extra', 'inner-gather', 'outer-gather', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> job.Extra',
+      'job.Extra -> inner-gather [yes]',
+      'job.Extra -> outer-gather [no]',
+      'inner-gather -> inner-fetch',
+      'inner-fetch -> outer-gather',
+      'outer-gather -> outer-fetch',
+      'outer-fetch -> finish',
+      'finish -> End',
+    ])
+    assert.deepEqual(branchesOf(graph, 'inner-gather'), [{'name':'inner-fetch','dynamic':false,'nodes':['inner-fetch']}])
+    assert.deepEqual(branchesOf(graph, 'outer-gather'), [{'name':'outer-fetch','dynamic':true,'nodes':['outer-fetch']}])
+  })
+
+  it('keeps the slices of two sibling blocks apart', () => {
+    const graph = parseEntry('go_shadowed_slices.go', 'siblingFutures')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'job.Extra', 'left-race', 'right-race', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> job.Extra',
+      'job.Extra -> left-race [yes]',
+      'job.Extra -> right-race [no]',
+      'left-race -> left-fetch',
+      'left-fetch -> End',
+      'right-race -> right-fetch',
+      'right-fetch -> End',
+    ])
+    assert.deepEqual(branchesOf(graph, 'left-race'), [{'name':'left-fetch','dynamic':false,'nodes':['left-fetch']}])
+    assert.deepEqual(branchesOf(graph, 'right-race'), [{'name':'right-fetch','dynamic':false,'nodes':['right-fetch']}])
   })
 })
