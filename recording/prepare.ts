@@ -9,6 +9,11 @@
  * built and deployed apart from the rest: template-extensions.yaml, and the stack
  * durable-viz-recording-extensions.
  *
+ * The MicroVM examples are part of that group but have their own template, template-microvm.yaml,
+ * and stack (durable-viz-microvm-functions), because they need the image and role that
+ * microvm.ts creates:
+ *      node recording/prepare.ts microvm
+ *
  * The examples stay the single source. Each runtime copies them into
  * recording/.build/<function>/ and compiles them there.
  */
@@ -223,14 +228,34 @@ function extensionSettings(example: Example): { statements: string; environment:
                 - !Ref AgentRuntimeArn
                 - !Sub \${AgentRuntimeArn}/runtime-endpoint/*`)
   }
+  if (needs.microvm) {
+    statements.push(`            - Effect: Allow
+              Action:
+                - lambda:RunMicrovm
+                - lambda:TerminateMicrovm
+                - lambda:GetMicrovm
+                - lambda:CreateMicrovmAuthToken
+              Resource: '*'
+            - Effect: Allow
+              Action: lambda:PassNetworkConnector
+              Resource: !Sub arn:aws:lambda:\${AWS::Region}:aws:network-connector:aws-network-connector:*
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !Ref MicrovmRoleArn`)
+  }
   const environment = needs.agentcore ? `      Environment:
         Variables:
           AGENT_RUNTIME_ARN: !Ref AgentRuntimeArn
+` : needs.microvm ? `      Environment:
+        Variables:
+          MICROVM_IMAGE_ARN: !Ref MicrovmImageArn
+          MICROVM_ROLE_ARN: !Ref MicrovmRoleArn
 ` : ''
   return { statements: statements.join('\n') + (statements.length ? '\n' : ''), environment }
 }
 
-function templateYaml(examples: Example[], group: 'default' | 'extensions'): string {
+function templateYaml(examples: Example[], group: Group): string {
+  const apart = group !== 'default'
   const stubArns = [...STUB_FUNCTIONS, ...TENANT_STUB_FUNCTIONS].map((name) => `                - !Sub arn:aws:lambda:\${AWS::Region}:\${AWS::AccountId}:function:${name}*`).join('\n')
   const exampleResources = examples.map((example) => {
     const settings = lambdaSettings(example)
@@ -256,7 +281,7 @@ ${extra.environment}      Policies:
 ${stubArns}
 ${extra.statements}`
   }).join('\n')
-  const stubResources = (group === 'extensions' ? [] : STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+  const stubResources = (apart ? [] : STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: ${name}
@@ -272,7 +297,7 @@ ${extra.statements}`
       Handler: decider.handler
       Runtime: nodejs24.x
 ` : ''
-  const tenantStubResources = (group === 'extensions' ? [] : TENANT_STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
+  const tenantStubResources = (apart ? [] : TENANT_STUB_FUNCTIONS).map((name) => `  Stub${name.replace(/[^A-Za-z0-9]/g, '')}:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: ${name}
@@ -293,6 +318,14 @@ ${group === 'extensions' ? `Parameters:
     Description: ARN of the AgentCore runtime that the AgentCore examples send jobs to (see agentcore.ts).
     Default: arn:aws:bedrock-agentcore:eu-north-1:123456789012:runtime/unset
 
+` : group === 'microvm' ? `Parameters:
+  MicrovmImageArn:
+    Type: String
+    Description: ARN of the MicroVM image that the MicroVM examples run jobs in (see microvm.ts).
+  MicrovmRoleArn:
+    Type: String
+    Description: ARN of the role the MicroVMs assume (see microvm.ts).
+
 ` : ''}Globals:
   Function:
     Timeout: 60
@@ -308,10 +341,12 @@ ${tenantStubResources}`
 }
 
 const args = process.argv.slice(2)
-const group = args.includes('extensions') ? 'extensions' : 'default'
+type Group = 'default' | 'extensions' | 'microvm'
+const group: Group = args.includes('microvm') ? 'microvm' : args.includes('extensions') ? 'extensions' : 'default'
 // Runtimes or example file names, as record.ts takes them.
-const requested = args.filter((arg) => arg !== 'extensions')
-const inGroup = (example: Example) => (group === 'extensions') === (example.extensions !== undefined)
+const requested = args.filter((arg) => arg !== 'extensions' && arg !== 'microvm')
+const groupOf = (example: Example): Group => example.extensions?.microvm ? 'microvm' : example.extensions ? 'extensions' : 'default'
+const inGroup = (example: Example) => groupOf(example) === group
 const selected = EXAMPLES.filter((example) => inGroup(example)
   && (requested.length === 0 || requested.includes(example.runtime) || requested.includes(example.file)))
 
@@ -324,6 +359,6 @@ for (const example of selected) {
 // The template covers every example that has been built, not only this run's selection,
 // so deploying after a partial build doesn't remove functions.
 const built = EXAMPLES.filter((example) => inGroup(example) && existsSync(join(buildDir, functionName(example))))
-const templateFile = group === 'extensions' ? 'template-extensions.yaml' : 'template.yaml'
+const templateFile = { default: 'template.yaml', extensions: 'template-extensions.yaml', microvm: 'template-microvm.yaml' }[group]
 writeFileSync(join(recordingDir, templateFile), templateYaml(built, group))
 console.log(`Wrote ${templateFile} with ${built.length} examples`)

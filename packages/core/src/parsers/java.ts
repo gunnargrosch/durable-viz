@@ -17,12 +17,11 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowEdge, WorkflowGraph, TryCatch } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
-import { markLoopJump } from './flow-patches.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { basename } from 'node:path'
 
@@ -39,6 +38,93 @@ function resetIds(): void {
  * read as a branch. They are not scanned again as top-level statements.
  */
 let consumedLines = new Set<number>()
+
+/** The node fields `markRangeEnd` sets, so a way out a branch ended itself keeps its own mark. */
+const END_FIELDS = ['exits', 'throws', 'loopJump', 'elseReturns', 'elseJump', 'doneExits', 'doneJump'] as const
+/** The fields that hold a `continue` or `break`. */
+const JUMP_SLOTS = ['loopJump', 'elseJump', 'doneJump'] as const
+
+/** The `continue outer` and `break outer` marks of the file, by node and field, with the label they name (DV-52). */
+let labeledJumps = new Map<WorkflowNode, Partial<Record<(typeof JUMP_SLOTS)[number], string>>>()
+
+function noteLabeledJump(node: WorkflowNode, slot: (typeof JUMP_SLOTS)[number], label: string): void {
+  labeledJumps.set(node, { ...labeledJumps.get(node), [slot]: label })
+}
+
+/** Conditions whose else path has no durable work and ends with a `throw` (DV-47). */
+let elseThrows = new Set<WorkflowNode>()
+
+/**
+ * An `if` with durable work whose else only throws, inside a try block, is a guard on the negated
+ * condition that throws: the error goes to the catch clauses, not to End (DV-47).
+ */
+function throwInTry(list: WorkflowNode[]): void {
+  for (const node of list) {
+    if (!elseThrows.has(node) || node.kind !== 'condition' || node.thenExits || (node.thenSkip ?? 0) > 0) continue
+    const label = `not (${node.condition})`
+    node.label = label
+    node.condition = label
+    node.thenExits = true
+    node.throws = true
+    delete node.thenCount
+    delete node.thenReturns
+    delete node.elseReturns
+    elseThrows.delete(node)
+  }
+}
+
+/**
+ * Remove the node at `index` from a flat list, and take it out of the count of every loop body, branch
+ * and try block that holds it.
+ */
+function removeFlat(list: WorkflowNode[], index: number): void {
+  for (let head = 0; head < index; head++) {
+    const node = list[head]
+    if (node.kind === 'loop') {
+      const count = Math.max(node.bodyCount ?? 1, 1)
+      if (index <= head + count) node.bodyCount = count - 1
+    } else if (node.kind === 'condition' && !node.thenExits) {
+      const thenCount = node.thenCount ?? 1
+      const skip = node.thenSkip ?? 0
+      if (index <= head + thenCount) node.thenCount = thenCount - 1
+      else if (index <= head + thenCount + skip) node.thenSkip = skip - 1
+    } else if (node.kind === 'try') {
+      const block = Math.max(node.bodyCount ?? 1, 1)
+      if (index <= head + block) {
+        node.bodyCount = block - 1
+      } else {
+        let start = head + block + 1
+        for (const clause of node.catches ?? []) {
+          if (index >= start && index < start + clause.count) {
+            clause.count--
+            break
+          }
+          start += clause.count
+        }
+      }
+    }
+  }
+  list.splice(index, 1)
+}
+
+/** Remove the nodes in `taken` from a flat list, and the loops and conditions that are left with nothing to run. */
+function removeFromFlat(list: WorkflowNode[], taken: Set<WorkflowNode>): void {
+  for (let k = list.length - 1; k >= 0; k--) {
+    if (taken.has(list[k])) removeFlat(list, k)
+  }
+  for (let k = list.length - 1; k >= 0; k--) {
+    const node = list[k]
+    const emptyLoop = node.kind === 'loop' && node.bodyCount === 0
+    const emptyCondition = node.kind === 'condition' && !node.thenExits && node.thenCount === 0 && !node.thenSkip
+    if (emptyLoop || emptyCondition) {
+      removeFlat(list, k)
+      k = list.length
+    }
+  }
+}
+
+/** The Java label of each loop node, as in `outer: for (...)` (DV-52). */
+let loopLabels = new Map<WorkflowNode, string>()
 
 /** Every method declared in the file, by name, to resolve method references and factories. */
 let methodIndex = new Map<string, MethodInfo>()
@@ -262,18 +348,29 @@ function lastStatementStart(text: string): number {
   return lastStart
 }
 
-/** True when the last statement of a block is a return or a throw. */
-function endsWithJump(text: string): boolean {
-  const start = lastStatementStart(text)
-  return start !== -1 && /^(return|throw)\b/.test(text.slice(start))
+/** How a block ends: `exit` for `return` and `throw`, else the `continue` or `break` of a loop (DV-48). */
+interface BlockEnd {
+  end: 'exit' | 'continue' | 'break'
+  /** The block ends with `throw`, which an enclosing try catches (DV-47). */
+  throws?: boolean
+  /** The label of a `continue outer` or `break outer` (DV-52). */
+  label?: string
 }
 
-/** `continue` or `break` when the last statement of a block is an unlabeled one. */
-function trailingLoopJump(text: string): 'continue' | 'break' | undefined {
+/**
+ * How the last statement of a block ends it, or undefined. `continue` and `break` only count inside a
+ * loop. An unlabeled `break` in a switch leaves the switch, so it doesn't count as the loop's.
+ */
+function trailingEnd(text: string, inLoop: boolean, breakLeavesSwitch: boolean): BlockEnd | undefined {
   const start = lastStatementStart(text)
   if (start === -1) return undefined
-  const match = /^(continue|break)\s*;?\s*$/.exec(text.slice(start))
-  return match ? (match[1] as 'continue' | 'break') : undefined
+  const statement = text.slice(start)
+  if (/^return\b/.test(statement)) return { end: 'exit' }
+  if (/^throw\b/.test(statement)) return { end: 'exit', throws: true }
+  const jump = /^(continue|break)\b\s*(\w+)?\s*;?\s*$/.exec(statement)
+  if (!jump || !inLoop) return undefined
+  if (jump[1] === 'break' && !jump[2] && breakLeavesSwitch) return undefined
+  return { end: jump[1] as 'continue' | 'break', ...(jump[2] ? { label: jump[2] } : {}) }
 }
 
 // ---------------------------------------------------------------------------
@@ -354,15 +451,38 @@ function findHandleRequest(source: string): { index: number; length: number } | 
  * Extract the handleRequest method body from a DurableHandler subclass,
  * with the 1-based line its first character sits on.
  */
-function extractHandlerBody(source: string): { body: string; line: number } | null {
+function extractHandlerBody(source: string): {
+  body: string
+  line: number
+  /** The text range of the handler class the method is in, and how many handler classes the file has. */
+  handlerClass?: { start: number; end: number; nested: { start: number; end: number }[] }
+  handlerClassCount: number
+} | null {
   const classMatch = findDurableHandlerClass(source)
   if (!classMatch) return null
 
   const methodMatch = findHandleRequest(source)
   if (!methodMatch) return null
 
+  const classes: { start: number; end: number }[] = []
+  for (const found of source.matchAll(/class\s+\w+\s+extends\s+DurableHandler\s*</g)) {
+    let depth = 1
+    let cursor = found.index + found[0].length
+    while (cursor < source.length && depth > 0) {
+      if (source[cursor] === '<') depth++
+      else if (source[cursor] === '>') depth--
+      cursor++
+    }
+    const brace = source.indexOf('{', cursor)
+    if (depth !== 0 || brace === -1) continue
+    classes.push({ start: found.index, end: brace + 1 + extractJavaBlock(source, brace + 1).length })
+  }
+  const chosen = classes.find((range) => range.start < methodMatch.index && methodMatch.index < range.end) ?? classes[0]
+  // Another handler class inside this one has its own config.
+  const handlerClass = chosen && { ...chosen, nested: classes.filter((range) => range !== chosen && range.start > chosen.start && range.end <= chosen.end) }
+
   const startIdx = methodMatch.index + methodMatch.length
-  return { body: extractJavaBlock(source, startIdx), line: lineAtOffset(source, startIdx) }
+  return { body: extractJavaBlock(source, startIdx), line: lineAtOffset(source, startIdx), handlerClass, handlerClassCount: classes.length }
 }
 
 /**
@@ -542,15 +662,134 @@ function extractNestedLambdaNodes(
   return extractNodes(childBody, [childContextName], helpers, visited, source, braceLine)
 }
 
+/** One `case` or `default` of a switch block, with the text range of its body (DV-55). */
+interface SwitchArm {
+  labels: string[]
+  isDefault: boolean
+  /** The arm is written `case X -> ...`. Otherwise it is `case X:` and runs on to the next label. */
+  arrow: boolean
+  /** Offset of the body in the switch block's text, and the offset just past it. */
+  start: number
+  end: number
+}
+
+/** Split `text` at the commas that are not inside brackets. */
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let from = 0
+  const masked = maskLiterals(text)
+  for (let index = 0; index < masked.length; index++) {
+    const ch = masked[index]
+    if (ch === '(' || ch === '[' || ch === '{' || ch === '<') depth++
+    else if (ch === ')' || ch === ']' || ch === '}' || ch === '>') depth--
+    else if (ch === ',' && depth === 0) {
+      parts.push(text.slice(from, index).trim())
+      from = index + 1
+    }
+  }
+  parts.push(text.slice(from).trim())
+  return parts.filter(Boolean)
+}
+
+/**
+ * Read the arms of a switch block, old style (`case 1: ... break;`, with labels that fall through
+ * grouped) and arrow style (`case 1, 2 -> ...;`). Switch statements and switch expressions look the same here.
+ */
+function splitSwitchArms(text: string): SwitchArm[] {
+  const masked = maskLiterals(text)
+  const arms: SwitchArm[] = []
+  let pendingLabels: string[] = []
+  let pendingDefault = false
+  const labelAt = (position: number): RegExpExecArray | null => /^(case|default)\b/.exec(masked.slice(position, position + 8))
+  let position = 0
+  while (position < masked.length) {
+    const keyword = labelAt(position)
+    if (!keyword) {
+      position++
+      continue
+    }
+    let cursor = position + keyword[0].length
+    let depth = 0
+    for (; cursor < masked.length; cursor++) {
+      const ch = masked[cursor]
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') depth--
+      else if (depth === 0 && ((ch === ':' && masked[cursor + 1] !== ':' && masked[cursor - 1] !== ':') || (ch === '-' && masked[cursor + 1] === '>'))) break
+    }
+    if (cursor >= masked.length) break
+    const arrow = masked[cursor] === '-'
+    const labelText = text.slice(position + keyword[0].length, cursor).trim()
+    const bodyStart = cursor + (arrow ? 2 : 1)
+    const labels = splitTopLevel(labelText)
+    const isDefault = keyword[1] === 'default' || labels.includes('default')
+    const armLabels = labels.filter((label) => label !== 'default')
+    let bodyEnd = bodyStart
+    if (arrow) {
+      let first = bodyStart
+      while (first < masked.length && /\s/.test(masked[first])) first++
+      let nesting = 0
+      for (bodyEnd = first; bodyEnd < masked.length; bodyEnd++) {
+        const ch = masked[bodyEnd]
+        if (ch === '(' || ch === '[' || ch === '{') nesting++
+        else if (ch === ')' || ch === ']' || ch === '}') {
+          nesting--
+          if (nesting === 0 && ch === '}' && masked[first] === '{') {
+            bodyEnd++
+            break
+          }
+        } else if (ch === ';' && nesting === 0) {
+          bodyEnd++
+          break
+        }
+      }
+      arms.push({ labels: armLabels, isDefault, arrow, start: bodyStart, end: Math.min(bodyEnd, masked.length) })
+      position = bodyEnd
+      continue
+    }
+    // Old style: the body runs to the next label at the start of a statement.
+    let nesting = 0
+    let previous = ''
+    for (bodyEnd = bodyStart; bodyEnd < masked.length; bodyEnd++) {
+      const ch = masked[bodyEnd]
+      if (nesting === 0 && (previous === '' || previous === ';' || previous === '}' || previous === ':')) {
+        const next = labelAt(bodyEnd)
+        if (next && (next[1] === 'case' || /^default\s*(?::|->)/.test(masked.slice(bodyEnd, bodyEnd + 20)))) break
+      }
+      if (ch === '(' || ch === '[' || ch === '{') nesting++
+      else if (ch === ')' || ch === ']' || ch === '}') nesting--
+      if (!/\s/.test(ch)) previous = ch
+    }
+    const empty = text.slice(bodyStart, bodyEnd).trim() === ''
+    if (empty && bodyEnd < masked.length) {
+      // `case 1: case 2:` share one body.
+      pendingLabels.push(...armLabels)
+      pendingDefault = pendingDefault || isDefault
+    } else {
+      arms.push({ labels: [...pendingLabels, ...armLabels], isDefault: pendingDefault || isDefault, arrow, start: bodyStart, end: bodyEnd })
+      pendingLabels = []
+      pendingDefault = false
+    }
+    position = bodyEnd
+  }
+  return arms
+}
+
+/** The text of a condition for one `case` label: a value, `null`, or a type pattern. */
+function switchLabelText(selector: string, label: string): string {
+  const pattern = /^([A-Z][\w.]*(?:<[^>]*>)?)\s+(\w+)(?:\s+when\s+(.+))?$/.exec(label) ?? /^([A-Z][\w.]*)\s*\(.*\)(?:\s+when\s+(.+))?$/.exec(label)
+  if (pattern) return `${selector} is ${label.replace(/\s+/g, ' ')}`
+  return `${selector} == ${label.replace(/\s+/g, ' ')}`
+}
+
 type ClauseKind = 'if' | 'elif' | 'else' | 'catch'
 
 interface Clause {
   kind: ClauseKind
   condition?: string
   nodes: WorkflowNode[]
-  returns: boolean
-  /** The clause ends with a `continue` or `break` of the loop around it. */
-  loopJump?: 'continue' | 'break'
+  /** How the clause ends the run or the loop's turn, when its last statement is a return, throw, continue or break. */
+  end?: BlockEnd
   /** Absolute source line of the clause header. */
   line: number
 }
@@ -610,6 +849,8 @@ interface FutureScope {
   mapped(name: string): WorkflowNode[] | undefined
   listNames(name: string): string[] | undefined
   take(taken: Set<WorkflowNode>): void
+  /** A future added to a list (`futures.add(ctx.stepAsync(...))`) in this block or one inside it (DV-58). */
+  noteAdded(name: string, node: WorkflowNode, inLoop: boolean): void
 }
 
 /**
@@ -624,6 +865,7 @@ function extractNodes(
   baseLineOffset: number,
   outer?: FutureScope,
   inLoop = false,
+  inSwitch = false,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const lines = body.split('\n')
@@ -664,75 +906,147 @@ function extractNodes(
     return { text, start: open + 1, end: open + 1 + text.length }
   }
 
-  /** Read one statement without braces, as in `if (x) return y;`. `end` is the offset of its `;`. */
+  /**
+   * Read one statement without braces, as in `if (x) return y;` or `for (...) if (x) ctx.step(...);`.
+   * A nested `if`, loop, `switch`, `try` or `do` is read whole. `end` is the offset of the last character.
+   */
   const readStatementAt = (from: number): { text: string; start: number; end: number } | undefined => {
     const open = skipSpace(from)
-    if (open >= body.length || body[open] === '{') return undefined
+    const end = statementEndAt(open)
+    if (open >= body.length || body[open] === '{' || end === undefined) return undefined
+    return { text: body.slice(open, end + 1), start: open, end }
+  }
+
+  /** Offset of the last character of the statement that starts at `from` (after blanks), if it can be read. */
+  const statementEndAt = (from: number): number | undefined => {
+    const pos = skipSpace(from)
+    if (pos >= body.length) return undefined
+    if (body[pos] === '{') return readBlockAt(pos)?.end
+    const label = /^\w+\s*:(?!:)\s*/.exec(body.slice(pos, pos + 80))
+    if (label && !/^(?:case|default)\b/.test(label[0]) && /^(?:for|while|do)\b/.test(body.slice(pos + label[0].length, pos + label[0].length + 6))) {
+      return statementEndAt(pos + label[0].length)
+    }
+    const afterHead = (keyword: string): number | undefined => {
+      if (!keywordAt(pos, keyword)) return undefined
+      const open = skipSpace(pos + keyword.length)
+      const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
+      return head ? head.closeIdx + 1 : undefined
+    }
+    for (const keyword of ['for', 'while']) {
+      const rest = afterHead(keyword)
+      if (rest !== undefined) return statementEndAt(rest)
+    }
+    const ifRest = afterHead('if')
+    if (ifRest !== undefined) {
+      const inner = statementEndAt(ifRest)
+      if (inner === undefined) return undefined
+      const after = skipSpace(inner + 1)
+      return keywordAt(after, 'else') ? (statementEndAt(after + 4) ?? inner) : inner
+    }
+    const switchRest = afterHead('switch')
+    if (switchRest !== undefined) return readBlockAt(switchRest)?.end
+    if (keywordAt(pos, 'do')) {
+      const inner = statementEndAt(pos + 2)
+      if (inner === undefined) return undefined
+      const after = skipSpace(inner + 1)
+      const head = keywordAt(after, 'while') ? parseCallArgs(body, skipSpace(after + 5)) : undefined
+      return head ? skipSpace(head.closeIdx + 1) : inner
+    }
+    if (keywordAt(pos, 'try')) {
+      let cursor = skipSpace(pos + 3)
+      if (body[cursor] === '(') {
+        const resources = parseCallArgs(body, cursor)
+        if (!resources) return undefined
+        cursor = resources.closeIdx + 1
+      }
+      let end = readBlockAt(cursor)?.end
+      while (end !== undefined) {
+        const next = skipSpace(end + 1)
+        if (keywordAt(next, 'catch')) {
+          const open = skipSpace(next + 5)
+          const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
+          const block = head ? readBlockAt(head.closeIdx + 1) : undefined
+          if (!block) break
+          end = block.end
+        } else if (keywordAt(next, 'finally')) {
+          end = readBlockAt(next + 7)?.end ?? end
+          break
+        } else break
+      }
+      return end
+    }
     let depth = 0
-    let quote: string | null = null
-    for (let cursor = open; cursor < body.length; cursor++) {
+    for (let cursor = pos; cursor < body.length; cursor++) {
+      const literalEnd = skipLiteral(body, cursor)
+      if (literalEnd !== cursor) {
+        cursor = literalEnd - 1
+        continue
+      }
       const ch = body[cursor]
-      if (quote) {
-        if (ch === '\\') cursor++
-        else if (ch === quote) quote = null
-      } else if (ch === '"' || ch === "'") {
-        quote = ch
-      } else if (ch === '(' || ch === '[' || ch === '{') {
+      if (ch === '(' || ch === '[' || ch === '{') {
         depth++
       } else if (ch === ')' || ch === ']' || ch === '}') {
         depth--
         if (depth < 0) return undefined
       } else if (ch === ';' && depth === 0) {
-        return { text: body.slice(open, cursor + 1), start: open, end: cursor }
+        return cursor
       }
     }
     return undefined
   }
 
-  const blockNodes = (block: { text: string; start: number }): WorkflowNode[] =>
-    extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start), blockScope(), inLoop)
+  const blockNodes = (block: { text: string; start: number }, inSwitchCase = inSwitch): WorkflowNode[] =>
+    extractNodes(block.text, contextNames, helpers, visited, source, absLineAt(block.start), blockScope(), inLoop, inSwitchCase)
 
-  /** Offset ranges of `switch` blocks in this body: a `break` there leaves the switch, not the loop. */
-  let switchRanges: { start: number; end: number }[] | undefined
-  const inSwitch = (position: number): boolean => {
-    if (!switchRanges) {
-      switchRanges = []
-      for (const found of body.matchAll(/(?<![\w$.])switch\s*\(/g)) {
-        const head = parseCallArgs(body, found.index + found[0].length - 1)
-        const block = head ? readBlockAt(head.closeIdx + 1) : undefined
-        if (block) switchRanges.push({ start: block.start, end: block.end })
-      }
+  /** How a block ends the run or the loop's turn, by its last statement. */
+  const endOf = (text: string): BlockEnd | undefined => trailingEnd(text, inLoop, inSwitch)
+
+  /** The text of a condition with the durable calls in it cut down to their first argument, for a label. */
+  const compactCalls = (text: string): string => {
+    const pattern = new RegExp(`(?<![\\w$.])(?:${contextNames.join('|')})\\s*\\.\\s*(?:${Object.keys(PRIMITIVES).join('|')})\\s*\\(`, 'g')
+    let out = ''
+    let last = 0
+    for (let found; (found = pattern.exec(text)) !== null;) {
+      const open = found.index + found[0].length - 1
+      const parsed = parseCallArgs(text, open)
+      if (!parsed) break
+      out += text.slice(last, open + 1) + (parsed.args[0]?.text ?? '') + ')'
+      last = parsed.closeIdx + 1
+      pattern.lastIndex = last
     }
-    return switchRanges.some((range) => position >= range.start && position < range.end)
+    return (out + text.slice(last)).replace(/\s+/g, ' ').trim()
   }
 
-  /** The `continue` or `break` that ends a clause body inside a loop, if it leaves or restarts that loop. */
-  const loopJumpOf = (text: string, position: number): 'continue' | 'break' | undefined => {
-    if (!inLoop) return undefined
-    const jump = trailingLoopJump(text)
-    return jump === 'break' && inSwitch(position) ? undefined : jump
+  /** The durable operations a condition or a selector runs, read from its text. */
+  const headNodesOf = (text: string, at: number): WorkflowNode[] => {
+    if (!new RegExp(`(?<![\\w$.])(?:${contextNames.join('|')})\\s*\\.`).test(text)) return []
+    return extractNodes(text, contextNames, helpers, visited, source, absLineAt(at), blockScope())
   }
 
   /** Read an if / else if / else chain whose `if` is the first thing on line `start`. */
-  const readIfChain = (start: number): { clauses: Clause[]; endOffset: number } | undefined => {
+  const readIfChain = (start: number): { clauses: Clause[]; endOffset: number; headNodes: WorkflowNode[] } | undefined => {
     const clauses: Clause[] = []
     let keywordPos = lineStarts[start] + lines[start].indexOf('if')
     let kind: ClauseKind = 'if'
     let endOffset = -1
+    let headNodes: WorkflowNode[] = []
 
     for (;;) {
       const open = skipSpace(keywordPos + 2)
       const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
       const block = head ? (readBlockAt(head.closeIdx + 1) ?? readStatementAt(head.closeIdx + 1)) : undefined
       if (!head || !block) break
-      const condition = body.slice(open + 1, head.closeIdx).replace(/\s+/g, ' ').trim()
-      const jump = loopJumpOf(block.text, keywordPos)
+      const rawCondition = body.slice(open + 1, head.closeIdx)
+      // The operations in the first condition run before the decision. Later conditions only run when
+      // the earlier ones failed, so their operations stay with the text of their condition.
+      if (kind === 'if') headNodes = headNodesOf(rawCondition, open + 1)
+      const condition = compactCalls(rawCondition)
+      const end = endOf(block.text)
       clauses.push({
         kind,
         condition,
         nodes: blockNodes(block),
-        returns: endsWithJump(block.text) || jump !== undefined,
-        ...(jump ? { loopJump: jump } : {}),
+        ...(end ? { end } : {}),
         line: absLineAt(keywordPos),
       })
       endOffset = block.end
@@ -747,19 +1061,18 @@ function extractNodes(
       }
       const elseBlock = readBlockAt(afterElse) ?? readStatementAt(afterElse)
       if (elseBlock) {
-        const elseJump = loopJumpOf(elseBlock.text, afterBlock)
+        const elseEnd = endOf(elseBlock.text)
         clauses.push({
           kind: 'else',
           nodes: blockNodes(elseBlock),
-          returns: endsWithJump(elseBlock.text) || elseJump !== undefined,
-          ...(elseJump ? { loopJump: elseJump } : {}),
+          ...(elseEnd ? { end: elseEnd } : {}),
           line: absLineAt(afterBlock),
         })
         endOffset = elseBlock.end
       }
       break
     }
-    return clauses.length > 0 ? { clauses, endOffset } : undefined
+    return clauses.length > 0 ? { clauses, endOffset, headNodes } : undefined
   }
 
   const catchLabel = (rawParam: string): string => {
@@ -775,13 +1088,55 @@ function extractNodes(
     return types || 'error'
   }
 
+  /**
+   * Read a `switch` statement or expression whose `switch` keyword is at `keywordOffset`. Each arm is a
+   * clause of a chain of conditions, like the branches of an if / else if / else (DV-55).
+   */
+  const readSwitch = (keywordOffset: number): { clauses: Clause[]; endOffset: number; headNodes: WorkflowNode[] } | undefined => {
+    const open = skipSpace(keywordOffset + 6)
+    const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
+    const block = head ? readBlockAt(head.closeIdx + 1) : undefined
+    if (!head || !block) return undefined
+    const selectorText = body.slice(open + 1, head.closeIdx)
+    const headNodes = headNodesOf(selectorText, open + 1)
+    const selector = compactCalls(selectorText)
+    const clauses: Clause[] = []
+    for (const arm of splitSwitchArms(block.text)) {
+      let bodyStart = arm.start
+      let bodyEnd = arm.end
+      // A block body `-> { ... }` is read without its braces.
+      const first = block.text.slice(bodyStart, bodyEnd).search(/\S/)
+      if (arm.arrow && first !== -1 && block.text[bodyStart + first] === '{') {
+        bodyStart += first + 1
+        bodyEnd = block.text.lastIndexOf('}', bodyEnd)
+      }
+      const text = block.text.slice(bodyStart, bodyEnd)
+      const absStart = block.start + bodyStart
+      const nodes = extractNodes(text, contextNames, helpers, visited, source, absLineAt(absStart), blockScope(), inLoop, true)
+      const end = trailingEnd(text, inLoop, true)
+      const armLine = absLineAt(block.start + arm.start)
+      const condition = arm.isDefault ? undefined : arm.labels.map((label) => switchLabelText(selector, label)).join(' or ')
+      clauses.push({
+        kind: arm.isDefault ? 'else' : clauses.some((clause) => clause.kind !== 'else') ? 'elif' : 'if',
+        ...(condition !== undefined ? { condition } : {}),
+        nodes,
+        ...(end ? { end } : {}),
+        line: armLine,
+      })
+    }
+    // A default that is not last still matches only what the cases don't.
+    clauses.sort((a, b) => Number(a.kind === 'else') - Number(b.kind === 'else'))
+    return { clauses, endOffset: block.end, headNodes }
+  }
+
   /** Read a try block with its catch clauses and optional finally block, starting on line `start`. */
   const readTryChain = (start: number): {
     tryNodes: WorkflowNode[]
-    tryReturns: boolean
-    tryJump?: 'continue' | 'break'
+    tryEnd?: BlockEnd
     catches: Clause[]
     finallyNodes: WorkflowNode[]
+    /** Reads the finally block again, for the catch clauses that end the run. */
+    finallyCopy?: () => WorkflowNode[]
     endOffset: number
   } | undefined => {
     let cursor = skipSpace(lineStarts[start] + lines[start].indexOf('try') + 3)
@@ -803,11 +1158,12 @@ function extractNodes(
     const tryNodes = resourceText !== undefined
       ? extractNodes(
         `${resourceText};${body.slice(cursor, tryBlock.start).replace(/\S/g, ' ')}${tryBlock.text}`,
-        contextNames, helpers, visited, source, absLineAt(resourceStart), blockScope(), inLoop,
+        contextNames, helpers, visited, source, absLineAt(resourceStart), blockScope(), inLoop, inSwitch,
       )
       : blockNodes(tryBlock)
     const catches: Clause[] = []
     let finallyNodes: WorkflowNode[] = []
+    let finallyBlock: { text: string; start: number } | undefined
     let endOffset = tryBlock.end
     for (;;) {
       const next = skipSpace(endOffset + 1)
@@ -816,13 +1172,12 @@ function extractNodes(
         const head = body[open] === '(' ? parseCallArgs(body, open) : undefined
         const block = head ? readBlockAt(head.closeIdx + 1) : undefined
         if (!head || !block) break
-        const catchJump = loopJumpOf(block.text, next)
+        const catchEnd = endOf(block.text)
         catches.push({
           kind: 'catch',
           condition: catchLabel(body.slice(open + 1, head.closeIdx)),
           nodes: blockNodes(block),
-          returns: endsWithJump(block.text) || catchJump !== undefined,
-          ...(catchJump ? { loopJump: catchJump } : {}),
+          ...(catchEnd ? { end: catchEnd } : {}),
           line: absLineAt(next),
         })
         endOffset = block.end
@@ -831,46 +1186,86 @@ function extractNodes(
       if (keywordAt(next, 'finally')) {
         const block = readBlockAt(next + 7)
         if (block) {
+          finallyBlock = block
           finallyNodes = blockNodes(block)
           endOffset = block.end
         }
       }
       break
     }
-    const tryJump = loopJumpOf(tryBlock.text, cursor)
-    return { tryNodes, tryReturns: endsWithJump(tryBlock.text), ...(tryJump ? { tryJump } : {}), catches, finallyNodes, endOffset }
+    const tryBlockEnd = endOf(tryBlock.text)
+    const finallySource = finallyBlock
+    return {
+      tryNodes,
+      ...(tryBlockEnd ? { tryEnd: tryBlockEnd } : {}),
+      catches,
+      finallyNodes,
+      ...(finallySource && finallyNodes.length > 0 ? { finallyCopy: () => blockNodes(finallySource) } : {}),
+      endOffset,
+    }
+  }
+
+  /**
+   * Mark the way out of a branch, a try block or a catch clause that ends with `return`, `throw`,
+   * `continue` or `break` (DV-48). Every way out of its last unit is marked, and a way out the branch
+   * already ended itself keeps its own mark. A `continue` or `break` with a label is noted, so it can
+   * be drawn to the labeled loop (DV-52).
+   */
+  const markEnd = (list: WorkflowNode[], end: BlockEnd): void => {
+    const before = new Map<WorkflowNode, Record<string, unknown>>()
+    for (const node of list) before.set(node, Object.fromEntries(END_FIELDS.map((field) => [field, node[field]])))
+    markRangeEnd(list, end.end, end.throws === true)
+    for (const node of list) {
+      const was = before.get(node) as Record<string, unknown>
+      for (const field of END_FIELDS) {
+        if (was[field] !== undefined && node[field] !== was[field]) (node as unknown as Record<string, unknown>)[field] = was[field]
+      }
+      if (end.label && end.end !== 'exit') {
+        for (const slot of JUMP_SLOTS) {
+          if (node[slot] !== undefined && node[slot] !== was[slot]) noteLabeledJump(node, slot, end.label)
+        }
+      }
+    }
+  }
+
+  /** A guard clause that jumps, or throws: the decision itself ends the branch. */
+  const markGuard = (cond: WorkflowNode, end: BlockEnd): void => {
+    if (end.end !== 'exit') {
+      cond.loopJump = end.end
+      if (end.label) noteLabeledJump(cond, 'loopJump', end.label)
+    }
+    if (end.throws) cond.throws = true
   }
 
   /**
    * Turn a clause chain into flat nodes. A condition node is followed by its
    * body. A body that does not return skips the later clauses via `thenSkip`.
    */
-  const emitClauseChain = (chain: Clause[]): WorkflowNode[] => {
+  const emitClauseChain = (chain: Clause[], headNodes: WorkflowNode[] = []): WorkflowNode[] => {
     const guarded = chain.filter((clause) => clause.kind !== 'else')
     // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
-    const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+    const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.end !== undefined
     const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-    const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: 'continue' | 'break' }[] = []
-    let elseReturns = false
+    // A clause before the else that does nothing still catches its own cases, so the else isn't its "no" side.
+    const skipsCases = guarded.some((clause) => clause.nodes.length === 0 && !isGuard(clause))
+    const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; end?: BlockEnd }[] = []
+    let elseEnd: BlockEnd | undefined
 
     for (const clause of chain) {
       if (isGuard(clause)) {
         const label = clause.condition ?? ''
-        segments.push({
-          cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
-          nodes: [],
-          returns: true,
-          loopJump: clause.loopJump,
-        })
+        const cond: WorkflowNode = { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line }
+        markGuard(cond, clause.end as BlockEnd)
+        segments.push({ cond, nodes: [], end: clause.end })
         continue
       }
       if (clause.nodes.length === 0) {
-        // An else without durable calls that ends the run sends the "no" path to End.
-        if (clause.kind === 'else' && clause.returns) elseReturns = true
+        // An else without durable calls that ends the run or the loop's turn sends the "no" path there.
+        if (clause.kind === 'else' && clause.end) elseEnd = clause.end
         continue
       }
-      if (clause.kind === 'else' && hasCondition) {
-        segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
+      if (clause.kind === 'else' && hasCondition && !skipsCases) {
+        segments.push({ nodes: clause.nodes, end: clause.end })
         continue
       }
       const label = clause.kind === 'else'
@@ -883,18 +1278,17 @@ function extractNodes(
           label,
           condition: label,
           thenCount: clause.nodes.length,
-          thenReturns: clause.returns,
+          thenReturns: clause.end !== undefined,
           sourceLine: clause.line,
         },
         nodes: clause.nodes,
-        returns: clause.returns,
-        loopJump: clause.loopJump,
+        end: clause.end,
       })
     }
 
-    const out: WorkflowNode[] = []
+    const out: WorkflowNode[] = [...headNodes]
     segments.forEach((segment, index) => {
-      if (segment.cond && !segment.returns) {
+      if (segment.cond && !segment.end) {
         const skip = segments
           .slice(index + 1)
           .reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
@@ -902,19 +1296,19 @@ function extractNodes(
       }
       if (segment.cond) out.push(segment.cond)
       out.push(...segment.nodes)
-      if (!segment.cond && segment.returns) {
-        const last = segment.nodes[segment.nodes.length - 1]
-        if (last.kind !== 'condition') last.exits = true
-      }
-      if (segment.loopJump) {
-        // The guard itself, or the last node of the branch, is where the loop is restarted or left.
-        const jumping = segment.nodes.length === 0 ? segment.cond : segment.nodes[segment.nodes.length - 1]
-        if (jumping && jumping.kind !== 'loop') markLoopJump(jumping, segment.loopJump)
-      }
+      if (segment.end && segment.nodes.length > 0) markEnd(segment.nodes, segment.end)
     })
-    if (elseReturns) {
+    if (elseEnd) {
       const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
-      if (lastCond) lastCond.elseReturns = true
+      if (lastCond) {
+        if (elseEnd.end === 'exit') {
+          lastCond.elseReturns = true
+          if (elseEnd.throws) elseThrows.add(lastCond)
+        } else {
+          lastCond.elseJump = elseEnd.end
+          if (elseEnd.label) noteLabeledJump(lastCond, 'elseJump', elseEnd.label)
+        }
+      }
     }
     return out
   }
@@ -977,7 +1371,31 @@ function extractNodes(
       /^(?:[\w.]+\.)?\w+\s*\(/.test(arg.text) && !/Config\b|\.builder\s*\(|TypeToken/.test(arg.text)
     )
 
-  const buildParallelBranch = (args: CallArg[], callOffset: number): WorkflowBranch => {
+  /** Ranges of the loops in this body: the statement a `for` or `while` runs, the body of a `do`, a `forEach` lambda. */
+  let loopRanges: Array<[number, number]> | undefined
+  /** Whether a loop in this body holds the offset `inner` but not the offset `outer`. */
+  const loopBetween = (outerOffset: number, inner: number): boolean => {
+    if (!loopRanges) {
+      loopRanges = []
+      const masked = maskLiterals(body)
+      for (const found of masked.matchAll(/(?<![\w$.])(?:for|while)\s*\(/g)) {
+        const head = parseCallArgs(body, found.index + found[0].length - 1)
+        const end = head ? statementEndAt(head.closeIdx + 1) : undefined
+        if (head && end !== undefined) loopRanges.push([head.closeIdx + 1, end])
+      }
+      for (const found of masked.matchAll(/(?<![\w$.])do(?![\w$])/g)) {
+        const end = statementEndAt(found.index)
+        if (end !== undefined) loopRanges.push([found.index, end])
+      }
+      for (const found of masked.matchAll(/\.\s*forEach\s*\(/g)) {
+        const call = parseCallArgs(body, found.index + found[0].length - 1)
+        if (call) loopRanges.push([found.index, call.closeIdx])
+      }
+    }
+    return loopRanges.some(([from, to]) => inner >= from && inner <= to && !(outerOffset >= from && outerOffset <= to))
+  }
+
+  const buildParallelBranch = (args: CallArg[], callOffset: number, dynamic = false): WorkflowBranch => {
     const callLine = absLineAt(callOffset)
     const name = (args[0] && nameFromArgText(args[0].text)) || 'branch'
     const functionArg = findFunctionArg(args)
@@ -985,7 +1403,7 @@ function extractNodes(
     const branchNodes = resolved?.nodes ?? []
     return {
       name,
-      dynamic: false,
+      dynamic,
       nodes: branchNodes.length > 0
         ? branchNodes
         : [{ id: nextId('step'), kind: 'step', label: name, sourceLine: resolved?.placeholderLine ?? callLine }],
@@ -1003,9 +1421,10 @@ function extractNodes(
     call: ParsedCall,
   ): { branches: WorkflowBranch[]; endOffset: number } => {
     const branches: WorkflowBranch[] = []
+    const parallelOffset = lineStarts[lineIdx] + matchIndex
     const chain = readCallChain(body, call.closeIdx)
     for (const chained of chain.calls) {
-      if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx))
+      if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx, loopBetween(parallelOffset, chained.dotIdx)))
     }
     const statementEnd = chain.endIdx
 
@@ -1020,10 +1439,10 @@ function extractNodes(
       while ((match = branchPattern.exec(body)) !== null && match.index < limit) {
         const parsed = parseCallArgs(body, match.index + match[0].length - 1)
         if (!parsed) continue
-        branches.push(buildParallelBranch(parsed.args, match.index))
+        branches.push(buildParallelBranch(parsed.args, match.index, loopBetween(parallelOffset, match.index)))
         const later = readCallChain(body, parsed.closeIdx)
         for (const chained of later.calls) {
-          if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx))
+          if (chained.name === 'branch') branches.push(buildParallelBranch(chained.args, chained.dotIdx, loopBetween(parallelOffset, chained.dotIdx)))
         }
         for (let consumed = lineIdxAt(match.index); consumed <= lineIdxAt(later.endIdx); consumed++) {
           consumedLines.add(baseLineOffset + consumed)
@@ -1046,6 +1465,12 @@ function extractNodes(
   // Futures assigned to a variable (`var a = ctx.stepAsync(...)`) and lists built by a
   // stream map (`var fs = items.stream().map(i -> ctx.stepAsync(...)).toList()`), so a
   // later allOf / anyOf can take them out of the sequence and into its branches.
+  /** Where each node's statement starts in this body, to tell which operations run between two points. */
+  const nodeOffsets = new Map<WorkflowNode, number>()
+  let stampOffset = 0
+  const stampNodes = (): void => {
+    for (const node of nodes) if (!nodeOffsets.has(node)) nodeOffsets.set(node, stampOffset)
+  }
   const futureVars = new Map<string, WorkflowNode>()
   const mappedVars = new Map<string, { statementStart: number; nodes: WorkflowNode[] }>()
   /** Futures assigned to a variable, in source order: where the call starts and where its arguments end. */
@@ -1077,12 +1502,20 @@ function extractNodes(
       removeTaken(taken)
       outer?.take(taken)
     },
+    noteAdded,
   })
 
-  const removeTaken = (taken: Set<WorkflowNode>): void => {
-    for (let k = nodes.length - 1; k >= 0; k--) {
-      if (taken.has(nodes[k])) nodes.splice(k, 1)
-    }
+  const removeTaken = (taken: Set<WorkflowNode>): void => removeFromFlat(nodes, taken)
+
+  // Futures added to a list, as in `futures.add(ctx.stepAsync(...))`, so a later allOf / anyOf over the
+  // list can take them. The call may sit in a loop body, which is read as a block of its own.
+  const addedLists = new Map<string, { nodes: WorkflowNode[]; inLoop: boolean }>()
+  const noteAdded = (name: string, node: WorkflowNode, addedInLoop: boolean): void => {
+    const entry = addedLists.get(name) ?? { nodes: [], inLoop: false }
+    entry.nodes.push(node)
+    entry.inLoop = entry.inLoop || addedInLoop
+    addedLists.set(name, entry)
+    outer?.noteAdded(name, node, addedInLoop)
   }
 
   /** Remember the variable a future-returning call is assigned to. */
@@ -1100,6 +1533,11 @@ function extractNodes(
       futureStarts.push({ name: direct[1], node, offset: matchOffset, end: call.closeIdx + 1 })
       return
     }
+    const added = /(?<![\w$.])([A-Za-z_]\w*)\s*\.\s*add\s*\(\s*$/.exec(before)
+    if (added) {
+      noteAdded(added[1], node, inLoop || loopBetween(0, matchOffset))
+      return
+    }
     const mapped = MAP_LAMBDA_END.exec(before)
     if (mapped) {
       const existing = mappedVars.get(mapped[1])
@@ -1109,12 +1547,13 @@ function extractNodes(
   }
 
   /**
-   * DV-3: an `*Async` call starts its operation at the call, and `.get()` only waits for it. Two or
-   * more futures started before the first `.get()` of any of them run at the same time, so they are
-   * drawn like a combinator's branches, at the position of the first start. A start counts when
-   * `.get()` is the first use of its variable and sits at the top of this block, not in a branch,
-   * a loop, a try or a lambda. Operations between the starts and the awaits stay in the sequence
-   * after the group.
+   * DV-3, DV-50: an `*Async` call starts its operation at the call, and `.get()` only waits for it.
+   * Futures whose spans (from the start to their own `.get()`) overlap, directly or through another
+   * one, run at the same time, so they are drawn like a combinator's branches, at the position of the
+   * first start. The group closes at the last `.get()` of its members. A start counts when `.get()` is
+   * the first use of its variable and sits at the top of this block, not in a branch, a loop, a try or
+   * a lambda, and no condition, loop or try sits between two starts. The other operations between the
+   * first start and the last `.get()` run while the group runs, and are drawn as one more branch.
    */
   const groupStartedTogether = (): void => {
     if (futureStarts.length < 2) return
@@ -1142,16 +1581,29 @@ function extractNodes(
 
     for (let from = 0; from < eligible.length; ) {
       const group = [eligible[from]]
-      let firstAwait = eligible[from].awaitAt
-      for (let next = from + 1; next < eligible.length && eligible[next].offset < firstAwait && !controlBetween(nodes, group[group.length - 1].node, eligible[next].node); next++) {
+      let lastAwait = eligible[from].awaitAt
+      for (let next = from + 1; next < eligible.length && eligible[next].offset < lastAwait && !controlBetween(nodes, group[group.length - 1].node, eligible[next].node); next++) {
         group.push(eligible[next])
-        firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+        lastAwait = Math.max(lastAwait, eligible[next].awaitAt)
       }
       from += group.length
-      if (group.length < 2) continue
+      // An earlier group may have taken a member as work in between.
+      if (group.length < 2 || group.some((entry) => !nodes.includes(entry.node))) continue
 
       const members = group.map((entry) => entry.node)
+      const firstStart = group[0].offset
+      // The operations (with the conditions and loops around them) that run between the first start and
+      // the last wait, and are not members.
+      const inBetween = nodes.filter((node) => {
+        const position = nodeOffsets.get(node) ?? -1
+        return !members.includes(node) && position > firstStart && position < lastAwait
+      })
       const at = nodes.indexOf(members[0])
+      const branches: WorkflowBranch[] = members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] }))
+      if (hasOperation(inBetween)) {
+        const named = inBetween.find((node) => hasOperation([node])) ?? inBetween[0]
+        branches.push({ name: named.label, dynamic: false, nodes: inBetween })
+      }
       const together: WorkflowNode = {
         id: nextId('pall'),
         kind: 'promiseAll',
@@ -1159,10 +1611,13 @@ function extractNodes(
         noOperation: true,
         startedTogether: true,
         sourceLine: members[0].sourceLine,
-        branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+        branches,
       }
-      for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+      const taken = new Set<WorkflowNode>([...members, ...(hasOperation(inBetween) ? inBetween : [])])
       nodes.splice(at, 0, together)
+      for (let k = nodes.length - 1; k >= 0; k--) {
+        if (taken.has(nodes[k])) nodes.splice(k, 1)
+      }
     }
   }
 
@@ -1200,6 +1655,11 @@ function extractNodes(
       if (mappedNodes && mappedNodes.length > 0) {
         for (const node of mappedNodes) taken.add(node)
         return [{ name: mappedNodes[0].label, dynamic: true, nodes: mappedNodes }]
+      }
+      const added = addedLists.get(text)
+      if (added) {
+        for (const node of added.nodes) taken.add(node)
+        return [{ name: added.nodes[0].label, dynamic: added.inLoop, nodes: added.nodes }]
       }
       const elements = listElements(text, callOffset)
       if (elements) return elements.flatMap((element) => resolveCombinatorArg(element, callOffset, taken, depth + 1))
@@ -1258,6 +1718,79 @@ function extractNodes(
     return { condition, branch: colon === -1 ? 'then' : 'else', statementStart, line: absLineAt(firstCode) }
   }
 
+  /**
+   * When the operation at `callOffset` is the right side of `&&` or `||` (`ok && ctx.step(...)`), it runs
+   * only sometimes: the condition it depends on as text, and the statement it belongs to (DV-53).
+   * `a || ctx.step(...)` runs when `a` is false.
+   */
+  const shortCircuitAt = (callOffset: number): { condition: string; line: number } | undefined => {
+    const statementStart = Math.max(
+      body.lastIndexOf(';', callOffset - 1),
+      body.lastIndexOf('{', callOffset - 1),
+      body.lastIndexOf('}', callOffset - 1),
+    ) + 1
+    // The brackets still open at the call, innermost first, then the statement itself.
+    const open: number[] = []
+    for (let cursor = statementStart; cursor < callOffset; cursor++) {
+      const literalEnd = skipLiteral(body, cursor)
+      if (literalEnd !== cursor) {
+        cursor = literalEnd - 1
+        continue
+      }
+      const ch = body[cursor]
+      if (ch === '(' || ch === '[' || ch === '{') open.push(cursor + 1)
+      else if (ch === ')' || ch === ']' || ch === '}') open.pop()
+    }
+    const firstCode = statementStart + (body.slice(statementStart).length - body.slice(statementStart).trimStart().length)
+    for (const groupStart of [...open.reverse(), statementStart]) {
+      // Operands at the top level of this group, cut at a comma, an arrow, an assignment, or a ternary.
+      let nesting = 0
+      let operandStart = groupStart
+      const cuts: { at: number; op: '&&' | '||' }[] = []
+      for (let cursor = groupStart; cursor < callOffset; cursor++) {
+        const literalEnd = skipLiteral(body, cursor)
+        if (literalEnd !== cursor) {
+          cursor = literalEnd - 1
+          continue
+        }
+        const ch = body[cursor]
+        const pair = body.slice(cursor, cursor + 2)
+        if (ch === '(' || ch === '[' || ch === '{') nesting++
+        else if (ch === ')' || ch === ']' || ch === '}') nesting--
+        else if (nesting !== 0) continue
+        else if (pair === '&&' || pair === '||') {
+          cuts.push({ at: cursor, op: pair })
+          cursor++
+        } else if (ch === ',' || pair === '->' || ch === '?' || (ch === ':' && body[cursor + 1] !== ':' && body[cursor - 1] !== ':')
+          || (ch === '=' && !/[=!<>]/.test(body[cursor - 1] ?? '') && body[cursor + 1] !== '=')) {
+          cuts.length = 0
+          operandStart = cursor + (pair === '->' ? 2 : 1)
+          if (pair === '->') cursor++
+        }
+      }
+      if (cuts.length === 0) continue
+      const operand = (from: number, to: number): string =>
+        compactCalls(body.slice(from, to).replace(/^\s*(?:return|yield)\b/, '').trim())
+      const lastOr = [...cuts].reverse().find((cut) => cut.op === '||')
+      const parts: string[] = []
+      let conjunctFrom = operandStart
+      if (lastOr) {
+        const before = operand(operandStart, lastOr.at)
+        if (before) parts.push(`not (${before})`)
+        conjunctFrom = lastOr.at + 2
+      }
+      let from = conjunctFrom
+      for (const cut of cuts.filter((candidate) => candidate.at > (lastOr?.at ?? -1))) {
+        const text = operand(from, cut.at)
+        if (text) parts.push(text)
+        from = cut.at + 2
+      }
+      if (parts.length === 0) continue
+      return { condition: parts.join(' and '), line: absLineAt(firstCode) }
+    }
+    return undefined
+  }
+
   // The condition node of each ternary whose "then" branch holds an operation, by statement.
   const ternaryThen = new Map<number, WorkflowNode>()
   const pushTernaryCondition = (
@@ -1286,6 +1819,9 @@ function extractNodes(
   }
 
   for (let i = 0; i < lines.length; i++) {
+    // Nodes the previous statement added start where that statement did.
+    stampNodes()
+    stampOffset = lineStarts[i]
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
 
@@ -1296,7 +1832,7 @@ function extractNodes(
     if (/^if\s*\(/.test(line)) {
       const chain = readIfChain(i)
       if (chain) {
-        nodes.push(...emitClauseChain(chain.clauses))
+        nodes.push(...emitClauseChain(chain.clauses, chain.headNodes))
         // Land on the closing brace line; the for loop's i++ moves past it.
         i = lineIdxAt(chain.endOffset)
         continue
@@ -1319,27 +1855,28 @@ function extractNodes(
           // A try-with-resources or try/finally with no catch has no error edge to draw.
           nodes.push(...chain.tryNodes, ...chain.finallyNodes)
         } else {
-          const blockEnd = chain.tryNodes[chain.tryNodes.length - 1]
-          // The block ends the run (or the loop's turn) when its last statement is a jump.
-          if (chain.tryReturns || chain.tryJump) {
-            if (blockEnd.kind !== 'condition') blockEnd.exits = true
-            if (chain.tryJump && blockEnd.kind !== 'loop') markLoopJump(blockEnd, chain.tryJump)
-          }
+          // The block ends the run (or the loop's turn) when its last statement is a jump. A throw
+          // at its end goes to this try's own catch clauses.
+          if (chain.tryEnd) markEnd(chain.tryNodes, chain.tryEnd)
+          // An else that only throws, inside the block, goes to the catch clauses too.
+          throwInTry(chain.tryNodes)
           const catchNodes: WorkflowNode[] = []
           const clauses: TryCatch[] = chain.catches.map((clause) => {
-            const last = clause.nodes[clause.nodes.length - 1]
-            const entry: TryCatch = { label: clause.condition ?? 'error', count: clause.nodes.length, sourceLine: clause.line }
-            if (clause.loopJump) {
-              if (last) {
-                if (last.kind !== 'loop') markLoopJump(last, clause.loopJump)
-                if (last.kind !== 'condition') last.exits = true
-              } else entry.loopJump = clause.loopJump
-            } else if (clause.returns) {
-              if (last) {
-                if (last.kind !== 'condition') last.exits = true
-              } else entry.exits = true
+            const entry: TryCatch = { label: clause.condition ?? 'error', count: 0, sourceLine: clause.line }
+            let clauseNodes = clause.nodes
+            // A `finally` runs after a catch that ends the run too, so it is drawn on that path as well.
+            if (clause.end && chain.finallyCopy) clauseNodes = [...clauseNodes, ...chain.finallyCopy()]
+            entry.count = clauseNodes.length
+            if (clause.end) {
+              if (clauseNodes.length > 0) markEnd(clauseNodes, clause.end)
+              else if (clause.end.end === 'exit') {
+                entry.exits = true
+                if (clause.end.throws) entry.throws = true
+              } else {
+                entry.loopJump = clause.end.end
+              }
             }
-            catchNodes.push(...clause.nodes)
+            catchNodes.push(...clauseNodes)
             return entry
           })
           nodes.push(
@@ -1361,31 +1898,96 @@ function extractNodes(
       }
     }
 
-    // for / foreach / while / do-while → loop node followed by the loop body
-    const loopHead = parseCStyleLoopHead(line)
-    if (loopHead && loopHead.rest === '{') {
-      const braceIdx = lineStarts[i] + lines[i].replace(/\s*\/\/.*$/, '').trimEnd().length
-      const loopBody = extractJavaBlock(body, braceIdx)
-      const bodyNodes = extractNodes(loopBody, contextNames, helpers, visited, source, absLine, blockScope(), true)
-
-      if (bodyNodes.length > 0) {
-        const header = loopHead.keyword === 'do'
-          ? doWhileCondition(body, braceIdx + loopBody.length)
-          : loopHead.header
-        const iterations = cStyleLoopIterations(loopHead)
-        nodes.push({
-          id: nextId('loop'),
-          kind: 'loop',
-          label: loopLabel(header, iterations),
-          loopHeader: header,
-          bodyCount: bodyNodes.length,
-          iterations,
-          sourceLine: absLine,
-        })
-        nodes.push(...bodyNodes)
-        // Land on the closing brace line; the for loop's i++ moves past it.
-        i += loopBody.split('\n').length - 1
+    // switch statements and expressions: one condition per case, in order (DV-55).
+    const switchAt = /(?<![\w$.])switch\s*\(/.exec(lines[i])
+    if (switchAt && /^\s*(?:(?:return|yield)\s+|(?:[\w$<>[\],.?\s]+\s+)?[\w$.]+\s*=\s*)?$/.test(lines[i].slice(0, switchAt.index))) {
+      const chain = readSwitch(lineStarts[i] + switchAt.index)
+      if (chain) {
+        nodes.push(...emitClauseChain(chain.clauses, chain.headNodes))
+        i = lineIdxAt(chain.endOffset)
         continue
+      }
+    }
+
+    // for / foreach / while / do-while → loop node followed by the loop body. The body is a block
+    // (its brace on this line or the next) or one statement with no braces (DV-62).
+    const loopHead = parseCStyleLoopHead(line)
+    if (loopHead) {
+      const keywordAtLine = loopHead.keyword === 'do'
+        ? lines[i].search(/(?<![\w$])do(?![\w$])/)
+        : lines[i].search(new RegExp(`(?<![\\w$])${loopHead.keyword}\\s*\\(`))
+      let bodyFrom = -1
+      if (keywordAtLine !== -1) {
+        if (loopHead.keyword === 'do') {
+          bodyFrom = lineStarts[i] + keywordAtLine + 2
+        } else {
+          const open = lineStarts[i] + lines[i].indexOf('(', keywordAtLine)
+          const headCall = parseCallArgs(body, open)
+          if (headCall) bodyFrom = headCall.closeIdx + 1
+        }
+      }
+      const loopBlock = bodyFrom === -1 ? undefined : readBlockAt(bodyFrom)
+      const loopStatement = bodyFrom === -1 || loopBlock ? undefined : readStatementAt(bodyFrom)
+      const loopBody = loopBlock ?? loopStatement
+      if (loopBody) {
+        const bodyNodes = extractNodes(loopBody.text, contextNames, helpers, visited, source, absLineAt(loopBody.start), blockScope(), true)
+        // A do-while keeps its condition after the closing brace.
+        const header = loopHead.keyword === 'do'
+          ? doWhileCondition(body, loopBody.end)
+          : loopHead.header
+        if (bodyNodes.length > 0) {
+          const iterations = cStyleLoopIterations(loopHead)
+          const loopNode: WorkflowNode = {
+            id: nextId('loop'),
+            kind: 'loop',
+            label: loopLabel(header, iterations),
+            loopHeader: header,
+            bodyCount: bodyNodes.length,
+            iterations,
+            sourceLine: absLine,
+          }
+          const javaLabel = /^\s*(\w+)\s*:(?!:)/.exec(lines[i])?.[1]
+            ?? (i > 0 ? /^\s*(\w+)\s*:\s*$/.exec(lines[i - 1])?.[1] : undefined)
+          if (javaLabel) loopLabels.set(loopNode, javaLabel)
+          nodes.push(loopNode)
+          nodes.push(...bodyNodes)
+        }
+        // Land on the closing brace line; the for loop's i++ moves past it.
+        i = Math.max(i, lineIdxAt(loopBody.end))
+        continue
+      }
+    }
+
+    // list.forEach(item -> ...) and stream().forEach(...) run their lambda once per item, like a loop (DV-62).
+    const forEachMatch = /\.\s*forEach\s*\(/.exec(lines[i])
+    if (forEachMatch) {
+      const matchOffset = lineStarts[i] + forEachMatch.index
+      const call = parseCallArgs(body, matchOffset + forEachMatch[0].length - 1)
+      const lambda = call && call.args.length === 1 ? readLambda(call.args[0].text) : undefined
+      if (call && lambda) {
+        const bodyNodes = extractNodes(
+          lambda.bodyText, contextNames, helpers, visited, source,
+          absLineAt(call.args[0].start + lambda.bodyOffset), blockScope(), true,
+        )
+        if (bodyNodes.length > 0) {
+          const statementStart = Math.max(
+            body.lastIndexOf(';', matchOffset - 1), body.lastIndexOf('{', matchOffset - 1), body.lastIndexOf('}', matchOffset - 1),
+          ) + 1
+          const items = /^\(?([^()>-]*?)\)?\s*->/.exec(call.args[0].text)?.[1].trim() ?? 'item'
+          const receiver = body.slice(statementStart, matchOffset).replace(/\.\s*(?:parallelS|s)tream\s*\(\s*\)\s*$/, '').replace(/\s+/g, ' ').trim()
+          const header = receiver ? `${items} : ${receiver}` : items
+          nodes.push({
+            id: nextId('loop'),
+            kind: 'loop',
+            label: loopLabel(header),
+            loopHeader: header,
+            bodyCount: bodyNodes.length,
+            sourceLine: absLine,
+          })
+          nodes.push(...bodyNodes)
+          i = Math.max(i, lineIdxAt(call.closeIdx))
+          continue
+        }
       }
     }
 
@@ -1487,11 +2089,21 @@ function extractNodes(
           const opaque = hasOpaqueStepConfig(callText)
           if (opaque) node.semanticsExplicit = true
           if (opaque || /\.retryStrategy\s*\(/.test(callText)) node.retryExplicit = true
+          if (callPauses(callText, source)) node.pauses = true
         }
+
+        if (info.kind === 'waitForCallback' && callPauses(callText, source)) node.pauses = true
 
         recordFuture(node, method, lineStarts[i] + callMatch.index, call)
         const ternary = ternaryAt(lineStarts[i] + callMatch.index)
+        const shortCircuit = ternary ? undefined : shortCircuitAt(lineStarts[i] + callMatch.index)
         if (ternary) pushTernaryCondition(ternary, nodes)
+        else if (shortCircuit) {
+          nodes.push({
+            id: nextId('cond'), kind: 'condition', label: shortCircuit.condition, condition: shortCircuit.condition,
+            thenCount: 1, sourceLine: shortCircuit.line,
+          })
+        }
         nodes.push(node)
         // What a step, wait strategy or condition check runs belongs to that operation: its checks
         // decide the operation's result, not the workflow's path. Child contexts were read above.
@@ -1550,6 +2162,7 @@ function extractNodes(
     }
   }
 
+  stampNodes()
   groupStartedTogether()
   return nodes
 }
@@ -1603,30 +2216,189 @@ function hasOpaqueStepConfig(callText: string): boolean {
   return /\bStepConfig\b(?!\s*\.\s*builder)/.test(callText) || /,\s*[A-Za-z_]\w*\s*\)\s*;?\s*$/.test(callText.trim())
 }
 
+/**
+ * Draw `continue outer` and `break outer` to the labeled loop (DV-52). `buildEdges` sends a jump to the
+ * innermost loop, so the edge it made is pointed at the labeled one: a continue goes back to that loop,
+ * a break goes where that loop goes when it's done. Only loops in this list of nodes are known, so a
+ * labeled jump inside a child context or a branch goes to the innermost loop.
+ */
+function applyLabeledJumps(nodes: WorkflowNode[], edges: WorkflowEdge[]): void {
+  for (const [node, slots] of labeledJumps) {
+    const index = nodes.indexOf(node)
+    if (index < 0) continue
+    for (const slot of JUMP_SLOTS) {
+      const label = slots[slot]
+      const jump = node[slot]
+      if (!label || !jump) continue
+      let target: WorkflowNode | undefined
+      for (let k = index - 1; k >= 0 && !target; k--) {
+        const candidate = nodes[k]
+        if (candidate.kind === 'loop' && loopLabels.get(candidate) === label && k + Math.max(candidate.bodyCount ?? 1, 1) >= index) target = candidate
+      }
+      if (!target) continue
+      const guard = node.kind === 'condition' && node.thenExits
+      const edge = edges.find((candidate) => {
+        if (candidate.from !== node.id) return false
+        if (slot === 'elseJump') return candidate.label === 'no'
+        if (slot === 'doneJump') return candidate.label === 'done'
+        if (guard) return candidate.label === 'yes'
+        return jump === 'continue' ? candidate.style === 'back' : candidate.label === 'break'
+      })
+      if (!edge) continue
+      if (jump === 'continue') {
+        edge.to = target.id
+        edge.style = 'back'
+      } else {
+        const done = edges.find((candidate) => candidate.from === target.id && candidate.label === 'done')
+        if (!done) continue
+        edge.to = done.to
+        if (done.style) edge.style = done.style
+        else delete edge.style
+      }
+    }
+  }
+}
+
 /** Short label for a default retry strategy argument: a preset or factory name, else "custom". */
 function retryStrategyLabel(argText: string): string {
   const named = /^(?:RetryStrategies\s*\.\s*)?(?:Presets\s*\.\s*)?(\w+)\s*(?:\(|$)/.exec(argText)
   return named && !/^(?:RetryStrategies|Presets)$/.test(named[1]) ? named[1] : 'custom'
 }
 
+/** The text a variable is set to (`name = ...;`) in the file, or the body of a method of that name. */
+function definitionOf(name: string, source: string): string {
+  const variable = new RegExp(`(?<![\\w$.])${name}\\s*=(?!=)\\s*`).exec(source)
+  if (variable) {
+    const from = variable.index + variable[0].length
+    let depth = 0
+    for (let cursor = from; cursor < source.length; cursor++) {
+      const end = skipLiteral(source, cursor)
+      if (end !== cursor) {
+        cursor = end - 1
+        continue
+      }
+      const ch = source[cursor]
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') depth--
+      else if (ch === ';' && depth <= 0) return source.slice(from, cursor)
+    }
+  }
+  return methodIndex.get(name)?.body ?? ''
+}
+
+/** The code behind a retry strategy or config argument: the argument, and what its variable, method or method reference holds. */
+function expandArgument(argText: string, source: string, depth = 0): string {
+  if (depth > 2) return argText
+  const name = /^[A-Za-z_]\w*$/.exec(argText)?.[0]
+    ?? /^(?:[\w.]+\.)?([A-Za-z_]\w*)\s*\(\s*\)$/.exec(argText)?.[1]
+    ?? METHOD_REFERENCE.exec(argText)?.[1]
+  if (!name) return argText
+  const definition = definitionOf(name, source)
+  return definition ? `${argText} ${expandArgument(definition.trim(), source, depth + 1)}` : argText
+}
+
 /**
- * Read `withDefaultStepSemantics(...)` and `withDefaultRetryStrategy(...)` from the
- * `DurableConfig.builder()` chains in the file (createConfiguration() or any helper).
+ * Whether retry strategy code can pause the execution (experimental): a `RetryDecision.retry(delay, pause)`
+ * whose `pause` is not `false`, or a `RetryStrategies` helper given a `pauseEvery` that is not zero or negative.
+ * `RetryStrategies.exponentialBackoff` has five arguments without a pause and six with; `linearBackoff` has
+ * three or five without and four or six with; `fixedDelay` has two without and three with.
  */
-function extractHandlerDefaults(source: string): { stepSemantics?: string; retryStrategy?: string } {
-  const defaults: { stepSemantics?: string; retryStrategy?: string } = {}
-  for (const match of source.matchAll(/\bDurableConfig\s*\.\s*builder\s*\(/g)) {
+function retryCodePauses(code: string): boolean {
+  for (const found of code.matchAll(/(?<![\w$])RetryDecision\s*\.\s*retry\s*\(/g)) {
+    const call = parseCallArgs(code, found.index + found[0].length - 1)
+    if (call && call.args.length === 2 && call.args[1].text !== 'false') return true
+  }
+  const pauseArity: Record<string, number[]> = { exponentialBackoff: [6], linearBackoff: [4, 6], fixedDelay: [3] }
+  for (const found of code.matchAll(/(?<![\w$])(?:RetryStrategies\s*\.\s*)?(exponentialBackoff|linearBackoff|fixedDelay)\s*\(/g)) {
+    const call = parseCallArgs(code, found.index + found[0].length - 1)
+    if (!call || !pauseArity[found[1]].includes(call.args.length)) continue
+    const every = call.args[call.args.length - 1].text
+    if (!/^-?\d+$/.test(every) || Number(every) > 0) return true
+  }
+  return false
+}
+
+/**
+ * Whether the text of a step call, or of a config it is given, sets a retry strategy that can pause the
+ * execution. Only a step pauses, and the submitter step of `waitForCallback` through its `stepConfig`.
+ */
+function callPauses(callText: string, source: string): boolean {
+  let text = callText
+  const config = /,\s*([A-Za-z_]\w*)\s*\)\s*;?\s*$/.exec(callText.trim())?.[1]
+  if (config) text += ` ${expandArgument(config, source)}`
+  for (const found of text.matchAll(/\.\s*retryStrategy\s*\(/g)) {
+    const call = parseCallArgs(text, found.index + found[0].length - 1)
+    if (call?.args[0] && retryCodePauses(expandArgument(call.args[0].text, source))) return true
+  }
+  return false
+}
+
+/** Mark the steps that take the handler's pausing default retry strategy as able to pause. */
+function markInheritedPauses(nodes: WorkflowNode[]): void {
+  for (const node of nodes) {
+    if (node.kind === 'step' && node.retryStrategy === undefined && !node.retryExplicit) node.pauses = true
+    markInheritedPauses(node.children ?? [])
+    for (const branch of node.branches ?? []) markInheritedPauses(branch.nodes)
+  }
+}
+
+interface JavaDefaults {
+  stepSemantics?: string
+  retryStrategy?: string
+  /** The default retry strategy can pause the execution. */
+  pauses?: boolean
+}
+
+/** The defaults set in the `DurableConfig.builder()` chains in `text`. The last value of each setting wins. */
+function defaultsInChains(text: string, source: string): JavaDefaults | undefined {
+  let found = false
+  const defaults: JavaDefaults = {}
+  for (const match of text.matchAll(/\bDurableConfig\s*\.\s*builder\s*\(/g)) {
     const open = match.index + match[0].length - 1
-    const parsed = parseCallArgs(source, open)
+    const parsed = parseCallArgs(text, open)
     if (!parsed) continue
-    for (const call of readCallChain(source, parsed.closeIdx).calls) {
+    found = true
+    for (const call of readCallChain(text, parsed.closeIdx).calls) {
       const arg = call.args[0]?.text
       if (!arg) continue
       if (call.name === 'withDefaultStepSemantics') defaults.stepSemantics = arg
-      else if (call.name === 'withDefaultRetryStrategy') defaults.retryStrategy = retryStrategyLabel(arg)
+      else if (call.name === 'withDefaultRetryStrategy') {
+        defaults.retryStrategy = retryStrategyLabel(arg)
+        defaults.pauses = retryCodePauses(expandArgument(arg, source))
+      }
     }
   }
-  return defaults
+  return found ? defaults : undefined
+}
+
+/**
+ * Read `withDefaultStepSemantics(...)` and `withDefaultRetryStrategy(...)` from the `DurableConfig.builder()`
+ * chains of the handler class being drawn (DV-63): the chains inside the class, else the ones in the methods
+ * its `createConfiguration()` calls. A file with a single handler class may keep its config anywhere in the file.
+ */
+function extractHandlerDefaults(
+  source: string,
+  handlerClass: { start: number; end: number; nested: { start: number; end: number }[] } | undefined,
+  handlerClassCount: number,
+): JavaDefaults {
+  if (!handlerClass) return defaultsInChains(source, source) ?? {}
+  let classText = source.slice(handlerClass.start, handlerClass.end)
+  for (const inner of handlerClass.nested) {
+    const from = inner.start - handlerClass.start
+    classText = classText.slice(0, from) + classText.slice(from, inner.end - handlerClass.start).replace(/[^\n]/g, ' ') + classText.slice(inner.end - handlerClass.start)
+  }
+  const inClass = defaultsInChains(classText, source)
+  if (inClass) return inClass
+  const create = /\bcreateConfiguration\s*\(\s*\)\s*(?:throws\s+[\w.,\s]+?)?\s*\{/.exec(classText)
+  if (create) {
+    const createBody = extractJavaBlock(classText, create.index + create[0].length)
+    for (const called of createBody.matchAll(/(?<![\w$])(?:[\w.]+\s*\.\s*)?([A-Za-z_]\w*)\s*\(/g)) {
+      const method = methodIndex.get(called[1])
+      const fromMethod = method ? defaultsInChains(method.body, source) : undefined
+      if (fromMethod) return fromMethod
+    }
+  }
+  return handlerClassCount === 1 ? (defaultsInChains(source, source) ?? {}) : {}
 }
 
 // ---------------------------------------------------------------------------
@@ -1639,6 +2411,9 @@ export class JavaParser implements Parser {
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
     consumedLines = new Set()
+    labeledJumps = new Map()
+    elseThrows = new Set()
+    loopLabels = new Map()
 
     const originalSource = readFileSync(filePath, 'utf-8')
     // Comments are blanked out so brackets inside them never confuse argument parsing.
@@ -1678,9 +2453,12 @@ export class JavaParser implements Parser {
       sourceLine: endLine,
     }
     const allNodes = [startNode, ...workflowNodes, endNode]
-    applyHandlerDefaults(allNodes, extractHandlerDefaults(source))
+    const defaults = extractHandlerDefaults(source, handler.handlerClass, handler.handlerClassCount)
+    if (defaults.pauses) markInheritedPauses(allNodes)
+    applyHandlerDefaults(allNodes, defaults)
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
+    applyLabeledJumps(allNodes, edges)
     const otel = detectJavaOtel(originalSource, filePath)
 
     return { name, nodes: allNodes, edges, ...(otel ? { otel } : {}) }

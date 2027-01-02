@@ -57,7 +57,7 @@ public class Combinators extends DurableHandler<Order, OrderResult> {
             .map(item -> context.stepAsync("tax-" + item.getId(), Integer.class, stepCtx -> tax(item)))
             .toList());
 
-        // Not resolvable: a list filled by a loop.
+        // A list filled by a loop: one dynamic branch.
         var futures = new ArrayList<DurableFuture<Integer>>();
         for (int i = 0; i < 3; i++) {
             futures.add(context.stepAsync("score-" + i, Integer.class, stepCtx -> score(order)));

@@ -1,3 +1,5 @@
+import os
+
 from aws_durable_execution_sdk_python.config import Duration
 from aws_durable_execution_sdk_python.context import DurableContext
 from aws_durable_execution_sdk_python.execution import durable_execution
@@ -9,6 +11,9 @@ from aws_durable_execution_sdk_python_extensions.compute.microvm import (
     microvm,
     microvm_session,
 )
+
+IMAGE_ARN = os.environ["MICROVM_IMAGE_ARN"]
+ROLE_ARN = os.environ["MICROVM_ROLE_ARN"]
 
 
 @durable_execution
@@ -40,8 +45,8 @@ def handler(event: dict, context: DurableContext) -> dict:
         "build",
         job_input={"key": event["key"]},
         config=MicrovmConfig(
-            image_identifier="image",
-            execution_role_arn="role",
+            image_identifier=IMAGE_ARN,
+            execution_role_arn=ROLE_ARN,
             timeout=Duration.from_minutes(5),
         ),
     )
@@ -51,8 +56,8 @@ def handler(event: dict, context: DurableContext) -> dict:
         context,
         "pipeline",
         config=MicrovmSessionConfig(
-            image_identifier="image",
-            execution_role_arn="role",
+            image_identifier=IMAGE_ARN,
+            execution_role_arn=ROLE_ARN,
             timeout=Duration.from_minutes(10),
         ),
         handler=pipeline,

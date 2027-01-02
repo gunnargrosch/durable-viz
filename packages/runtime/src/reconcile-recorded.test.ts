@@ -191,3 +191,28 @@ describe('reconcile the recorded .NET replay runs (DV-18)', () => {
     assert.equal(run.status('record-outcome'), 'notRun')
   })
 })
+
+// DV-64: runs recorded from examples/microvm.ts and microvm.py in eu-north-1, with a real MicroVM image.
+// The TypeScript SDK records subtypes for the operations of the extension. The Python extension
+// records none, so its operations are plain child contexts, steps and callbacks that match by name.
+for (const prefix of ['ts', 'py']) {
+  describe(`reconcile recorded MicroVM runs (${prefix}-microvm, DV-64)`, () => {
+    it('should mark the MicroVM, the session and its jobs succeeded, and take every edge', () => {
+      const run = load(`${prefix}-microvm.standard.json`)
+      assert.equal(run.overlay.executionStatus, 'SUCCEEDED')
+      for (const label of ['build', 'pipeline', 'write', 'pause', 'read']) {
+        assert.equal(run.status(label), 'succeeded', label)
+      }
+      assertEdges(run, ['Start->build', 'build->pipeline', 'pipeline->End'])
+    })
+
+    it('should match each MicroVM node to its own run, and list none of the extension\'s internal operations as unmatched', () => {
+      const run = load(`${prefix}-microvm.standard.json`)
+      for (const node of Object.values(run.overlay.nodes)) {
+        if (node.status !== 'succeeded') continue
+        assert.equal(node.runIds.length, 1)
+      }
+      assert.deepEqual(run.overlay.unmatched, [])
+    })
+  })
+}

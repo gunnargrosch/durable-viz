@@ -1417,3 +1417,446 @@ describe('PythonParser a map over a function with no durable work (DV-40)', () =
     assert.deepEqual(map?.branches, [])
   })
 })
+
+/** Edges as `from>to:label~back~err`, naming nodes by label and numbering a label that repeats (try1, try2, ...). */
+function exactEdges(graph: ReturnType<PythonParser['parseFile']>): string[] {
+  const all: WorkflowNode[] = []
+  const walk = (list: WorkflowNode[]) => {
+    for (const node of list) {
+      all.push(node)
+      for (const branch of node.branches ?? []) walk(branch.nodes)
+      walk(node.children ?? [])
+    }
+  }
+  walk(graph.nodes)
+  const counts = new Map<string, number>()
+  for (const node of all) counts.set(node.label, (counts.get(node.label) ?? 0) + 1)
+  const seen = new Map<string, number>()
+  const names = new Map<string, string>()
+  for (const node of all) {
+    const nth = (seen.get(node.label) ?? 0) + 1
+    seen.set(node.label, nth)
+    names.set(node.id, (counts.get(node.label) ?? 0) > 1 ? `${node.label}${nth}` : node.label)
+  }
+  return graph.edges.map((edge) =>
+    `${names.get(edge.from)}>${names.get(edge.to)}${edge.label ? `:${edge.label}` : ''}${edge.style === 'back' ? '~back' : ''}${edge.toError ? '~err' : ''}`)
+}
+
+describe('PythonParser thrown errors in a try (DV-47, DV-48)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_throw_in_try.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'condition:not event.get("id")',
+      'try:try',
+      'step:load',
+      'condition:order["blocked"]',
+      'step:charge',
+      'step:reject',
+      'try:try',
+      'condition:event["strict"]',
+      'step:audit',
+      'step:ship',
+      'step:alert',
+      'try:try',
+      'try:try',
+      'step:reserve',
+      'step:confirm',
+      'step:cancel',
+      'try:try',
+      'step:sync',
+      'step:log-timeout',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>not event.get("id")',
+      'not event.get("id")>End:yes',
+      'not event.get("id")>try1:no',
+      'try1>load',
+      'try1>reject:ValueError',
+      'load>order["blocked"]',
+      'order["blocked"]>try1:yes~err',
+      'order["blocked"]>charge:no',
+      'charge>try2',
+      'reject>try2',
+      'try2>event["strict"]',
+      'try2>alert:RuntimeError',
+      'event["strict"]>audit:yes',
+      'event["strict"]>ship:no',
+      'audit>try2~err',
+      'ship>try3',
+      'alert>try3',
+      'try3>try4',
+      'try3>cancel:Exception',
+      'try4>reserve',
+      'try4>try3:KeyError~err',
+      'reserve>confirm',
+      'confirm>try5',
+      'cancel>try5',
+      'try5>sync',
+      'try5>log-timeout:TimeoutError',
+      'sync>End',
+      'log-timeout>End',
+    ])
+  })
+
+  it('marks a raise in a guard, a branch and a catch as thrown, so it goes to the catch of the try it is in', () => {
+    assert.deepEqual(graph.nodes.filter((n) => n.throws).map((n) => n.label), ['not event.get("id")', 'order["blocked"]', 'audit', 'log-timeout'])
+    assert.equal(graph.nodes.find((n) => n.label === 'audit')?.exits, true)
+    const rethrows = graph.nodes.filter((n) => n.kind === 'try').map((n) => n.catches?.map((c) => [c.label, c.exits, c.throws]))
+    assert.deepEqual(rethrows[3], [['KeyError', true, true]])
+  })
+
+  it('sends a raise outside any try to End, and a raise inside one to that try', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('not event.get("id")>End:yes'))
+    assert.ok(edges.includes('order["blocked"]>try1:yes~err'))
+    assert.ok(edges.includes('audit>try2~err'))
+    assert.ok(edges.includes('try4>try3:KeyError~err'))
+    assert.ok(edges.includes('log-timeout>End'))
+  })
+})
+
+describe('PythonParser try else clause (DV-49, DV-48)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_try_else.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'try:try',
+      'step:lock',
+      'step:confirm',
+      'condition:event["strict"]',
+      'step:back-off',
+      'try:try',
+      'step:reserve',
+      'step:ship',
+      'step:release',
+      'try:try',
+      'step:pack',
+      'condition:event["gift"]',
+      'step:wrap',
+      'condition:event["retry"]',
+      'step:repack',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>try1',
+      'try1>lock',
+      'try1>back-off:LockError',
+      'lock>confirm',
+      'confirm>event["strict"]',
+      'event["strict"]>End:yes',
+      'event["strict"]>try2:no',
+      'back-off>try2',
+      'try2>reserve',
+      'try2>release:StockError',
+      'reserve>ship',
+      'ship>End',
+      'release>try3',
+      'try3>pack',
+      'try3>event["retry"]:PackError',
+      'pack>event["gift"]',
+      'event["gift"]>wrap:yes',
+      'event["gift"]>End:no',
+      'wrap>End',
+      'event["retry"]>repack:yes',
+      'event["retry"]>End:no',
+      'repack>End',
+    ])
+  })
+
+  it('draws the else nodes after the try group, and an error in them is not caught', () => {
+    const tries = graph.nodes.filter((n) => n.kind === 'try')
+    assert.deepEqual(tries.map((n) => [n.bodyCount, n.elseCount]), [[3, 2], [2, 1], [3, undefined]])
+    const strict = graph.nodes.find((n) => n.label === 'event["strict"]')
+    assert.deepEqual([strict?.thenExits, strict?.throws], [true, true])
+    assert.ok(exactEdges(graph).includes('event["strict"]>End:yes'))
+  })
+
+  it('ends a try block and a catch that finish with an if and then a return', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('event["gift"]>End:no'))
+    assert.ok(edges.includes('wrap>End'))
+    assert.ok(edges.includes('event["retry"]>End:no'))
+    assert.ok(edges.includes('repack>End'))
+  })
+})
+
+describe('PythonParser operations in headers and expressions (DV-51, DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_header_operations.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'step:check-stock',
+      'condition:check-stock',
+      'step:reserve',
+      'step:check-backorder',
+      'condition:check-backorder',
+      'step:backorder',
+      'step:reject',
+      'step:is-member',
+      'condition:is-member',
+      'step:has-credit',
+      'condition:is-member and has-credit',
+      'step:discount',
+      'condition:event["notify"]',
+      'step:notify',
+      'condition:not (event["address"])',
+      'step:look-up',
+      'condition:event["rush"]',
+      'step:express',
+      'step:standard',
+      'condition:not (event["known"])',
+      'step:compute-tax',
+      'condition:event["paid"]',
+      'step:receipt',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>check-stock1',
+      'check-stock1>check-stock2',
+      'check-stock2>reserve:yes',
+      'check-stock2>check-backorder1:no',
+      'reserve>is-member1',
+      'check-backorder1>check-backorder2',
+      'check-backorder2>backorder:yes',
+      'check-backorder2>reject:no',
+      'backorder>is-member1',
+      'reject>is-member1',
+      'is-member1>is-member2',
+      'is-member2>has-credit:yes',
+      'is-member2>is-member and has-credit:no',
+      'has-credit>is-member and has-credit',
+      'is-member and has-credit>discount:yes',
+      'is-member and has-credit>event["notify"]:no',
+      'discount>event["notify"]',
+      'event["notify"]>notify:yes',
+      'event["notify"]>not (event["address"]):no',
+      'notify>not (event["address"])',
+      'not (event["address"])>look-up:yes',
+      'not (event["address"])>event["rush"]:no',
+      'look-up>event["rush"]',
+      'event["rush"]>express:yes',
+      'event["rush"]>standard:no',
+      'express>not (event["known"])',
+      'standard>not (event["known"])',
+      'not (event["known"])>compute-tax:yes',
+      'not (event["known"])>event["paid"]:no',
+      'compute-tax>event["paid"]',
+      'event["paid"]>receipt:yes',
+      'event["paid"]>End:no',
+      'receipt>End',
+    ])
+  })
+
+  it('reads an if header over several lines, an elif header and two calls in one header', () => {
+    const labels = graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label)
+    assert.deepEqual(labels.slice(0, 8), ['check-stock', 'reserve', 'check-backorder', 'backorder', 'reject', 'is-member', 'has-credit', 'discount'])
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('check-stock2>check-backorder1:no'))
+    assert.ok(edges.includes('reserve>is-member1'))
+  })
+
+  it('draws an operation on the right of and, or and in a conditional expression behind a condition', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => [n.label, n.thenCount, n.thenSkip])
+    assert.deepEqual(conditions.slice(4), [
+      ['event["notify"]', 1, undefined],
+      ['not (event["address"])', 1, undefined],
+      ['event["rush"]', 1, 1],
+      ['not (event["known"])', 1, undefined],
+      ['event["paid"]', 1, undefined],
+    ])
+    const receipt = graph.nodes.find((n) => n.label === 'receipt')
+    assert.equal(receipt?.exits, true)
+  })
+})
+
+describe('PythonParser match statements and else with continue (DV-55, DV-54)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_match.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'condition:event["kind"] == "refund"',
+      'step:refund',
+      'condition:event["kind"] == "exchange" or event["kind"] == "replace"',
+      'step:exchange',
+      'condition:event["kind"] matches {"kind": "gift", "wrap": True}',
+      'step:gift',
+      'condition:event["kind"] == "void" and event["admin"]',
+      'step:reject',
+      'step:close',
+      'loop:loop: item in event["items"]',
+      'condition:item["type"] == "skip"',
+      'condition:item["type"] == "stop"',
+      'condition:item["type"] == "pack"',
+      'step:pack',
+      'step:label',
+      'loop:loop: item in event["items"]',
+      'condition:item["ready"]',
+      'step:ship',
+      'step:notify',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>event["kind"] == "refund"',
+      'event["kind"] == "refund">refund:yes',
+      'event["kind"] == "refund">event["kind"] == "exchange" or event["kind"] == "replace":no',
+      'refund>close',
+      'event["kind"] == "exchange" or event["kind"] == "replace">exchange:yes',
+      'event["kind"] == "exchange" or event["kind"] == "replace">event["kind"] matches {"kind": "gift", "wrap": True}:no',
+      'exchange>End',
+      'event["kind"] matches {"kind": "gift", "wrap": True}>gift:yes',
+      'event["kind"] matches {"kind": "gift", "wrap": True}>event["kind"] == "void" and event["admin"]:no',
+      'gift>close',
+      'event["kind"] == "void" and event["admin"]>End:yes',
+      'event["kind"] == "void" and event["admin"]>reject:no',
+      'reject>close',
+      'close>loop: item in event["items"]1',
+      'loop: item in event["items"]1>item["type"] == "skip"',
+      'loop: item in event["items"]1>loop: item in event["items"]2:done',
+      'item["type"] == "skip">loop: item in event["items"]1:yes~back',
+      'item["type"] == "skip">item["type"] == "stop":no',
+      'item["type"] == "stop">loop: item in event["items"]2:yes',
+      'item["type"] == "stop">item["type"] == "pack":no',
+      'item["type"] == "pack">pack:yes',
+      'item["type"] == "pack">label:no',
+      'pack>label',
+      'label>loop: item in event["items"]1:next~back',
+      'loop: item in event["items"]2>item["ready"]',
+      'loop: item in event["items"]2>End:done',
+      'item["ready"]>ship:yes',
+      'item["ready"]>loop: item in event["items"]2:no~back',
+      'ship>notify',
+      'notify>loop: item in event["items"]2:next~back',
+    ])
+  })
+
+  it('draws a condition per case, with case _ as the else', () => {
+    const conditions = graph.nodes.filter((n) => n.kind === 'condition').map((n) => n.label)
+    assert.deepEqual(conditions.slice(0, 4), [
+      'event["kind"] == "refund"',
+      'event["kind"] == "exchange" or event["kind"] == "replace"',
+      'event["kind"] matches {"kind": "gift", "wrap": True}',
+      'event["kind"] == "void" and event["admin"]',
+    ])
+  })
+
+  it('reads continue and break in a case as jumps of the loop', () => {
+    const edges = exactEdges(graph)
+    assert.ok(edges.includes('item["type"] == "skip">loop: item in event["items"]1:yes~back'))
+    assert.ok(edges.includes('item["type"] == "stop">loop: item in event["items"]2:yes'))
+  })
+
+  it('sends the no side of an if with else: continue back to the loop', () => {
+    const ready = graph.nodes.find((n) => n.label === 'item["ready"]')
+    assert.equal(ready?.elseJump, 'continue')
+    assert.ok(exactEdges(graph).includes('item["ready"]>loop: item in event["items"]2:no~back'))
+  })
+})
+
+describe('PythonParser loop forms and branch lists (DV-62, DV-58)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_loop_forms.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'loop:loop: item in event["items"]',
+      'step:pack',
+      'loop:loop: event["pending"]',
+      'wait:poll',
+      'loop:loop: item in event["items"]',
+      'step:label',
+      'parallel:deploy-all',
+      'parallel:check-all',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>loop: item in event["items"]1',
+      'loop: item in event["items"]1>pack',
+      'loop: item in event["items"]1>loop: event["pending"]:done',
+      'pack>loop: item in event["items"]1:next~back',
+      'loop: event["pending"]>poll',
+      'loop: event["pending"]>loop: item in event["items"]2:done',
+      'poll>loop: event["pending"]:next~back',
+      'loop: item in event["items"]2>label',
+      'loop: item in event["items"]2>deploy-all:done',
+      'label>loop: item in event["items"]2:next~back',
+      'deploy-all>deploy-?',
+      'deploy-?>check-all',
+      'deploy-all>audit',
+      'audit>check-all',
+      'check-all>check',
+      'check>End',
+    ])
+  })
+
+  it('reads a loop body on the header line and a comprehension that calls an operation', () => {
+    const loops = graph.nodes.filter((n) => n.kind === 'loop').map((n) => [n.loopHeader, n.bodyCount])
+    assert.deepEqual(loops, [['item in event["items"]', 1], ['event["pending"]', 1], ['item in event["items"]', 1]])
+  })
+
+  it('draws the branches of a list built with append in a loop and with a comprehension', () => {
+    const [deploy, check] = graph.nodes.filter((n) => n.kind === 'parallel')
+    assert.deepEqual(deploy.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [
+      ['deploy-?', true, ['deploy-?']],
+      ['audit', false, ['audit']],
+    ])
+    assert.deepEqual(check.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [['check', true, ['check']]])
+  })
+})
+
+describe('PythonParser pausing default retry strategy (DV-61)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_default_pause.py'))
+
+  it('draws the nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), [
+      'start:Start',
+      'step:load',
+      'step:quick',
+      'waitForCallback:approval',
+      'waitForCallback:own-approval',
+      'wait:pause',
+      'end:End',
+    ])
+  })
+
+  it('draws the edges', () => {
+    assert.deepEqual(exactEdges(graph), [
+      'Start>load',
+      'load>quick',
+      'quick>approval',
+      'approval>own-approval',
+      'own-approval>pause',
+      'pause>End',
+    ])
+  })
+
+  it('marks the steps and callbacks that inherit a default retry strategy that pauses', () => {
+    assert.deepEqual(graph.nodes.filter((n) => n.pauses).map((n) => n.label), ['load', 'approval'])
+  })
+
+  it('marks nothing for a default that does not pause', () => {
+    const plain = parser.parseFile(resolve(fixturesDir, 'python_default_retry_plain.py'))
+    assert.deepEqual(plain.nodes.filter((n) => n.pauses), [])
+  })
+})
+

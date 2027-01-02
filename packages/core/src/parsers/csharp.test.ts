@@ -422,7 +422,7 @@ describe('CSharpParser if/else if/else and try/catch', () => {
 
   it('draws each try as a group with one error edge per catch clause', () => {
     const tries = graph.nodes.filter((n) => n.kind === 'try')
-    assert.deepEqual(tries.map((n) => n.catches?.map((c) => c.label)), [['PaymentException'], ['NotifyException', 'QueueException']])
+    assert.deepEqual(tries.map((n) => n.catches?.map((c) => c.label)), [['PaymentException'], ['NotifyException', 'QueueException when queueError.Code == 5']])
     assert.deepEqual(tries.map((n) => n.bodyCount), [1, 1])
   })
 
@@ -449,7 +449,7 @@ describe('CSharpParser if/else if/else and try/catch', () => {
     assert.ok(edges.includes('discount -> try'))
     assert.ok(edges.includes('try -> notify'))
     assert.ok(edges.includes('try -> log-failure [NotifyException]'))
-    assert.ok(edges.includes('try -> log-other [QueueException]'))
+    assert.ok(edges.includes('try -> log-other [QueueException when queueError.Code == 5]'))
     assert.ok(edges.includes(`notify -> ${join}`))
     assert.ok(edges.includes(`log-failure -> ${join}`))
     assert.ok(edges.includes(`log-other -> ${join}`))
@@ -797,11 +797,15 @@ public class Function
       assert.equal(sequenceLabels.includes('reserve-?'), false)
     })
 
-    it('leaves a list filled in a loop unresolved and keeps the loop operation', () => {
-      const unresolved = combinators[8]
-      assert.equal(unresolved.branches, undefined)
-      assert.equal(unresolved.noOperation, true)
-      assert.ok(sequenceLabels.includes('ship-parcel'))
+    it('draws an operation added to a list in a loop as a dynamic member of the combinator (DV-58)', () => {
+      const looped = combinators[8]
+      assert.deepEqual(looped.branches?.map((b) => ({ name: b.name, dynamic: b.dynamic, nodes: b.nodes.map((n) => n.label) })), [
+        { name: 'ship-parcel', dynamic: true, nodes: ['ship-parcel'] },
+      ])
+      assert.equal(looped.noOperation, true)
+      // The loop had nothing else in it, so it's gone, and the member is not drawn twice.
+      assert.ok(!sequenceLabels.includes('ship-parcel'))
+      assert.ok(!sequenceLabels.includes('loop: var parcel in order.Parcels'))
     })
 
     it('ignores Task.Run and Task.Delay', () => {
@@ -1197,7 +1201,7 @@ describe('CSharpParser try blocks (DV-38)', () => {
       '1:StockException/1',
       '1:PackException/0/exits',
       '1:NotifyException/0',
-      '1:TimeoutException/1,SyncException/0,error/1',
+      '1:TimeoutException/1,SyncException when ex.Code == 409/0,error/1',
       '1:AuditException/1',
       '1:ItemException/0/continue',
       '1:PriceException/1',
@@ -1250,7 +1254,7 @@ describe('CSharpParser try blocks (DV-38)', () => {
     assert.deepEqual(edges.filter((edge) => /^(try\(sync\)|sync|retry-sync|fallback)>/.test(edge)), [
       'try(sync)>sync',
       'try(sync)>retry-sync:TimeoutException',
-      'try(sync)>try(audit):SyncException',
+      'try(sync)>try(audit):SyncException when ex.Code == 409',
       'try(sync)>fallback:error',
       'sync>try(audit)',
       'retry-sync>try(audit)',
@@ -1349,19 +1353,20 @@ describe('CSharpParser operations started together (DV-3)', () => {
       'started together', 'ship',
       'started together', 'slow', 'prepare',
       'quote-c', 'Task.WhenAll',
-      'started together', 'audit',
-      'started together', 'three',
+      'started together',
+      'started together',
       'merge',
       'audit-trail', 'notify', 'ping', 'pong',
+      'started together',
       'End',
     ])
-    assert.equal(groups.length, 4)
+    assert.equal(groups.length, 5)
     for (const node of groups) {
       assert.equal(node.kind, 'promiseAll')
       assert.equal(node.noOperation, true)
       assert.equal(node.label, 'started together')
     }
-    assert.deepEqual(groups.map((node) => node.sourceLine), [17, 28, 48, 55])
+    assert.deepEqual(groups.map((node) => node.sourceLine), [17, 28, 48, 55, 88])
   })
 
   it('draws two child contexts started and awaited one at a time as one fan-out', () => {
@@ -1396,19 +1401,32 @@ describe('CSharpParser operations started together (DV-3)', () => {
     assert.equal(graph.nodes.filter((node) => node.label.startsWith('quote-')).length, 1)
   })
 
-  it('draws an operation between the starts and the awaits after the group', () => {
+  it('draws an operation between the starts and the awaits as one more branch of the group (DV-50)', () => {
     assert.deepEqual(members(groups[2]), [
       { name: 'pack', dynamic: false, nodes: ['pack'] },
       { name: 'label', dynamic: false, nodes: ['label'] },
+      { name: 'audit', dynamic: false, nodes: ['audit'] },
     ])
-    assert.equal(graph.nodes[graph.nodes.indexOf(groups[2]) + 1].label, 'audit')
   })
 
-  it('closes a group at the first await among the starts and leaves a later start plain', () => {
+  it('keeps a group open until the last await among the starts, so a start after the first await joins it (DV-50)', () => {
     assert.deepEqual(members(groups[3]), [
       { name: 'one', dynamic: false, nodes: ['one'] },
       { name: 'two', dynamic: false, nodes: ['two'] },
+      { name: 'three', dynamic: false, nodes: ['three'] },
     ])
+  })
+
+  it('draws several operations between the starts and the awaits as one chain, named after its first (DV-50)', () => {
+    assert.deepEqual(members(groups[4]), [
+      { name: 'scan-a', dynamic: false, nodes: ['scan-a'] },
+      { name: 'scan-b', dynamic: false, nodes: ['scan-b'] },
+      { name: 'log-scan', dynamic: false, nodes: ['log-scan', 'order.Express', 'express-pause'] },
+    ])
+    const chain = groups[4].branches![2].nodes
+    assert.equal(chain[1].kind, 'condition')
+    assert.equal(chain[1].thenCount, 1)
+    assert.ok(!graph.nodes.some((node) => ['log-scan', 'order.Express', 'express-pause'].includes(node.label)))
   })
 
   it('draws a group inside a child context', () => {
@@ -1449,20 +1467,31 @@ describe('CSharpParser operations started together (DV-3)', () => {
       'Task.WhenAll -> quote-b',
       'quote-b -> started together',
       'started together -> pack',
-      'pack -> audit',
+      'pack -> started together',
       'started together -> label',
-      'label -> audit',
+      'label -> started together',
+      'started together -> audit',
       'audit -> started together',
       'started together -> one',
-      'one -> three',
+      'one -> merge',
       'started together -> two',
-      'two -> three',
+      'two -> merge',
+      'started together -> three',
       'three -> merge',
       'merge -> audit-trail',
       'audit-trail -> notify',
       'notify -> ping',
       'ping -> pong',
-      'pong -> End',
+      'pong -> started together',
+      'started together -> scan-a',
+      'scan-a -> End',
+      'started together -> scan-b',
+      'scan-b -> End',
+      'started together -> log-scan',
+      'log-scan -> order.Express',
+      'order.Express -> express-pause [yes]',
+      'order.Express -> End [no]',
+      'express-pause -> End',
     ])
   })
 })
@@ -1481,5 +1510,438 @@ describe('CSharpParser a map whose item function has only a guard (DV-40)', () =
     const graph = parser.parseFile(resolve(fixturesDir, 'CSharpMapGuard.cs'))
     assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'map', 'end'])
     assert.deepEqual(graph.nodes[1].branches, [])
+  })
+})
+
+
+/**
+ * Edges as "from>to", with ":label", "~back" for a back edge and "!error" for an error thrown into a try. Nodes are
+ * named by label, a try by `try(` and its first node `)`, and a label that comes again with `#2`, `#3`.
+ */
+function flowEdges(graph: ReturnType<CSharpParser['parseFile']>): { nodes: string[]; edges: string[] } {
+  const names = new Map<string, string>()
+  const seen = new Map<string, number>()
+  const walk = (list: WorkflowNode[]): void => {
+    list.forEach((node, index) => {
+      const base = node.kind === 'try' ? `try(${list[index + 1]?.label})` : node.label
+      const count = (seen.get(base) ?? 0) + 1
+      seen.set(base, count)
+      names.set(node.id, count === 1 ? base : `${base}#${count}`)
+      for (const branch of node.branches ?? []) walk(branch.nodes)
+      walk(node.children ?? [])
+    })
+  }
+  walk(graph.nodes)
+  return {
+    nodes: graph.nodes.map((node) => names.get(node.id)!),
+    edges: graph.edges.map((edge) => `${names.get(edge.from)}>${names.get(edge.to)}${edge.label ? `:${edge.label}` : ''}${edge.style === 'back' ? '~back' : ''}${edge.toError ? '!error' : ''}`),
+  }
+}
+
+describe('CSharpParser errors thrown in a try, branch ends and finally (DV-47, DV-48, DV-60)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpThrowsInTry.cs'))
+  const flow = flowEdges(graph)
+  const node = (label: string, nth = 1) => graph.nodes.filter((candidate) => candidate.label === label)[nth - 1]
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start', 'try(order.Invalid)', 'order.Invalid', 'charge', 'order.Fraud', 'flag', 'capture', 'reject',
+      'try(try)', 'try(inner)', 'inner', 'repair', 'escalate', 'try(hold)', 'hold', 'expire', 'unlock',
+      'unlock#2', 'unlock#3', 'order.Locked', 'audit', 'flush', 'try(order.Gift)', 'order.Gift', 'wrap',
+      'loop: var part in order.Parts', 'unpack', 'End',
+    ])
+  })
+
+  it('sends a guard that throws, and a branch that ends with a throw, to the catch of the try around them (DV-47)', () => {
+    assert.equal(node('order.Invalid').thenExits, true)
+    assert.equal(node('order.Invalid').throws, true)
+    assert.equal(node('flag').exits, true)
+    assert.equal(node('flag').throws, true)
+    assert.ok(flow.edges.includes('order.Invalid>try(order.Invalid):yes!error'))
+    assert.ok(flow.edges.includes('flag>try(order.Invalid)!error'))
+    assert.ok(!flow.edges.includes('order.Invalid>End:yes'))
+  })
+
+  it('sends a throw in a catch clause to the try around it, and a rethrow with no work to End at the top (DV-47)', () => {
+    assert.equal(node('repair').throws, true)
+    assert.ok(flow.edges.includes('repair>try(try)!error'))
+    const clauses = graph.nodes.flatMap((candidate) => candidate.catches ?? [])
+    assert.deepEqual(clauses.find((clause) => clause.label === 'OtherException'), { label: 'OtherException', count: 0, exits: true, throws: true, sourceLine: 49 })
+    assert.ok(flow.edges.includes('try(inner)>try(try):OtherException!error'))
+    assert.ok(flow.edges.includes('try(order.Invalid)>End:FraudException'))
+  })
+
+  it('draws a finally block on the path of a catch that returns or throws (DV-60)', () => {
+    assert.deepEqual(graph.nodes.filter((candidate) => candidate.label === 'unlock').map((candidate) => [candidate.exits, candidate.throws]), [
+      [true, undefined],
+      [true, true],
+      [undefined, undefined],
+    ])
+    assert.ok(flow.edges.includes('expire>unlock'))
+    assert.ok(flow.edges.includes('unlock>End'))
+    assert.ok(flow.edges.includes('unlock#2>End'))
+    assert.ok(flow.edges.includes('hold>unlock#3'))
+    assert.ok(flow.edges.includes('unlock#3>order.Locked'))
+  })
+
+  it('shows a when filter in the catch label, cut short (DV-60)', () => {
+    const labels = graph.nodes.find((candidate) => candidate.label === 'try' && candidate.bodyCount === 1 && candidate.catches?.length === 2 && candidate.catches[0].count === 2)?.catches?.map((clause) => clause.label)
+    assert.deepEqual(labels, ['CallbackException when order.TimedOut', 'StepException when ex.Code == 409 &&...'])
+  })
+
+  it('draws no try for a try with only a finally, and sends its guard that throws to End', () => {
+    assert.equal(graph.nodes.filter((candidate) => candidate.kind === 'try').length, 5)
+    assert.ok(flow.edges.includes('order.Locked>End:yes'))
+    assert.ok(flow.edges.includes('order.Locked>audit:no'))
+    assert.ok(flow.edges.includes('audit>flush'))
+  })
+
+  it('ends a try block and a catch clause that finish with a return after an if or a loop (DV-48)', () => {
+    assert.equal(node('order.Gift').elseReturns, true)
+    assert.equal(node('wrap').exits, true)
+    assert.equal(node('loop: var part in order.Parts').doneExits, true)
+    assert.ok(flow.edges.includes('order.Gift>End:no'))
+    assert.ok(flow.edges.includes('wrap>End'))
+    assert.ok(flow.edges.includes('loop: var part in order.Parts>End:done'))
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>try(order.Invalid)',
+      'try(order.Invalid)>order.Invalid',
+      'try(order.Invalid)>reject:ArgumentException',
+      'try(order.Invalid)>End:FraudException',
+      'order.Invalid>try(order.Invalid):yes!error',
+      'order.Invalid>charge:no',
+      'charge>order.Fraud',
+      'order.Fraud>flag:yes',
+      'order.Fraud>capture:no',
+      'flag>try(order.Invalid)!error',
+      'capture>try(try)',
+      'reject>try(try)',
+      'try(try)>try(inner)',
+      'try(try)>escalate:OuterException',
+      'try(inner)>inner',
+      'try(inner)>repair:InnerException',
+      'try(inner)>try(try):OtherException!error',
+      'inner>try(hold)',
+      'repair>try(try)!error',
+      'escalate>try(hold)',
+      'try(hold)>hold',
+      'try(hold)>expire:CallbackException when order.TimedOut',
+      'try(hold)>unlock#2:StepException when ex.Code == 409 &&...',
+      'hold>unlock#3',
+      'expire>unlock',
+      'unlock>End',
+      'unlock#2>End',
+      'unlock#3>order.Locked',
+      'order.Locked>End:yes',
+      'order.Locked>audit:no',
+      'audit>flush',
+      'flush>try(order.Gift)',
+      'try(order.Gift)>order.Gift',
+      'try(order.Gift)>loop: var part in order.Parts:PackException',
+      'order.Gift>wrap:yes',
+      'order.Gift>End:no',
+      'wrap>End',
+      'loop: var part in order.Parts>unpack',
+      'loop: var part in order.Parts>End:done',
+      'unpack>loop: var part in order.Parts:next~back',
+    ])
+  })
+})
+
+describe('CSharpParser an operation on one side of &&, ||, ?? and ?: (DV-53) or in a condition (DV-59)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpConditionalOperators.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start', 'order.Ok', 'verify', 'order.Code is null', 'lookup-code', 'not (order.Waived)',
+      'check-waiver', 'order.Token is null', 'issue-token', 'order.Express', 'express-label',
+      'not (order.Express)', 'quote-rate', 'order.Ok && order.Paid', 'deep-check', 'order.Ok#2', 'note',
+      'fraud-check', 'fraud-check#2', 'hold', 'order.Vip', 'vip-check', 'order.Vip && vip-check', 'upgrade',
+      'ship', 'loop: more-work', 'more-work', 'do-work', 'list-items', 'loop: var item in list-items',
+      'handle-item', 'End',
+    ])
+  })
+
+  it('draws an operation on the right of &&, || and ?? as conditional, on the left side\'s value', () => {
+    const condition = (label: string) => graph.nodes.find((candidate) => candidate.label === label)
+    for (const label of ['order.Ok', 'order.Code is null', 'not (order.Waived)', 'order.Token is null']) {
+      assert.equal(condition(label)?.kind, 'condition')
+      assert.equal(condition(label)?.thenCount, 1)
+    }
+    assert.ok(flow.edges.includes('order.Ok>verify:yes'))
+    assert.ok(flow.edges.includes('order.Code is null>lookup-code:yes'))
+    assert.ok(flow.edges.includes('not (order.Waived)>check-waiver:yes'))
+    assert.ok(flow.edges.includes('order.Token is null>issue-token:yes'))
+  })
+
+  it('draws an operation on either side of ?: and at the end of a && chain as conditional', () => {
+    assert.ok(flow.edges.includes('order.Express>express-label:yes'))
+    assert.ok(flow.edges.includes('not (order.Express)>quote-rate:yes'))
+    assert.ok(flow.edges.includes('order.Ok && order.Paid>deep-check:yes'))
+    assert.ok(flow.edges.includes('order.Ok#2>note:yes'))
+  })
+
+  it('draws an operation in the condition of an if, an else if, a while and a foreach before the condition (DV-59)', () => {
+    assert.ok(flow.edges.includes('note>fraud-check'))
+    assert.ok(flow.edges.includes('fraud-check>fraud-check#2'))
+    assert.ok(flow.edges.includes('fraud-check#2>order.Vip:no'))
+    assert.ok(flow.edges.includes('vip-check>order.Vip && vip-check'))
+    assert.ok(flow.edges.includes('loop: more-work>more-work'))
+    assert.ok(flow.edges.includes('list-items>loop: var item in list-items'))
+    assert.equal(graph.nodes.find((candidate) => candidate.kind === 'condition' && candidate.label === 'fraud-check')?.thenSkip, 5)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Ok',
+      'order.Ok>verify:yes',
+      'order.Ok>order.Code is null:no',
+      'verify>order.Code is null',
+      'order.Code is null>lookup-code:yes',
+      'order.Code is null>not (order.Waived):no',
+      'lookup-code>not (order.Waived)',
+      'not (order.Waived)>check-waiver:yes',
+      'not (order.Waived)>order.Token is null:no',
+      'check-waiver>order.Token is null',
+      'order.Token is null>issue-token:yes',
+      'order.Token is null>order.Express:no',
+      'issue-token>order.Express',
+      'order.Express>express-label:yes',
+      'order.Express>not (order.Express):no',
+      'express-label>not (order.Express)',
+      'not (order.Express)>quote-rate:yes',
+      'not (order.Express)>order.Ok && order.Paid:no',
+      'quote-rate>order.Ok && order.Paid',
+      'order.Ok && order.Paid>deep-check:yes',
+      'order.Ok && order.Paid>order.Ok#2:no',
+      'deep-check>order.Ok#2',
+      'order.Ok#2>note:yes',
+      'order.Ok#2>fraud-check:no',
+      'note>fraud-check',
+      'fraud-check>fraud-check#2',
+      'fraud-check#2>hold:yes',
+      'fraud-check#2>order.Vip:no',
+      'hold>loop: more-work',
+      'order.Vip>vip-check:yes',
+      'order.Vip>order.Vip && vip-check:no',
+      'vip-check>order.Vip && vip-check',
+      'order.Vip && vip-check>upgrade:yes',
+      'order.Vip && vip-check>ship:no',
+      'upgrade>loop: more-work',
+      'ship>loop: more-work',
+      'loop: more-work>more-work',
+      'loop: more-work>list-items:done',
+      'more-work>do-work',
+      'do-work>loop: more-work:next~back',
+      'list-items>loop: var item in list-items',
+      'loop: var item in list-items>handle-item',
+      'loop: var item in list-items>End:done',
+      'handle-item>loop: var item in list-items:next~back',
+    ])
+  })
+})
+
+describe('CSharpParser switch statements and expressions (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpSwitch.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start', 'order.Kind == "express"', 'express', 'order.Kind == "bulk" || order.Kind == "pallet"',
+      'bulk', 'settle', 'order.Kind == "void"', 'order.Kind is Gift when gift.Wrapped', 'wrap', 'default',
+      'standard', 'loop: var item in order.Items', 'item.Type == 1', 'one', 'item.Type == 2',
+      'item.Type == 3', 'three', 'record', 'classify', 'classify == "a"', 'handle-a', 'handle-other',
+      'order.Kind is "a"', 'label-a', 'order.Kind is "c" when order.Rush', 'label-c', 'End',
+    ])
+  })
+
+  it('draws a condition per section, with stacked labels together, a return as a guard and a default for what is left', () => {
+    assert.ok(flow.edges.includes('order.Kind == "bulk" || order.Kind == "pallet">bulk:yes'))
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'order.Kind == "void"')?.thenExits, true)
+    assert.ok(flow.edges.includes('order.Kind == "void">End:yes'))
+    // The digital section draws nothing, so the default does not take its cases.
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'default')?.thenCount, 1)
+    assert.ok(flow.edges.includes('default>loop: var item in order.Items:no'))
+  })
+
+  it('keeps a break in a switch in a loop from breaking the loop, and a continue goes to the next pass', () => {
+    assert.ok(flow.edges.includes('one>record'))
+    assert.ok(flow.edges.includes('three>record'))
+    assert.ok(flow.edges.includes('item.Type == 2>loop: var item in order.Items:yes~back'))
+    assert.ok(flow.edges.includes('record>loop: var item in order.Items:next~back'))
+    assert.ok(flow.edges.every((edge) => !edge.includes('>End:break')))
+    for (const label of ['one', 'three']) {
+      const step = graph.nodes.find((candidate) => candidate.label === label)
+      assert.equal(step?.exits, undefined)
+      assert.equal(step?.loopJump, undefined)
+    }
+  })
+
+  it('draws the call in the switch value before the sections, and reads its name as the value', () => {
+    assert.ok(flow.edges.includes('classify>classify == "a"'))
+    assert.ok(flow.edges.includes('classify == "a">handle-a:yes'))
+  })
+
+  it('draws an arm of a switch expression as a condition, and a default that throws as the end of the run', () => {
+    assert.ok(flow.edges.includes('order.Kind is "a">label-a:yes'))
+    assert.ok(flow.edges.includes('order.Kind is "c" when order.Rush>label-c:yes'))
+    assert.ok(flow.edges.includes('order.Kind is "c" when order.Rush>End:no'))
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'order.Kind is "c" when order.Rush')?.elseReturns, true)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Kind == "express"',
+      'order.Kind == "express">express:yes',
+      'order.Kind == "express">order.Kind == "bulk" || order.Kind == "pallet":no',
+      'express>loop: var item in order.Items',
+      'order.Kind == "bulk" || order.Kind == "pallet">bulk:yes',
+      'order.Kind == "bulk" || order.Kind == "pallet">order.Kind == "void":no',
+      'bulk>settle',
+      'settle>loop: var item in order.Items',
+      'order.Kind == "void">End:yes',
+      'order.Kind == "void">order.Kind is Gift when gift.Wrapped:no',
+      'order.Kind is Gift when gift.Wrapped>wrap:yes',
+      'order.Kind is Gift when gift.Wrapped>default:no',
+      'wrap>loop: var item in order.Items',
+      'default>standard:yes',
+      'default>loop: var item in order.Items:no',
+      'standard>loop: var item in order.Items',
+      'loop: var item in order.Items>item.Type == 1',
+      'loop: var item in order.Items>classify:done',
+      'item.Type == 1>one:yes',
+      'item.Type == 1>item.Type == 2:no',
+      'one>record',
+      'item.Type == 2>loop: var item in order.Items:yes~back',
+      'item.Type == 2>item.Type == 3:no',
+      'item.Type == 3>three:yes',
+      'item.Type == 3>record:no',
+      'three>record',
+      'record>loop: var item in order.Items:next~back',
+      'classify>classify == "a"',
+      'classify == "a">handle-a:yes',
+      'classify == "a">handle-other:no',
+      'handle-a>order.Kind is "a"',
+      'handle-other>order.Kind is "a"',
+      'order.Kind is "a">label-a:yes',
+      'order.Kind is "a">order.Kind is "c" when order.Rush:no',
+      'label-a>End',
+      'order.Kind is "c" when order.Rush>label-c:yes',
+      'order.Kind is "c" when order.Rush>End:no',
+      'label-c>End',
+    ])
+  })
+})
+
+describe('CSharpParser loops without braces, ForEach callbacks, and members added in a loop (DV-62, DV-58, DV-54)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpLoopForms.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start', 'loop: var item in order.Items', 'pick', 'loop: var i = 0; i < 3; i++ x3', 'pause',
+      'loop: order.More', 'drain', 'loop: var item in order.Items#2', 'pack',
+      'loop: var item in order.Items#3', 'item.Fragile', 'pad', 'loop: item in order.Items', 'label',
+      'loop: item in order.Items#2', 'item.Done', 'ship', 'loop: var item in order.Items#4', 'item.Ready',
+      'release', 'confirm', 'fanout', 'Task.WhenAll', 'End',
+    ])
+  })
+
+  it('draws a loop whose body has no braces, is on the same line, or is an if', () => {
+    const loops = graph.nodes.filter((candidate) => candidate.kind === 'loop').map((candidate) => [candidate.label, candidate.bodyCount])
+    assert.deepEqual(loops.slice(0, 5), [
+      ['loop: var item in order.Items', 1],
+      ['loop: var i = 0; i < 3; i++ x3', 1],
+      ['loop: order.More', 1],
+      ['loop: var item in order.Items', 1],
+      ['loop: var item in order.Items', 2],
+    ])
+    assert.ok(flow.edges.includes('item.Fragile>loop: var item in order.Items#3:no~back'))
+  })
+
+  it('draws a ForEach callback as a loop, where a return ends one pass', () => {
+    assert.deepEqual(graph.nodes.filter((candidate) => candidate.kind === 'loop').slice(5, 7).map((candidate) => [candidate.label, candidate.loopHeader, candidate.bodyCount]), [
+      ['loop: item in order.Items', 'item in order.Items', 1],
+      ['loop: item in order.Items', 'item in order.Items', 2],
+    ])
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'item.Done')?.loopJump, 'continue')
+    assert.ok(flow.edges.includes('item.Done>loop: item in order.Items#2:yes~back'))
+    assert.ok(!flow.edges.includes('item.Done>End:yes'))
+  })
+
+  it('sends the no side of an else that only continues back to the loop (DV-54)', () => {
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'item.Ready')?.elseJump, 'continue')
+    assert.ok(flow.edges.includes('item.Ready>loop: var item in order.Items#4:no~back'))
+    assert.ok(!flow.edges.includes('item.Ready>End:no'))
+  })
+
+  it('draws a branch added in a loop as dynamic (DV-58)', () => {
+    const fanout = graph.nodes.find((candidate) => candidate.label === 'fanout')
+    assert.deepEqual(fanout?.branches?.map((branch) => [branch.name, branch.dynamic, branch.nodes.map((n) => n.label)]), [['region-?', true, ['deploy']]])
+  })
+
+  it('draws an operation added to a list in a loop as a dynamic member of the combinator that waits on it (DV-58)', () => {
+    const combinator = graph.nodes.find((candidate) => candidate.label === 'Task.WhenAll')
+    assert.deepEqual(combinator?.branches?.map((branch) => [branch.name, branch.dynamic, branch.nodes.map((n) => n.label)]), [['scan-?', true, ['scan-?']]])
+    assert.ok(!graph.nodes.some((candidate) => candidate.label === 'scan-?'))
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>loop: var item in order.Items',
+      'loop: var item in order.Items>pick',
+      'loop: var item in order.Items>loop: var i = 0; i < 3; i++ x3:done',
+      'pick>loop: var item in order.Items:next~back',
+      'loop: var i = 0; i < 3; i++ x3>pause',
+      'loop: var i = 0; i < 3; i++ x3>loop: order.More:done',
+      'pause>loop: var i = 0; i < 3; i++ x3:next~back',
+      'loop: order.More>drain',
+      'loop: order.More>loop: var item in order.Items#2:done',
+      'drain>loop: order.More:next~back',
+      'loop: var item in order.Items#2>pack',
+      'loop: var item in order.Items#2>loop: var item in order.Items#3:done',
+      'pack>loop: var item in order.Items#2:next~back',
+      'loop: var item in order.Items#3>item.Fragile',
+      'loop: var item in order.Items#3>loop: item in order.Items:done',
+      'item.Fragile>pad:yes',
+      'item.Fragile>loop: var item in order.Items#3:no~back',
+      'pad>loop: var item in order.Items#3:next~back',
+      'loop: item in order.Items>label',
+      'loop: item in order.Items>loop: item in order.Items#2:done',
+      'label>loop: item in order.Items:next~back',
+      'loop: item in order.Items#2>item.Done',
+      'loop: item in order.Items#2>loop: var item in order.Items#4:done',
+      'item.Done>loop: item in order.Items#2:yes~back',
+      'item.Done>ship:no',
+      'ship>loop: item in order.Items#2:next~back',
+      'loop: var item in order.Items#4>item.Ready',
+      'loop: var item in order.Items#4>fanout:done',
+      'item.Ready>release:yes',
+      'item.Ready>loop: var item in order.Items#4:no~back',
+      'release>confirm',
+      'confirm>loop: var item in order.Items#4:next~back',
+      'fanout>deploy:region-?',
+      'deploy>Task.WhenAll',
+      'Task.WhenAll>scan-?',
+      'scan-?>End',
+    ])
+  })
+})
+
+describe('CSharpParser retry strategies and pausing (DV-61)', () => {
+  it('marks no operation as able to pause, since the .NET SDK has no pausing retry or onPause hook', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpRetryStrategies.cs'))
+    assert.deepEqual(graph.nodes.map((node) => [node.label, node.retryStrategy, node.pauses]), [
+      ['Start', undefined, undefined],
+      ['plain', undefined, undefined],
+      ['backoff', 'RetryStrategy.Exponential', undefined],
+      ['later', 'RetryStrategy.FromDelegate', undefined],
+      ['approval', 'RetryStrategy.Transient', undefined],
+      ['End', undefined, undefined],
+    ])
   })
 })

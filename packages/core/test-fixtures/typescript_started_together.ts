@@ -124,4 +124,43 @@ function startA(context: DurableContext) {
   return context.step('from-helper', async () => 1)
 }
 
+async function overlapThroughMember(event: any, context: DurableContext) {
+  const a = context.step('a', async () => 1)
+  const b = context.step('b', async () => 2)
+  await a
+  const c = context.step('c', async () => 3)
+  await b
+  await c
+  await context.step('finish', async () => 4)
+}
+
+async function noOverlap(event: any, context: DurableContext) {
+  const a = context.step('a', async () => 1)
+  await a
+  const b = context.step('b', async () => 2)
+  await b
+}
+
+async function workInBetween(event: any, context: DurableContext) {
+  const left = context.step('left', async () => 1)
+  const right = context.step('right', async () => 2)
+  await context.step('first-between', async () => 3)
+  await context.step('second-between', async () => 4)
+  await left
+  await right
+  await context.step('finish', async () => 5)
+}
+
+async function conditionCutsGroup(event: any, context: DurableContext) {
+  const a = context.step('a', async () => 1)
+  const b = context.step('b', async () => 2)
+  if (event.extra) {
+    await context.step('extra', async () => 3)
+  }
+  const c = context.step('c', async () => 4)
+  await a
+  await b
+  await c
+}
+
 export const handler = withDurableExecution(twoChildren)

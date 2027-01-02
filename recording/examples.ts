@@ -37,6 +37,11 @@ export interface Example {
   extensions?: {
     /** Needs the AgentCore runtime from `agentcore.ts`, and its ARN in AGENT_RUNTIME_ARN. */
     agentcore?: boolean
+    /**
+     * Needs the MicroVM image and role from `microvm.ts`, and their ARNs in MICROVM_IMAGE_ARN and
+     * MICROVM_ROLE_ARN. These examples have their own template (template-microvm.yaml) and stack.
+     */
+    microvm?: boolean
     /** Calls a model on Amazon Bedrock. */
     bedrock?: boolean
     /** Calls the stub decision model in stubs/decider.mjs. */
@@ -426,6 +431,20 @@ export const EXAMPLES: Example[] = [
     resource: 'PyAgentcore',
     extensions: { agentcore: true },
     cases: [{ name: 'standard', input: { pr: 7, repo: 'org/app' }, callbacks: 'none' }],
+  },
+  {
+    file: 'microvm.ts',
+    runtime: 'typescript',
+    resource: 'TsMicrovm',
+    extensions: { microvm: true },
+    cases: [{ name: 'standard', input: { key: 'build-42' }, callbacks: 'none' }],
+  },
+  {
+    file: 'microvm.py',
+    runtime: 'python',
+    resource: 'PyMicrovm',
+    extensions: { microvm: true },
+    cases: [{ name: 'standard', input: { key: 'build-42' }, callbacks: 'none' }],
   },
 ]
 

@@ -18,10 +18,10 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import type { WorkflowNode, WorkflowBranch, WorkflowEdge, WorkflowGraph } from '../graph.js'
+import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, hasBranchLayout, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
-import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
+import { applyFlowPatches, markLoopJump } from './flow-patches.js'
 import { basename } from 'node:path'
 
 let nodeCounter = 0
@@ -466,9 +466,46 @@ interface RustConfigFlags {
   semanticsExplicit?: boolean
   /** An `on_pause` hook, or a retry strategy that pauses the execution. */
   pauses?: boolean
+  /** A waitForCallback with its own submitter retry strategy. */
+  retryExplicit?: boolean
 }
 
-function extractRustConfig(chain: string): RustConfigFlags {
+/**
+ * Does retry strategy code pause the execution: `pause_every(n)` on a config (`pause_every(0)` switches
+ * pausing off), or a decision built with `with_pause(..)` or `pause: true`? `with_pause(false)` does not.
+ */
+function retryCodePauses(code: string): boolean {
+  const everyCalls = [...code.matchAll(/\.pause_every\(\s*([^)]*?)\s*\)/g)]
+  const pausesEvery = everyCalls.some((call) => !/^0(?:_?[iu](?:8|16|32|64|128|size))?$/.test(call[1]))
+  return pausesEvery || /\bwith_pause\s*\(\s*(?!false\b)/.test(code) || /\bpause\s*:\s*true\b/.test(code)
+}
+
+/** The arguments of the `retry_strategy`, `retry_strategy_config` and `submitter_retry` calls in a chain. */
+function strategyArguments(chain: string): string[] {
+  const found: string[] = []
+  for (const match of chain.matchAll(/\.(?:retry_strategy(?:_config)?|submitter_retry|default_retry_strategy(?:_config)?)\s*\(/g)) {
+    const open = match.index + match[0].length - 1
+    const close = matchingClose(chain, open)
+    if (close !== -1) found.push(chain.slice(open + 1, close))
+  }
+  return found
+}
+
+/** Does the strategy an argument names pause? The argument is code, or the name of a fn or a variable that holds it. */
+function strategyPauses(argument: string, source: string, depth = 0): boolean {
+  if (retryCodePauses(argument)) return true
+  const name = /^&?\s*(?:mut\s+)?(?:[\w]+::)*(\w+)\s*(?:\.clone\(\s*\))?$/.exec(argument.trim())?.[1]
+  if (!name || depth > 2) return false
+  const fn = findFunction(source, name)
+  if (fn) return retryCodePauses(extractBraceBlock(source, fn.bodyOpen))
+  const variable = new RegExp(`\\blet\\s+(?:mut\\s+)?${name}\\b[^=;]*=(?!=)`).exec(source)
+  if (!variable) return false
+  const start = variable.index + variable[0].length
+  const initializer = source.slice(start, findStatementEnd(source, start))
+  return retryCodePauses(initializer) || strategyArguments(`.x(${initializer})`).some((inner) => strategyPauses(inner, source, depth + 1))
+}
+
+function extractRustConfig(chain: string, source?: string): RustConfigFlags {
   const flags: RustConfigFlags = {}
 
   const nesting = chain.match(/\.nesting\(\s*(?:\w+::)*NestingMode::(\w+)/)
@@ -514,10 +551,17 @@ function extractRustConfig(chain: string): RustConfigFlags {
 
   // Experimental pause-on-retry: a hook that runs when the execution pauses, or a retry
   // strategy that pauses (`pause_every(n)` on the config, `RetryDecision::with_pause`).
-  // `pause_every(0)` switches pausing off.
-  const everyCalls = [...chain.matchAll(/\.pause_every\(\s*([^)]*?)\s*\)/g)]
-  const pausesEvery = everyCalls.some((call) => !/^0(?:_?[iu](?:8|16|32|64|128|size))?$/.test(call[1]))
-  if (/\.(?:on_pause|submitter_on_pause)\(|\bwith_pause\b/.test(chain) || pausesEvery) flags.pauses = true
+  if (/\.(?:on_pause|submitter_on_pause)\(/.test(chain) || retryCodePauses(chain)) flags.pauses = true
+
+  // The step sets its own retry strategy, so the handler's default does not apply to it (a submitter has its own).
+  if (/\.submitter_retry\(/.test(chain)) flags.retryExplicit = true
+
+  // A strategy kept in a function or a variable (`.retry_strategy(retry_and_pause)`).
+  if (!flags.pauses && source) {
+    for (const argument of strategyArguments(chain)) {
+      if (strategyPauses(argument, source)) flags.pauses = true
+    }
+  }
 
   return flags
 }
@@ -526,7 +570,7 @@ function extractRustConfig(chain: string): RustConfigFlags {
  * Read the handler-level defaults from the `Options::builder()` expression passed to
  * `run_with_options`. The expression is inline, a local variable, or a function that returns it.
  */
-function findHandlerDefaults(source: string, alias: string): { stepSemantics?: string; retryStrategy?: string } {
+function findHandlerDefaults(source: string, alias: string): { stepSemantics?: string; retryStrategy?: string; pauses?: boolean } {
   const entry = new RegExp(`${alias}::run_with_options\\s*\\(`).exec(source)
   if (!entry) return {}
   const open = entry.index + entry[0].length - 1
@@ -551,10 +595,13 @@ function findHandlerDefaults(source: string, alias: string): { stepSemantics?: s
     }
   }
 
-  const defaults: { stepSemantics?: string; retryStrategy?: string } = {}
+  const defaults: { stepSemantics?: string; retryStrategy?: string; pauses?: boolean } = {}
   const semantics = expression.match(/\.default_step_semantics\(\s*(?:\w+::)*StepSemantics::(\w+)/)
   if (semantics) defaults.stepSemantics = semantics[1]
-  if (/\.default_retry_strategy(?:_config)?\(/.test(expression)) defaults.retryStrategy = 'retry_strategy'
+  if (/\.default_retry_strategy(?:_config)?\(/.test(expression)) {
+    defaults.retryStrategy = 'retry_strategy'
+    if (strategyArguments(expression).some((argument) => strategyPauses(argument, source))) defaults.pauses = true
+  }
   return defaults
 }
 
@@ -570,6 +617,32 @@ interface BranchSpec {
   bodyExpression?: string
   /** 1-based line where the body expression starts, or the call line when there is none. */
   bodyLine: number
+  /** The branch is added in a loop, so it stands for one branch per item (DV-58). */
+  dynamic?: boolean
+}
+
+/** Is the offset inside the block of a `for`, `while` or `loop`? */
+function insideLoop(text: string, offset: number): boolean {
+  const stack: boolean[] = []
+  let segment = 0
+  for (let k = 0; k < offset; k++) {
+    const literal = literalEnd(text, k)
+    if (literal > k) {
+      k = literal - 1
+      continue
+    }
+    const ch = text[k]
+    if (ch === '{') {
+      stack.push(/^\s*(?:'\w+:\s*)?(?:for|while|loop)\b/.test(text.slice(segment, k)))
+      segment = k + 1
+    } else if (ch === '}') {
+      stack.pop()
+      segment = k + 1
+    } else if (ch === ';') {
+      segment = k + 1
+    }
+  }
+  return stack.some(Boolean)
 }
 
 /** Names bound to a `BranchSet::new()` in the file. */
@@ -611,6 +684,7 @@ function collectBranchSpecs(
       name,
       bodyExpression: body?.text.trim(),
       bodyLine: lineAt(body ? body.start + (body.text.length - body.text.trimStart().length) : match.index),
+      ...(insideLoop(text, match.index) ? { dynamic: true } : {}),
     })
   }
   return specs
@@ -620,6 +694,39 @@ interface ResolvedBody {
   nodes: WorkflowNode[]
   /** Line of the function definition, when the body came from a named function. */
   definitionLine?: number
+}
+
+/** How many `{`, `(` and `[` are still open at `offset`. */
+function bracesOpenAt(text: string, offset: number): number {
+  let depth = 0
+  for (let k = 0; k < offset; k++) {
+    const literal = literalEnd(text, k)
+    if (literal > k) {
+      k = literal - 1
+      continue
+    }
+    const ch = text[k]
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+  }
+  return depth
+}
+
+let helperSource: string | undefined
+let helperTable = new Map<string, RustFunction>()
+
+/** The `async fn` items of the file that take a `DurableContext`, by name. */
+function helperFunctions(source: string): Map<string, RustFunction> {
+  if (helperSource === source) return helperTable
+  const table = new Map<string, RustFunction>()
+  for (const match of source.matchAll(/\basync\s+fn\s+(\w+)/g)) {
+    if (table.has(match[1])) continue
+    const definition = findFunction(source, match[1])
+    if (definition && definition.contextNames.length > 0) table.set(match[1], definition)
+  }
+  helperSource = source
+  helperTable = table
+  return table
 }
 
 /** Functions and closures currently being resolved, to stop recursive references. */
@@ -635,6 +742,7 @@ function resolveBodyExpression(
   expressionLine: number,
   contextNames: string[],
   source: string,
+  jump?: JumpContext,
 ): ResolvedBody {
   const closure = /^(?:async\s+)?(?:move\s+)?\|([^|]*)\|\s*(?:->[^{]*)?/.exec(expression)
   if (closure) {
@@ -647,9 +755,9 @@ function resolveBodyExpression(
       const open = block[0].length - 1
       const inner = extractBraceBlock(rest, open)
       const innerLine = restLine + (rest.slice(0, open).match(/\n/g)?.length ?? 0)
-      return { nodes: extractNodes(inner, names, source, innerLine) }
+      return { nodes: extractNodes(inner, names, source, innerLine, undefined, jump) }
     }
-    return { nodes: extractNodes(rest, names, source, restLine) }
+    return { nodes: extractNodes(rest, names, source, restLine, undefined, jump) }
   }
 
   const reference = /^(?:\w+::)*(\w+)\s*(\(|$)/.exec(expression)
@@ -692,7 +800,7 @@ function buildBranch(
     : { nodes: [] }
   return {
     name: spec.name,
-    dynamic: false,
+    dynamic: spec.dynamic === true,
     nodes: resolved.nodes.length > 0
       ? resolved.nodes
       : [{
@@ -781,15 +889,63 @@ interface Clause {
   returns: boolean
   /** Absolute source line of the clause header. */
   line: number
-  /** The clause ends with a `continue` or `break` of the loop in `scope`. */
-  loopJump?: { kind: 'continue' | 'break'; scope: LoopScope }
+  /**
+   * The clause ends with a `continue` or `break`. `depth` is how many loops out a label
+   * (`continue 'outer`) goes: 0 for the innermost loop (DV-52).
+   */
+  loopJump?: { kind: 'continue' | 'break'; depth: number }
   /** The clause holds no durable calls and only passes an `Err` on, which `?` does too. */
   propagates?: boolean
 }
 
 /** The loop a `continue` or `break` in the block being read refers to. */
 interface JumpContext {
-  scope: LoopScope
+  /** The label of this loop (`'outer: for ...`). */
+  label?: string
+  /** The loop around this one. */
+  parent?: JumpContext
+  /** The block is the body of a helper fn read where it is called: its `return` ends the helper, not the run. */
+  inHelper?: boolean
+}
+
+/**
+ * `buildEdges` sends the ends of a parallel or combinator's branches on to what follows it, or to End
+ * when the branch returns. When a `continue` or `break` (labeled or not) ends such a node, the branch
+ * ends go to the loop instead (DV-52). The target is what `buildEdges` gives the same node without branches.
+ */
+function retargetBranchEnds(nodes: WorkflowNode[], edges: WorkflowEdge[]): void {
+  for (const node of nodes) {
+    if (!hasBranchLayout(node) || node.exits !== true || !node.loopJump) continue
+    const inside = new Set<string>()
+    const visit = (list: WorkflowNode[]): void => {
+      for (const member of list) {
+        inside.add(member.id)
+        for (const branch of member.branches ?? []) visit(branch.nodes)
+      }
+    }
+    for (const branch of node.branches ?? []) visit(branch.nodes)
+    const plain = nodes.map((other) => (other === node ? { ...other, branches: undefined } : other))
+    const jump = buildEdges(plain).find((edge) => edge.from === node.id)
+    if (!jump) continue
+    for (const edge of edges) {
+      if (!inside.has(edge.from) || inside.has(edge.to) || edge.to === jump.to) continue
+      edge.to = jump.to
+      if (jump.style) edge.style = jump.style
+      else delete edge.style
+      edge.label = edge.label ?? jump.label
+    }
+  }
+}
+
+/** A loop of a block with the nodes of its body, and where its body sits in the block's text. */
+interface LoopBody {
+  loop: WorkflowNode
+  members: WorkflowNode[]
+  /** Offset in the body text of each node's call, relative to the loop body's own text. */
+  offsets: Map<WorkflowNode, number>
+  /** Offset of the loop body's text in the block's text. */
+  bodyStart: number
+  text: string
 }
 
 /** A closure declared with `let`, whose operations are drawn where it is called. */
@@ -816,6 +972,7 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
   const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump'] }[] = []
   let elseReturns = false
+  let elseJump: Clause['loopJump']
 
   for (const clause of chain) {
     if (isGuard(clause)) {
@@ -829,8 +986,11 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       continue
     }
     if (clause.nodes.length === 0) {
-      // An else without durable calls that ends the run sends the "no" path to End.
-      if (clause.kind === 'else' && clause.returns) elseReturns = true
+      // An else without durable calls that ends the run sends the "no" path to End, or to the loop for a continue or break.
+      if (clause.kind === 'else' && clause.returns) {
+        if (clause.loopJump) elseJump = clause.loopJump
+        else elseReturns = true
+      }
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
@@ -866,18 +1026,21 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
     }
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
-    if (!segment.cond && segment.returns) {
-      const last = segment.nodes[segment.nodes.length - 1]
-      if (last.kind !== 'condition') last.exits = true
-    }
-    if (segment.loopJump) {
-      const jumping = segment.nodes.length === 0 ? segment.cond : segment.nodes[segment.nodes.length - 1]
-      if (jumping && jumping.kind !== 'loop') markLoopJump(jumping, segment.loopJump.kind)
+    if (!segment.returns) return
+    // Every way out of the branch ends the run, or jumps (DV-48): an if, loop or try that closes it too.
+    const end = segment.loopJump?.kind ?? 'exit'
+    const depth = segment.loopJump?.depth ?? 0
+    if (segment.nodes.length > 0) markRangeEnd(segment.nodes, end, false, depth)
+    else if (segment.cond && segment.loopJump) {
+      markLoopJump(segment.cond, segment.loopJump.kind)
+      if (depth > 0) segment.cond.jumpDepth = depth
     }
   })
-  if (elseReturns) {
-    const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
-    if (lastCond) lastCond.elseReturns = true
+  const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
+  if (lastCond && elseReturns) lastCond.elseReturns = true
+  if (lastCond && elseJump) {
+    lastCond.elseJump = elseJump.kind
+    if (elseJump.depth > 0) lastCond.jumpDepth = elseJump.depth
   }
   return out
 }
@@ -901,8 +1064,12 @@ function extractNodes(
   baseLineOffset: number,
   outer?: OuterScope,
   jump?: JumpContext,
+  /** Receives the offset in `body` of the call that produced each node, for a caller that looks for a node's place. */
+  offsets?: Map<WorkflowNode, number>,
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
+  // Loops read in this block, with the nodes of their bodies (DV-58).
+  const loopBodies: LoopBody[] = []
   const lines = body.split('\n')
 
   // Character offset of each line within `body`, for locating braces.
@@ -946,10 +1113,22 @@ function extractNodes(
   /** How a block or expression ends: by a return, by a continue or break of the loop, or by passing an `Err` on. */
   const endingOf = (text: string): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean } => {
     const last = text.slice(lastStatementStart(text)).trim()
-    const kind = jump ? /^(continue|break)\s*;?$/.exec(last)?.[1] as 'continue' | 'break' | undefined : undefined
+    const jumpEnd = jump ? /^(continue|break)(?:\s+'(\w+))?\s*;?$/.exec(last) : null
+    const kind = jumpEnd?.[1] as 'continue' | 'break' | undefined
+    // `continue 'outer` names a loop around the innermost one: its edge goes there (DV-52).
+    let depth = 0
+    if (kind && jumpEnd?.[2] && jump) {
+      let levels = 0
+      for (let around: JumpContext | undefined = jump; around; around = around.parent, levels++) {
+        if (around.label === jumpEnd[2]) {
+          depth = levels
+          break
+        }
+      }
+    }
     return {
-      returns: /^return\b/.test(last) || kind !== undefined,
-      ...(kind && jump ? { loopJump: { kind, scope: jump.scope } } : {}),
+      returns: (/^return\b/.test(last) && !jump?.inHelper) || kind !== undefined,
+      ...(kind && jump ? { loopJump: { kind, depth } } : {}),
       propagates: /^return\s+Err\b/.test(last) || /^Err\s*\(.*\)\s*\?\s*;?$/s.test(last),
     }
   }
@@ -957,9 +1136,17 @@ function extractNodes(
   /** The label of a header that holds a durable call: the pattern of `let Err(e) = ctx.step(...)` with the operation's label. */
   const headerLabel = (header: string, headerNodes: WorkflowNode[]): string => {
     const text = header.replace(/\s+/g, ' ').trim()
-    if (headerNodes.length === 0) return text
+    const operation = headerNodes.find((node) => node.kind !== 'condition')
+    if (!operation) return text
     const pattern = /^let\s+(.*?)\s*=\s/.exec(text)?.[1]
-    return pattern ? `let ${pattern} = ${headerNodes[0].label}` : text
+    if (pattern) return `let ${pattern} = ${operation.label}`
+    // `a && ctx.step(..).await?`: the call is named by the operation it draws.
+    const call = new RegExp(`(?<![\\w.])(?:${contextNames.join('|')})\\s*\\.\\s*(?:${Object.keys(PRIMITIVES).join('|')})\\s*(?:::\\s*<|\\()`).exec(text)
+    if (!call) return text
+    const segments = readChain(text, call.index + call[0].search(/\./))
+    if (segments.length === 0) return text
+    const end = segments[segments.length - 1].end
+    return `${text.slice(0, call.index)}${operation.label}${text.slice(end).replace(/^[\s?]+/, '')}`.trim()
   }
 
   const readClauseChain = (ifOffset: number): { chain: Clause[]; endOffset: number; headerNodes: WorkflowNode[] } | undefined => {
@@ -1132,7 +1319,7 @@ function extractNodes(
   }
 
   // Offset of the call that produced each node, to tell which node a `let` statement holds.
-  const offsetOf = new Map<WorkflowNode, number>()
+  const offsetOf = offsets ?? new Map<WorkflowNode, number>()
   const letStatements = topLevelLets(body)
 
   // Members of a combinator that were found in an enclosing block.
@@ -1219,6 +1406,40 @@ function extractNodes(
   }
 
   /**
+   * The operations a loop pushes onto a list (`pending.push(ctx.step(..).future())` in a `for`), read
+   * as one dynamic branch each (DV-58). Only a loop whose body is plain operations is read; one with
+   * a condition, loop or try in it stays as it is.
+   */
+  const pushedInLoops = (name: string, after: number, before: number): { branches: WorkflowBranch[]; used: WorkflowNode[] } => {
+    const branches: WorkflowBranch[] = []
+    const used: WorkflowNode[] = []
+    const pushCall = new RegExp(`(?<![\\w.])${name}\\s*\\.\\s*push\\s*\\(`, 'g')
+    for (const loopBody of loopBodies) {
+      if (loopBody.bodyStart < after || loopBody.bodyStart > before || !nodes.includes(loopBody.loop)) continue
+      if (loopBody.members.some((member) => ['condition', 'loop', 'try'].includes(member.kind))) continue
+      for (const push of loopBody.text.matchAll(pushCall)) {
+        if (bracesOpenAt(loopBody.text, push.index) !== 0) continue
+        const open = push.index + push[0].length - 1
+        const close = matchingClose(loopBody.text, open)
+        if (close === -1) continue
+        const argument = loopBody.text.slice(open + 1, close).trim()
+        const held = /^\w+$/.test(argument)
+          ? topLevelLets(loopBody.text).filter((statement) => statement.name === argument && statement.from < push.index).pop()
+          : undefined
+        const [from, to] = held ? [held.from, held.to] : [open, close]
+        const member = loopBody.members.find((candidate) => {
+          const at = loopBody.offsets.get(candidate)
+          return at !== undefined && at >= from && at <= to
+        })
+        if (!member || used.includes(member)) continue
+        branches.push({ name: member.label, dynamic: true, nodes: [member] })
+        used.push(member)
+      }
+    }
+    return { branches, used }
+  }
+
+  /**
    * The branches of a combinator's list argument: an array or `vec![...]`, a variable
    * that holds one, or a `.map(...)` over items (one dynamic branch). `used` are the
    * nodes that now sit in a branch and must leave the sequence.
@@ -1257,9 +1478,12 @@ function extractNodes(
     if (variable) {
       const statement = lastLet(variable[1], before)
       const initializer = statement && letInitializer(statement)
-      return statement && initializer
+      const own = statement && initializer
         ? resolveList(initializer.text, initializer.start, statement.from, depth + 1, statement)
         : none
+      // Members pushed in a loop after the list is declared: one dynamic branch each.
+      const pushed = statement ? pushedInLoops(variable[1], statement.to, before) : none
+      return { branches: [...own.branches, ...pushed.branches], used: [...own.used, ...pushed.used] }
     }
 
     const mapCall = lastMapCall(trimmed)
@@ -1283,10 +1507,96 @@ function extractNodes(
     return none
   }
 
+  /**
+   * The condition of an operation written on the right of `&&` or `||` (`ok && ctx.step(..).await?`):
+   * it runs only when the left side is true (`&&`) or false (`||`), so it is drawn as a condition
+   * with the operation after it (DV-53). A closure's `||` and a `&&` reference are not operators.
+   */
+  const shortCircuitCondition = (callDot: number): WorkflowNode | undefined => {
+    let start = callDot - 1
+    while (start >= 0 && /\s/.test(body[start])) start--
+    while (start >= 0 && /\w/.test(body[start])) start--
+    let k = start
+    while (k >= 0 && /\s/.test(body[k])) k--
+    const operator = body.slice(k - 1, k + 1)
+    if (operator !== '&&' && operator !== '||') return undefined
+    const operatorAt = k - 1
+    let end = operatorAt - 1
+    while (end >= 0 && /\s/.test(body[end])) end--
+    if (end < 0 || !/[\w)\]?"'}]/.test(body[end]) || /\b(?:move|return|async|in|else|yield)$/.test(body.slice(0, end + 1))) return undefined
+    let depth = 0
+    let at = end
+    for (; at >= 0; at--) {
+      const ch = body[at]
+      if (ch === ')' || ch === ']' || ch === '}') {
+        if (ch === '}' && depth === 0) break
+        depth++
+      } else if (ch === '(' || ch === '[' || ch === '{') {
+        if (depth === 0) break
+        depth--
+      } else if (depth === 0) {
+        if (ch === ';' || ch === ',') break
+        if (ch === '=') {
+          if (body[at + 1] === '>') break
+          if (body[at + 1] === '=' || (at > 0 && '=!<>'.includes(body[at - 1]))) {
+            at--
+            continue
+          }
+          break
+        }
+      }
+    }
+    const left = body.slice(at + 1, end + 1).replace(/^\s*(?:return|if|while)\s+/, '').replace(/\s+/g, ' ').trim()
+    if (left === '') return undefined
+    const label = operator === '&&' ? left : `not (${left})`
+    return { id: nextId('cond'), kind: 'condition', label, condition: label, thenCount: 1, thenReturns: false, sourceLine: lineAt(operatorAt) }
+  }
+
+  /** The `async fn` helpers of the file that take the durable context, by name. */
+  const helpers = helperFunctions(source)
+
+  /**
+   * The helper called on a line (`helper(&ctx, &event).await?`), with the offset of its closing
+   * parenthesis. Its operations are drawn where it is called (DV-56). A method call, a name that is
+   * only passed on, and a call inside a branch that was read on its own are left out.
+   */
+  const helperCall = (index: number): { name: string; close: number } | undefined => {
+    for (const match of lines[index].matchAll(/(?<![\w.])(\w+)\s*\(/g)) {
+      const definition = helpers.get(match[1])
+      const at = lineStarts[index] + match.index
+      if (!definition || isConsumed(at) || resolving.has(match[1])) continue
+      if (/\b(?:fn|struct|enum|impl|trait|macro_rules!?)\s+$/.test(body.slice(Math.max(0, at - 16), at))) continue
+      const close = matchingClose(body, at + match[0].length - 1)
+      if (close !== -1) return { name: match[1], close }
+    }
+    return undefined
+  }
+
+  /** The loop a `for_each` call runs, read from the whole statement: `stream::iter(items).for_each(|item| async move { .. })`. */
+  const forEachLoops = new Map<number, { statementStart: number; dot: number; open: number; close: number }>()
+  for (const match of body.matchAll(/\.\s*(?:try_)?for_each(?:_concurrent)?\s*\(/g)) {
+    const open = match.index + match[0].length - 1
+    const close = matchingClose(body, open)
+    if (close === -1 || isConsumed(match.index) || bracesOpenAt(body, match.index) !== 0) continue
+    const statementStart = lastStatementStart(body.slice(0, match.index))
+    const lineIndex = lineIndexAt(statementStart)
+    if (!forEachLoops.has(lineIndex)) forEachLoops.set(lineIndex, { statementStart, dot: match.index, open, close })
+  }
+
   const withoutUsed = (used: WorkflowNode[]): void => {
     for (const node of used) {
       const index = nodes.indexOf(node)
       if (index !== -1) nodes.splice(index, 1)
+      // A member taken out of a loop body leaves the loop one node shorter, or gone when it held only that.
+      const loopBody = loopBodies.find((candidate) => candidate.members.includes(node))
+      if (loopBody) {
+        loopBody.members.splice(loopBody.members.indexOf(node), 1)
+        loopBody.loop.bodyCount = loopBody.members.length
+        if (loopBody.members.length === 0) {
+          const at = nodes.indexOf(loopBody.loop)
+          if (at !== -1) nodes.splice(at, 1)
+        }
+      }
     }
     // Members started in an enclosing block leave the sequence that holds them.
     for (const node of outerUsed.splice(0)) outer?.remove(node)
@@ -1320,33 +1630,68 @@ function extractNodes(
       }
     }
 
-    // for / while / loop → loop node followed by the loop body. The block opens
-    // at the trailing brace; labeled loops (`'outer: for ...`) are supported.
-    const loopMatch = line.match(/^(?:'\w+:\s*)?(for|while|loop)\b\s*(.*?)\s*\{$/)
-    if (loopMatch) {
-      const header = loopMatch[1] === 'loop' ? '' : loopMatch[2].trim()
-      const braceIdx = lineStarts[i] + lines[i].trimEnd().length - 1
-      const loopBody = extractBraceBlock(body, braceIdx)
-      const loopScope: LoopScope = {}
-      const bodyNodes = extractNodes(loopBody, contextNames, source, absLine, scopeAt(braceIdx), { scope: loopScope })
-
-      if (bodyNodes.length > 0) {
-        const iterations = loopMatch[1] === 'for' ? rustLoopIterations(header) : undefined
-        const loopNode: WorkflowNode = {
-          id: nextId('loop'),
-          kind: 'loop',
-          label: loopLabel(header, iterations),
-          loopHeader: header,
-          bodyCount: bodyNodes.length,
-          iterations,
-          sourceLine: absLine,
+    // `stream::iter(items).for_each(|item| async move { .. })` runs its closure once per item: a loop (DV-62).
+    const forEach = forEachLoops.get(i)
+    if (forEach) {
+      const receiver = body.slice(forEach.statementStart, forEach.dot).replace(/^let\s+(?:mut\s+)?[^=;]+?=(?!=)\s*/, '').replace(/\s+/g, ' ').trim()
+      const closureArgument = splitArguments(body.slice(forEach.open + 1, forEach.close), forEach.open + 1).pop()
+      const closureText = closureArgument?.text.trim() ?? ''
+      const parameters = /^(?:async\s+)?(?:move\s+)?\|([^|]*)\|/.exec(closureText)?.[1].trim()
+      if (closureArgument && parameters !== undefined) {
+        const items = /^(?:[\w:]+::)?iter\((.*)\)$/s.exec(receiver)?.[1].trim() ?? receiver
+        const header = `${parameters} in ${items}`
+        // A `return` in the closure ends one iteration, not the run.
+        const inClosure: JumpContext = { inHelper: true }
+        const resolved = resolveBodyExpression(closureText, lineAt(closureArgument.start + (closureArgument.text.length - closureArgument.text.trimStart().length)), contextNames, source, inClosure)
+        if (resolved.nodes.length > 0) {
+          const loopNode: WorkflowNode = {
+            id: nextId('loop'),
+            kind: 'loop',
+            label: loopLabel(header),
+            loopHeader: header,
+            bodyCount: resolved.nodes.length,
+            sourceLine: lineAt(forEach.statementStart),
+          }
+          nodes.push(loopNode, ...resolved.nodes)
+          i = Math.max(i, lineIndexAt(forEach.close))
+          continue
         }
-        loopScope.loop = loopNode
-        nodes.push(loopNode)
-        nodes.push(...bodyNodes)
-        // Land on the closing brace line; the for loop's i++ moves past it.
-        i += loopBody.split('\n').length - 1
-        continue
+      }
+    }
+
+    // for / while / loop → loop node followed by the loop body. The block opens at the first `{`
+    // after the header, on this line or a later one, and can close on the same line. Labeled loops
+    // (`'outer: for ...`) are supported, and `continue 'outer` jumps to them (DV-52).
+    const loopHead = /^(?:'(\w+):\s*)?(for|while|loop)\b/.exec(line)
+    if (loopHead) {
+      const headerStart = lineStarts[i] + (lines[i].length - lines[i].trimStart().length) + loopHead[0].length
+      const braceIdx = findBlockOpen(body, headerStart)
+      const braceClose = braceIdx === -1 ? -1 : matchingClose(body, braceIdx)
+      if (braceClose !== -1) {
+        const header = loopHead[2] === 'loop' ? '' : body.slice(headerStart, braceIdx).replace(/\s*\n\s*(?=\.)/g, '').replace(/\s+/g, ' ').trim()
+        const loopBody = body.slice(braceIdx + 1, braceClose)
+        const loopJump: JumpContext = { ...(loopHead[1] ? { label: loopHead[1] } : {}), ...(jump ? { parent: jump } : {}), ...(jump?.inHelper ? { inHelper: true } : {}) }
+        const bodyOffsets = new Map<WorkflowNode, number>()
+        const bodyNodes = extractNodes(loopBody, contextNames, source, lineAt(braceIdx), scopeAt(braceIdx), loopJump, bodyOffsets)
+
+        if (bodyNodes.length > 0) {
+          const iterations = loopHead[2] === 'for' ? rustLoopIterations(header) : undefined
+          const loopNode: WorkflowNode = {
+            id: nextId('loop'),
+            kind: 'loop',
+            label: loopLabel(header, iterations),
+            loopHeader: header,
+            bodyCount: bodyNodes.length,
+            iterations,
+            sourceLine: absLine,
+          }
+          nodes.push(loopNode)
+          nodes.push(...bodyNodes)
+          loopBodies.push({ loop: loopNode, members: bodyNodes, offsets: bodyOffsets, bodyStart: braceIdx + 1, text: loopBody })
+          // Land on the closing brace line; the for loop's i++ moves past it.
+          i = Math.max(i, lineIndexAt(braceClose))
+          continue
+        }
       }
     }
 
@@ -1400,6 +1745,18 @@ function extractNodes(
         }
         break
       }
+      // A call to an `async fn` of the file that takes the durable context: its operations run here.
+      const helper = helperCall(i)
+      if (helper) {
+        const definition = helpers.get(helper.name) as RustFunction
+        resolving.add(helper.name)
+        try {
+          nodes.push(...extractNodes(extractBraceBlock(source, definition.bodyOpen), definition.contextNames, source, lineOfOffset(source, definition.bodyOpen), undefined, { inHelper: true }))
+        } finally {
+          resolving.delete(helper.name)
+        }
+        i = Math.max(i, lineIndexAt(helper.close))
+      }
       continue
     }
 
@@ -1411,7 +1768,7 @@ function extractNodes(
     const chainText = ownSegments.map((segment) => body.slice(segment.start, segment.end)).join('\n')
     const primaryText = body.slice(primary.start, primary.end)
     const label = extractNameArg(body, ownSegments, source)
-    const config = extractRustConfig(chainText)
+    const config = extractRustConfig(chainText, source)
     const callLine = lineAt(call.dotIndex)
 
     const node: WorkflowNode = {
@@ -1480,6 +1837,7 @@ function extractNodes(
     }
 
     if (config.pauses && (info.kind === 'step' || info.kind === 'waitForCallback')) node.pauses = true
+    if (config.retryExplicit && info.kind === 'waitForCallback') node.retryExplicit = true
 
     if (COMBINATOR_KINDS.has(info.kind)) {
       // One branch per operation the combinator waits on; those leave the main sequence.
@@ -1492,6 +1850,8 @@ function extractNodes(
     }
 
     offsetOf.set(node, call.dotIndex)
+    const shortCircuit = shortCircuitCondition(call.dotIndex)
+    if (shortCircuit) nodes.push(shortCircuit)
     nodes.push(node)
 
     // `let handle = ctx.step(..).spawn();` starts the operation here and holds it for a later await.
@@ -1518,9 +1878,9 @@ function extractNodes(
 
   /**
    * Operations started one after another with `.spawn()` and awaited one at a time run at the same
-   * time (DV-3). Two or more that are all started before the first of them is awaited become the
-   * branches of one `started together` node, placed where the first one starts. Operations between
-   * the starts and the awaits stay in the sequence after it.
+   * time (DV-3). Two or more whose spans from start to await overlap, directly or through another one,
+   * become the branches of one `started together` node, placed where the first one starts. The
+   * operations that run between the first start and the last await become one more branch (DV-50).
    */
   function groupStartedTogether(): void {
     // The body with string and char literals blanked, so a name inside a label is not a use.
@@ -1561,31 +1921,59 @@ function extractNodes(
     }
     handles.sort((a, b) => a.start - b.start)
 
+    // Spans from the start to the await overlap, directly or through another member: one group (DV-50).
+    // A condition, loop or try between two starts ends the group.
     const groups: typeof handles[] = []
     let current: typeof handles = []
+    let lastAwait = -1
     for (const handle of handles) {
-      if (current.length > 0 && (current.some((member) => member.awaitAt < handle.start) || controlBetween(nodes, current[current.length - 1].node, handle.node))) {
+      if (current.length > 0 && (lastAwait < handle.start || controlBetween(nodes, current[current.length - 1].node, handle.node))) {
         groups.push(current)
         current = []
+        lastAwait = -1
       }
       current.push(handle)
+      lastAwait = Math.max(lastAwait, handle.awaitAt)
     }
     groups.push(current)
 
+    /** Where a node's call sits in the body text: its own offset, or the start of its line. */
+    const positionOf = (node: WorkflowNode): number | undefined => {
+      const at = offsetOf.get(node)
+      if (at !== undefined) return at
+      return node.sourceLine === undefined ? undefined : lineStarts[node.sourceLine - baseLineOffset]
+    }
+    const controlKinds = new Set(['condition', 'loop', 'try'])
+
     for (const group of groups) {
       if (group.length < 2) continue
+      const members = new Set(group.map((member) => member.node))
+      const groupEnd = Math.max(...group.map((member) => member.awaitAt))
+      // Operations that run between the first start and the last await are one more branch, in order.
+      // The run stops at a condition, loop or try: what follows it stays after the group.
+      const between: WorkflowNode[] = []
+      for (let at = nodes.indexOf(group[0].node) + 1; at < nodes.length; at++) {
+        const node = nodes[at]
+        if (controlKinds.has(node.kind)) break
+        if (members.has(node)) continue
+        const position = positionOf(node)
+        if (position === undefined || position >= groupEnd) break
+        between.push(node)
+      }
+      const branches: WorkflowBranch[] = group.map((member) => ({ name: member.node.label, dynamic: false, nodes: [member.node] }))
+      if (between.length > 0) branches.push({ name: between[0].label, dynamic: false, nodes: between })
       const together: WorkflowNode = {
         id: nextId('all'),
         kind: 'promiseAll',
         label: 'started together',
-        branches: group.map((member) => ({ name: member.node.label, dynamic: false, nodes: [member.node] })),
+        branches,
         noOperation: true,
         startedTogether: true,
         sourceLine: group[0].node.sourceLine,
       }
       offsetOf.set(together, group[0].start)
       nodes.splice(nodes.indexOf(group[0].node), 1, together)
-      for (const member of group.slice(1)) nodes.splice(nodes.indexOf(member.node), 1)
+      for (const node of [...group.slice(1).map((member) => member.node), ...between]) nodes.splice(nodes.indexOf(node), 1)
     }
   }
 }
@@ -1619,6 +2007,12 @@ function extractRustBranches(
         const to = findStatementEnd(source, from)
         specs = collectBranchSpecs(source, from, to, branchPattern(), sourceLineAt, source)
       }
+      // Branches pushed onto the list after it is declared (`branches.push(Branch::new(..))`), in a loop or not.
+      for (const push of source.matchAll(new RegExp(`(?<![\\w.])${variable}\\s*\\.\\s*push\\s*\\(`, 'g'))) {
+        const open = push.index + push[0].length - 1
+        const close = matchingClose(source, open)
+        if (close !== -1) specs.push(...collectBranchSpecs(source, open, close, branchPattern(), sourceLineAt, source))
+      }
     }
   }
 
@@ -1645,6 +2039,19 @@ function findStatementEnd(text: string, from: number): number {
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+/**
+ * Mark the steps and callback submitters that inherit a pausing default retry strategy: the ones that
+ * set no retry strategy of their own. A `with_retry` block never pauses.
+ */
+function markInheritedPauses(nodes: WorkflowNode[]): void {
+  for (const node of nodes) {
+    if (node.kind === 'step' && node.retryStrategy === undefined) node.pauses = true
+    if (node.kind === 'waitForCallback' && !node.retryExplicit) node.pauses = true
+    markInheritedPauses(node.children ?? [])
+    for (const branch of node.branches ?? []) markInheritedPauses(branch.nodes)
+  }
+}
 
 export class RustParser implements Parser {
   extensions = ['.rs']
@@ -1679,11 +2086,14 @@ export class RustParser implements Parser {
       label: 'End',
       sourceLine: handler.offset + lineOfOffset(handler.body, lastStatementStart(handler.body)) - 1,
     }
-    applyHandlerDefaults(workflowNodes, findHandlerDefaults(source, alias))
+    const defaults = findHandlerDefaults(source, alias)
+    if (defaults.pauses) markInheritedPauses(workflowNodes)
+    applyHandlerDefaults(workflowNodes, defaults)
     const allNodes = [startNode, ...workflowNodes, endNode]
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     applyFlowPatches(allNodes, edges)
+    retargetBranchEnds(allNodes, edges)
 
     return { name, nodes: allNodes, edges }
   }

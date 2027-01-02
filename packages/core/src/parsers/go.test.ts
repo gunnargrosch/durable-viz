@@ -692,10 +692,14 @@ describe('GoParser combinators', () => {
     assert.deepEqual(memberLabels('shipping-quote'), ['primary-quote', 'fallback-quote'])
   })
 
-  it('leaves a slice built in a loop without branches and keeps its operations', () => {
+  it('draws a slice built in a loop as one dynamic member, with no loop of its own (DV-58)', () => {
     assert.equal(byLabel('audit-all')?.kind, 'promiseAll')
-    assert.equal(byLabel('audit-all')?.branches, undefined)
-    assert.ok(graph.nodes.some((n) => n.label === 'audit-item'))
+    assert.deepEqual(
+      byLabel('audit-all')?.branches?.map((b) => ({ name: b.name, dynamic: b.dynamic, nodes: b.nodes.map((n) => n.label) })),
+      [{ name: 'audit-item', dynamic: true, nodes: ['audit-item'] }],
+    )
+    assert.equal(graph.nodes.some((n) => n.kind === 'loop'), false)
+    assert.equal(sequence.filter((label) => label === 'audit-item').length, 0)
   })
 
   it('resolves what it can and leaves a future from a helper out', () => {
@@ -1036,20 +1040,73 @@ describe('GoParser operations started together (DV-3)', () => {
     assert.deepEqual(edgeLines(graph), ['Start -> slow', 'slow -> prepare', 'prepare -> End'])
   })
 
-  it('closes the group at the first await among the starts and leaves a later start plain', () => {
+  it('closes the group at the last await: a start after an await joins while an earlier one still runs (DV-50)', () => {
     const graph = graphOf('awaitBetween')
-    assert.deepEqual(top(graph), ['Start', 'started together', 'three', 'End'])
+    assert.deepEqual(top(graph), ['Start', 'started together', 'End'])
     assert.deepEqual(members(group(graph)), [
       { name: 'one', dynamic: false, nodes: ['one'] },
       { name: 'two', dynamic: false, nodes: ['two'] },
+      { name: 'three', dynamic: false, nodes: ['three'] },
     ])
     assert.deepEqual(edgeLines(graph), [
       'Start -> started together',
       'started together -> one',
-      'one -> three',
+      'one -> End',
       'started together -> two',
-      'two -> three',
+      'two -> End',
+      'started together -> three',
       'three -> End',
+    ])
+  })
+
+  it('groups operations whose spans overlap through a member, and draws what follows after the group (DV-50)', () => {
+    const graph = graphOf('overlapThroughMember')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'after', 'End'])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'first', dynamic: false, nodes: ['first'] },
+      { name: 'second', dynamic: false, nodes: ['second'] },
+      { name: 'third', dynamic: false, nodes: ['third'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> first',
+      'first -> after',
+      'started together -> second',
+      'second -> after',
+      'started together -> third',
+      'third -> after',
+      'after -> End',
+    ])
+  })
+
+  it('draws no group when each operation is awaited before the next starts (DV-50)', () => {
+    const graph = graphOf('oneAtATime')
+    assert.deepEqual(top(graph), ['Start', 'first', 'second', 'End'])
+    assert.deepEqual(edgeLines(graph), ['Start -> first', 'first -> second', 'second -> End'])
+  })
+
+  it('draws two groups when the second starts after the first is awaited (DV-50)', () => {
+    const graph = graphOf('twoGroups')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'started together', 'End'])
+    const [first, second] = graph.nodes.filter((node) => node.startedTogether)
+    assert.deepEqual(members(first), [
+      { name: 'a', dynamic: false, nodes: ['a'] },
+      { name: 'b', dynamic: false, nodes: ['b'] },
+    ])
+    assert.deepEqual(members(second), [
+      { name: 'c', dynamic: false, nodes: ['c'] },
+      { name: 'd', dynamic: false, nodes: ['d'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> a',
+      'a -> started together',
+      'started together -> b',
+      'b -> started together',
+      'started together -> c',
+      'c -> End',
+      'started together -> d',
+      'd -> End',
     ])
   })
 
@@ -1068,20 +1125,47 @@ describe('GoParser operations started together (DV-3)', () => {
     ])
   })
 
-  it('draws an operation between the starts and the awaits in sequence after the group', () => {
+  it('draws an operation between the starts and the awaits as one more branch of the group (DV-50)', () => {
     const graph = graphOf('inBetween')
-    assert.deepEqual(top(graph), ['Start', 'started together', 'meanwhile', 'End'])
+    assert.deepEqual(top(graph), ['Start', 'started together', 'End'])
     assert.deepEqual(members(group(graph)), [
       { name: 'left', dynamic: false, nodes: ['left'] },
       { name: 'right', dynamic: false, nodes: ['right'] },
+      { name: 'meanwhile', dynamic: false, nodes: ['meanwhile'] },
     ])
     assert.deepEqual(edgeLines(graph), [
       'Start -> started together',
       'started together -> left',
-      'left -> meanwhile',
+      'left -> End',
       'started together -> right',
-      'right -> meanwhile',
+      'right -> End',
+      'started together -> meanwhile',
       'meanwhile -> End',
+    ])
+  })
+
+  it('chains the work between the starts and the last await in one branch, named after its first operation (DV-50)', () => {
+    const graph = graphOf('meanwhile')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'after', 'End'])
+    assert.deepEqual(members(group(graph)), [
+      { name: 'left', dynamic: false, nodes: ['left'] },
+      { name: 'right', dynamic: false, nodes: ['right'] },
+      { name: 'prepare', dynamic: false, nodes: ['prepare', 'pause', 'order.Mode == "fast"', 'rush', 'between-awaits'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> left',
+      'left -> after',
+      'started together -> right',
+      'right -> after',
+      'started together -> prepare',
+      'prepare -> pause',
+      'pause -> order.Mode == "fast"',
+      'order.Mode == "fast" -> rush [yes]',
+      'order.Mode == "fast" -> between-awaits [no]',
+      'rush -> between-awaits',
+      'between-awaits -> after',
+      'after -> End',
     ])
   })
 
@@ -1153,5 +1237,389 @@ describe('GoParser parallel branches built by a function (DV-45)', () => {
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(parallel?.branches?.map((b) => [b.name, b.nodes.map((n) => `${n.kind}:${n.label}`)]), [['branch-a', ['step:branch-a']], ['branch-b', ['step:branch-b']]])
     assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'parallel', 'end'])
+  })
+})
+
+describe('GoParser pauses by a retry strategy (DV-61)', () => {
+  const pausing = (graph: ReturnType<typeof parser.parseFile>) => {
+    const found: string[] = []
+    const visit = (nodes: WorkflowNode[]) => {
+      for (const node of nodes) {
+        if (node.pauses) found.push(node.label)
+        visit(node.children ?? [])
+      }
+    }
+    visit(graph.nodes)
+    return found
+  }
+
+  it('marks what takes a pausing default retry strategy, and what sets a strategy that pauses', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_pause_default.go'))
+    assert.deepEqual(pausing(graph), ['inherits', 'own-named', 'approval', 'inner'])
+  })
+
+  it('reads a strategy kept in a variable or written as a function', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_pause_named.go'))
+    assert.deepEqual(pausing(graph), ['pauses', 'inline-decision'])
+  })
+})
+
+describe('GoParser a branch that ends after an if or loop with durable work (DV-48)', () => {
+  it('ends the run when a loop that ends a then-branch is done', () => {
+    const graph = parseEntry('go_branch_end.go', 'loopThenReturn')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Bulk', 'loop: _, item := range order.Items', 'item', 'single', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Bulk',
+      'order.Bulk -> loop: _, item := range order.Items [yes]',
+      'order.Bulk -> single [no]',
+      'loop: _, item := range order.Items -> item',
+      'loop: _, item := range order.Items -> End [done]',
+      'item -> loop: _, item := range order.Items [next]',
+      'single -> End',
+    ])
+  })
+
+  it('ends the run from the "no" side of an if that ends a then-branch', () => {
+    const graph = parseEntry('go_branch_end.go', 'ifThenReturn')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Other', 'order.Flag', 'flagged', 'single', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Other',
+      'order.Other -> order.Flag [yes]',
+      'order.Other -> single [no]',
+      'order.Flag -> flagged [yes]',
+      'order.Flag -> End [no]',
+      'flagged -> End',
+      'single -> End',
+    ])
+  })
+
+  it('ends the run from the "no" side of an if that ends an else', () => {
+    const graph = parseEntry('go_branch_end.go', 'elseEndsWithIf')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Bulk', 'bulk', 'order.Flag', 'flagged', 'tail', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Bulk',
+      'order.Bulk -> bulk [yes]',
+      'order.Bulk -> order.Flag [no]',
+      'bulk -> tail',
+      'order.Flag -> flagged [yes]',
+      'order.Flag -> End [no]',
+      'flagged -> End',
+      'tail -> End',
+    ])
+  })
+
+  it('goes on to the outer loop when an inner loop that ends a branch is done', () => {
+    const graph = parseEntry('go_branch_end.go', 'loopThenContinue')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range order.Items', 'order.Bulk', 'loop: _, part := range order.Items', 'part', 'single', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range order.Items',
+      'loop: _, item := range order.Items -> order.Bulk',
+      'loop: _, item := range order.Items -> End [done]',
+      'order.Bulk -> loop: _, part := range order.Items [yes]',
+      'order.Bulk -> single [no]',
+      'loop: _, part := range order.Items -> part',
+      'loop: _, part := range order.Items -> loop: _, item := range order.Items [done]',
+      'part -> loop: _, part := range order.Items [next]',
+      'single -> loop: _, item := range order.Items [next]',
+    ])
+  })
+})
+
+describe('GoParser labeled continue and break (DV-52)', () => {
+  it('draws `continue Outer` and `break Outer` in an inner loop as jumps to the labeled loop', () => {
+    const graph = parseEntry('go_labeled_jump.go', 'guards')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, group := range batch.Groups', 'loop: _, part := range group.Parts', 'part.Skip', 'part.Stop', 'part', 'group-tail', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, group := range batch.Groups',
+      'loop: _, group := range batch.Groups -> loop: _, part := range group.Parts',
+      'loop: _, group := range batch.Groups -> finish [done]',
+      'loop: _, part := range group.Parts -> part.Skip',
+      'loop: _, part := range group.Parts -> group-tail [done]',
+      'part.Skip -> loop: _, group := range batch.Groups [yes]',
+      'part.Skip -> part.Stop [no]',
+      'part.Stop -> finish [yes]',
+      'part.Stop -> part [no]',
+      'part -> loop: _, part := range group.Parts [next]',
+      'group-tail -> loop: _, group := range batch.Groups [next]',
+      'finish -> End',
+    ])
+  })
+
+  it('sends a branch that ends with `continue Outer` to the labeled loop and one that ends with `continue` to its own', () => {
+    const graph = parseEntry('go_labeled_jump.go', 'branches')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, group := range batch.Groups', 'loop: _, part := range group.Parts', 'part.Bulk', 'bulk', 'part.Skip', 'skipped', 'part', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, group := range batch.Groups',
+      'loop: _, group := range batch.Groups -> loop: _, part := range group.Parts',
+      'loop: _, group := range batch.Groups -> End [done]',
+      'loop: _, part := range group.Parts -> part.Bulk',
+      'loop: _, part := range group.Parts -> loop: _, group := range batch.Groups [done]',
+      'part.Bulk -> bulk [yes]',
+      'part.Bulk -> part.Skip [no]',
+      'bulk -> loop: _, group := range batch.Groups [next]',
+      'part.Skip -> skipped [yes]',
+      'part.Skip -> part [no]',
+      'skipped -> loop: _, part := range group.Parts [next]',
+      'part -> loop: _, part := range group.Parts [next]',
+    ])
+  })
+
+  it('draws a label that names the innermost loop like a plain continue', () => {
+    const graph = parseEntry('go_labeled_jump.go', 'innermost')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, group := range batch.Groups', 'loop: _, part := range group.Parts', 'part.Skip', 'part', 'group-tail', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, group := range batch.Groups',
+      'loop: _, group := range batch.Groups -> loop: _, part := range group.Parts',
+      'loop: _, group := range batch.Groups -> End [done]',
+      'loop: _, part := range group.Parts -> part.Skip',
+      'loop: _, part := range group.Parts -> group-tail [done]',
+      'part.Skip -> loop: _, part := range group.Parts [yes]',
+      'part.Skip -> part [no]',
+      'part -> loop: _, part := range group.Parts [next]',
+      'group-tail -> loop: _, group := range batch.Groups [next]',
+    ])
+  })
+})
+
+describe('GoParser an operation on the right of && or || (DV-53)', () => {
+  it('draws the operation as running when the left side is true (&&) or false (||)', () => {
+    const graph = parseEntry('go_condition_operand.go', 'andOr')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Enabled', 'check', 'order.Enabled && must(Step("check"))', 'act', 'not (order.Paid)', 'lookup', 'paid', 'ship', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Enabled',
+      'order.Enabled -> check [yes]',
+      'order.Enabled -> order.Enabled && must(Step("check")) [no]',
+      'check -> order.Enabled && must(Step("check"))',
+      'order.Enabled && must(Step("check")) -> act [yes]',
+      'order.Enabled && must(Step("check")) -> not (order.Paid) [no]',
+      'act -> not (order.Paid)',
+      'not (order.Paid) -> lookup [yes]',
+      'not (order.Paid) -> paid [no]',
+      'lookup -> paid',
+      'paid -> ship [yes]',
+      'paid -> End [no]',
+      'ship -> End',
+    ])
+  })
+
+  it('draws the durable calls of a helper on the right of &&', () => {
+    const graph = parseEntry('go_condition_operand.go', 'helperOperand')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Enabled', 'verify', 'order.Enabled && verify(ctx)', 'fallback', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Enabled',
+      'order.Enabled -> verify [yes]',
+      'order.Enabled -> order.Enabled && verify(ctx) [no]',
+      'verify -> order.Enabled && verify(ctx)',
+      'order.Enabled && verify(ctx) -> End [yes]',
+      'order.Enabled && verify(ctx) -> fallback [no]',
+      'fallback -> End',
+    ])
+  })
+
+  it('draws an operation on the left as always running', () => {
+    const graph = parseEntry('go_condition_operand.go', 'leftOperand')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'first', 'must(Step("first")) && order.Paid', 'act', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> first',
+      'first -> must(Step("first")) && order.Paid',
+      'must(Step("first")) && order.Paid -> act [yes]',
+      'must(Step("first")) && order.Paid -> End [no]',
+      'act -> End',
+    ])
+  })
+})
+
+describe('GoParser an else that only continues or breaks, switch and select (DV-54, DV-55)', () => {
+  it('sends "no" back to the loop from an else with only continue', () => {
+    const graph = parseEntry('go_else_jump.go', 'elseContinue')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range job.Items', 'item.Ready', 'run', 'after', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range job.Items',
+      'loop: _, item := range job.Items -> item.Ready',
+      'loop: _, item := range job.Items -> End [done]',
+      'item.Ready -> run [yes]',
+      'item.Ready -> loop: _, item := range job.Items [no]',
+      'run -> after',
+      'after -> loop: _, item := range job.Items [next]',
+    ])
+  })
+
+  it('sends "no" to what follows the loop from an else with only break', () => {
+    const graph = parseEntry('go_else_jump.go', 'elseBreak')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range job.Items', 'item.Ready', 'run', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range job.Items',
+      'loop: _, item := range job.Items -> item.Ready',
+      'loop: _, item := range job.Items -> finish [done]',
+      'item.Ready -> run [yes]',
+      'item.Ready -> finish [no]',
+      'run -> loop: _, item := range job.Items [next]',
+      'finish -> End',
+    ])
+  })
+
+  it('keeps a break in a switch case in the switch, and a default that continues goes back to the loop', () => {
+    const graph = parseEntry('go_else_jump.go', 'switchInLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range job.Items', 'item.Kind == "a"', 'do-a', 'item.Kind == "b"', 'do-b', 'after-switch', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range job.Items',
+      'loop: _, item := range job.Items -> item.Kind == "a"',
+      'loop: _, item := range job.Items -> End [done]',
+      'item.Kind == "a" -> do-a [yes]',
+      'item.Kind == "a" -> item.Kind == "b" [no]',
+      'do-a -> after-switch',
+      'item.Kind == "b" -> do-b [yes]',
+      'item.Kind == "b" -> loop: _, item := range job.Items [no]',
+      'do-b -> after-switch',
+      'after-switch -> loop: _, item := range job.Items [next]',
+    ])
+  })
+
+  it('draws each select case as a condition', () => {
+    const graph = parseEntry('go_else_jump.go', 'selectCases')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', '<-job.Done', 'done', '<-job.Tick', 'tick', 'idle', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> <-job.Done',
+      '<-job.Done -> done [yes]',
+      '<-job.Done -> <-job.Tick [no]',
+      'done -> finish',
+      '<-job.Tick -> tick [yes]',
+      '<-job.Tick -> idle [no]',
+      'tick -> finish',
+      'idle -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('keeps a break in a select case in the select', () => {
+    const graph = parseEntry('go_else_jump.go', 'selectInLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: range job.Items', '<-job.Done', 'done', '<-job.Tick', 'tick', 'after-select', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: range job.Items',
+      'loop: range job.Items -> <-job.Done',
+      'loop: range job.Items -> End [done]',
+      '<-job.Done -> done [yes]',
+      '<-job.Done -> <-job.Tick [no]',
+      'done -> after-select',
+      '<-job.Tick -> tick [yes]',
+      '<-job.Tick -> after-select [no]',
+      'tick -> after-select',
+      'after-select -> loop: range job.Items [next]',
+    ])
+  })
+})
+
+describe('GoParser if initializers and multi-line headers (DV-57)', () => {
+  it('reads the condition after an initializer', () => {
+    const graph = parseEntry('go_if_header.go', 'initializer')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'ok', 'known', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> ok',
+      'ok -> known [yes]',
+      'ok -> End [no]',
+      'known -> End',
+    ])
+  })
+
+  it('reads an if condition written over two lines', () => {
+    const graph = parseEntry('go_if_header.go', 'multiLine')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.A && order.B', 'both', 'order.C || order.D', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.A && order.B',
+      'order.A && order.B -> both [yes]',
+      'order.A && order.B -> order.C || order.D [no]',
+      'both -> order.C || order.D',
+      'order.C || order.D -> End [yes]',
+      'order.C || order.D -> finish [no]',
+      'finish -> End',
+    ])
+  })
+
+  it('draws no decision for error handling, in a multi-line header too', () => {
+    const graph = parseEntry('go_if_header.go', 'errorHandling')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'first', 'second', 'third', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> first',
+      'first -> second',
+      'second -> third',
+      'third -> End',
+    ])
+  })
+})
+
+describe('GoParser branches and futures added in a loop (DV-58)', () => {
+  it('draws branches appended in a loop as a dynamic branch', () => {
+    const graph = parseEntry('go_appended_in_loop.go', 'branchesInLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'fan-out', 'finish', 'End'])
+    assert.deepEqual(graph.nodes.find((node) => node.label === 'fan-out')!.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((node) => node.label) })), [
+      { name: 'prepare', dynamic: false, nodes: ['prepare-step'] },
+      { name: 'handle-?', dynamic: true, nodes: ['handle'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> fan-out',
+      'fan-out -> prepare-step [prepare]',
+      'prepare-step -> finish',
+      'fan-out -> handle [handle-?]',
+      'handle -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws futures appended in a loop as a dynamic member of the combinator', () => {
+    const graph = parseEntry('go_appended_in_loop.go', 'futuresInLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'gather', 'finish', 'End'])
+    assert.deepEqual(graph.nodes.find((node) => node.label === 'gather')!.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((node) => node.label) })), [
+      { name: 'fetch', dynamic: true, nodes: ['fetch'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> gather',
+      'gather -> fetch',
+      'fetch -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws a future started inside the append as a dynamic member and leaves the rest of the loop', () => {
+    const graph = parseEntry('go_appended_in_loop.go', 'futuresStartedInAppend')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, id := range job.IDs', 'log', 'first', 'End'])
+    assert.deepEqual(graph.nodes.find((node) => node.label === 'first')!.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((node) => node.label) })), [
+      { name: 'audit', dynamic: true, nodes: ['audit'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, id := range job.IDs',
+      'loop: _, id := range job.IDs -> log',
+      'loop: _, id := range job.IDs -> first [done]',
+      'log -> loop: _, id := range job.IDs [next]',
+      'first -> audit',
+      'audit -> End',
+    ])
+  })
+})
+
+describe('GoParser loops on one line and ForEach callbacks (DV-62)', () => {
+  it('draws a loop written on one line', () => {
+    const graph = parseEntry('go_loop_forms.go', 'oneLine')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: _, item := range job.Items', 'each', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: _, item := range job.Items',
+      'loop: _, item := range job.Items -> each',
+      'loop: _, item := range job.Items -> finish [done]',
+      'each -> loop: _, item := range job.Items [next]',
+      'finish -> End',
+    ])
+  })
+
+  it('draws a ForEach callback as a loop, and a return in it as the next item', () => {
+    const graph = parseEntry('go_loop_forms.go', 'forEachCallback')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'loop: ForEach job.Items', 'item == ""', 'each', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> loop: ForEach job.Items',
+      'loop: ForEach job.Items -> item == ""',
+      'loop: ForEach job.Items -> finish [done]',
+      'item == "" -> loop: ForEach job.Items [yes]',
+      'item == "" -> each [no]',
+      'each -> loop: ForEach job.Items [next]',
+      'finish -> End',
+    ])
   })
 })

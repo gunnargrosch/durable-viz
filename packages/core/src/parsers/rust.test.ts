@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { RustParser } from './rust.js'
 
@@ -600,11 +600,12 @@ describe('RustParser combinators', () => {
     assert.deepEqual(flagged, ['join!', 'started together'])
   })
 
-  it('keeps a combinator without branches when its list is filled by a loop', () => {
+  it('draws a list filled by a loop as one dynamic branch (DV-58)', () => {
     const restockAll = combinator('restock-all')
     assert.equal(restockAll.kind, 'promiseAll')
-    assert.equal(restockAll.branches, undefined)
-    assert.ok(graph.nodes.some((n) => n.label === 'restock'))
+    assert.deepEqual(restockAll.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [['restock', true, ['restock']]])
+    assert.equal(graph.nodes.filter((n) => n.label === 'restock').length, 0)
+    assert.ok(!graph.nodes.some((n) => n.kind === 'loop'))
   })
 
   it('leaves out only the member it cannot resolve', () => {
@@ -872,11 +873,13 @@ describe('RustParser operations started together (DV-3)', () => {
     assert.equal(graph.nodes.filter((n) => n.label === 'extra').length, 1)
   })
 
-  it('draws an operation between the starts and the awaits in sequence after the group', () => {
+  it('draws an operation between the starts and the awaits as one more branch (DV-50)', () => {
     const node = groups[2]
-    assert.deepEqual(branchNames(node), ['ship', 'notify'])
-    const top = graph.nodes.map((n) => n.id)
-    assert.equal(labelOf(top[top.indexOf(node.id) + 1]), 'meanwhile')
+    assert.deepEqual(branchNames(node), ['ship', 'notify', 'meanwhile'])
+    assert.deepEqual(node.branches?.[2].nodes.map((n) => n.label), ['meanwhile'])
+    const top = graph.nodes.map((n) => n.label)
+    assert.ok(!top.includes('meanwhile'))
+    assert.equal(labelOf(graph.nodes[graph.nodes.indexOf(node) + 1].id), 'fulfil')
   })
 
   it('draws a started together group inside a child context', () => {
@@ -928,9 +931,10 @@ describe('RustParser operations started together (DV-3)', () => {
       `${id('join!')}>${id('right')}`,
       `${id('right')}>${third}`,
       `${third}>${id('ship')}`,
-      `${id('ship')}>${id('meanwhile')}`,
+      `${id('ship')}>${id('fulfil')}`,
       `${third}>${id('notify')}`,
-      `${id('notify')}>${id('meanwhile')}`,
+      `${id('notify')}>${id('fulfil')}`,
+      `${third}>${id('meanwhile')}`,
       `${id('meanwhile')}>${id('fulfil')}`,
       `${id('fulfil')}>${id('maybe-a')}`,
       `${id('maybe-a')}>${id('maybe-b')}`,
@@ -958,5 +962,390 @@ describe('RustParser a guard between operations started together (DV-3)', () => 
     const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
     assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
     assert.equal(graph.nodes[2].kind, 'condition')
+  })
+})
+
+/** Like `edgeLines`, with a number after a label that more than one node has (`pack#1`, `pack#2`). */
+function edgeNames(graph: ReturnType<RustParser['parseFile']>): string[] {
+  const all: { id: string; label: string }[] = []
+  const collect = (list: typeof graph.nodes): void => {
+    for (const node of list) {
+      all.push(node)
+      for (const branch of node.branches ?? []) collect(branch.nodes)
+    }
+  }
+  collect(graph.nodes)
+  const names = new Map<string, string>()
+  const seen = new Map<string, number>()
+  for (const node of all) {
+    const count = all.filter((other) => other.label === node.label).length
+    const index = (seen.get(node.label) ?? 0) + 1
+    seen.set(node.label, index)
+    names.set(node.id, count > 1 ? `${node.label}#${index}` : node.label)
+  }
+  return graph.edges.map((edge) => `${names.get(edge.from)} -> ${names.get(edge.to)}${edge.label ? ` [${edge.label}]` : ''}${edge.style === 'back' ? ' (back)' : ''}`)
+}
+
+describe('RustParser labeled continue and break (DV-52)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_labeled_jumps.rs'))
+
+  it('draws the guards and the branch that jump to the outer loop', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), [
+      'Start', 'loop: record in &batch.records', 'open-record', 'loop: part in &record.parts', 'part.corrupt', 'part.last',
+      'part.flagged', 'report-part', 'upload-part', 'close-record', 'finish', 'End',
+    ])
+  })
+
+  it('sends continue \'records to the outer loop, break \'records to what follows it, and leaves the inner loop done edge alone', () => {
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> loop: record in &batch.records',
+      'loop: record in &batch.records -> open-record',
+      'loop: record in &batch.records -> finish [done]',
+      'open-record -> loop: part in &record.parts',
+      'loop: part in &record.parts -> part.corrupt',
+      'loop: part in &record.parts -> close-record [done]',
+      'part.corrupt -> loop: record in &batch.records [yes] (back)',
+      'part.corrupt -> part.last [no]',
+      'part.last -> finish [yes]',
+      'part.last -> part.flagged [no]',
+      'part.flagged -> report-part [yes]',
+      'part.flagged -> upload-part [no]',
+      'report-part -> loop: record in &batch.records [next] (back)',
+      'upload-part -> loop: part in &record.parts [next] (back)',
+      'close-record -> loop: record in &batch.records [next] (back)',
+      'finish -> End',
+    ])
+    const back = graph.edges.filter((edge) => edge.style === 'back').length
+    assert.equal(back, 4)
+  })
+
+  it('draws a labeled jump from a match arm, in a bare loop with labels', () => {
+    const arms = parser.parseFile(resolve(fixturesDir, 'rust_match_labeled.rs'))
+    assert.deepEqual(edgeNames(arms), [
+      'Start -> loop',
+      'loop -> loop: row in &ev.rows',
+      'loop -> finish [done]',
+      'loop: row in &ev.rows -> loop: cell in &row.cells',
+      'loop: row in &ev.rows -> ev.done [done]',
+      'loop: cell in &row.cells -> cell.kind is Kind::Skip',
+      'loop: cell in &row.cells -> store-row [done]',
+      'cell.kind is Kind::Skip -> loop: row in &ev.rows [yes] (back)',
+      'cell.kind is Kind::Skip -> cell.kind is Kind::Stop [no]',
+      'cell.kind is Kind::Stop -> finish [yes]',
+      'cell.kind is Kind::Stop -> cell.kind is Kind::Retry [no]',
+      'cell.kind is Kind::Retry -> requeue [yes]',
+      'cell.kind is Kind::Retry -> store-cell [no]',
+      'requeue -> loop [next] (back)',
+      'store-cell -> loop: cell in &row.cells [next] (back)',
+      'store-row -> loop: row in &ev.rows [next] (back)',
+      'ev.done -> finish [yes]',
+      'ev.done -> next-page [no]',
+      'next-page -> loop [next] (back)',
+      'finish -> End',
+    ])
+  })
+
+  it('keeps a jump to the innermost loop, labeled or not, as it was', () => {
+    const jumps = parser.parseFile(resolve(fixturesDir, 'rust_loop_jump_branch.rs'))
+    assert.ok(edgeLines(jumps).includes('part.empty -> loop: part in &record.parts [yes]'))
+  })
+})
+
+describe('RustParser a branch that ends with return or continue (DV-48, DV-54)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_branch_ends.rs'))
+
+  it('draws each way out of a branch that ends with an if, a loop, then return or continue', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), [
+      'Start', 'loop: record in &batch.records', 'record.kind == "skip"', 'record.audited', 'audit-skipped', 'record.ready', 'process', 'index',
+      'batch.dry_run', 'loop: row in &batch.rows', 'preview', 'batch.partial', 'batch.notify', 'notify', 'finish', 'End',
+    ])
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> loop: record in &batch.records',
+      'loop: record in &batch.records -> record.kind == "skip"',
+      'loop: record in &batch.records -> batch.dry_run [done]',
+      'record.kind == "skip" -> record.audited [yes]',
+      'record.kind == "skip" -> record.ready [no]',
+      'record.audited -> audit-skipped [yes]',
+      'record.audited -> loop: record in &batch.records [no] (back)',
+      'audit-skipped -> loop: record in &batch.records [next] (back)',
+      'record.ready -> process [yes]',
+      'record.ready -> loop: record in &batch.records [no] (back)',
+      'process -> index',
+      'index -> loop: record in &batch.records [next] (back)',
+      'batch.dry_run -> loop: row in &batch.rows [yes]',
+      'batch.dry_run -> batch.partial [no]',
+      'loop: row in &batch.rows -> preview',
+      'loop: row in &batch.rows -> End [done]',
+      'preview -> loop: row in &batch.rows [next] (back)',
+      'batch.partial -> batch.notify [yes]',
+      'batch.partial -> finish [no]',
+      'batch.notify -> notify [yes]',
+      'batch.notify -> End [no]',
+      'notify -> End',
+      'finish -> End',
+    ])
+  })
+
+  it('goes back to the loop from an else that only continues', () => {
+    assert.ok(edgeNames(graph).includes('record.ready -> loop: record in &batch.records [no] (back)'))
+    assert.ok(!edgeNames(graph).includes('record.ready -> End [no]'))
+  })
+})
+
+describe('RustParser an operation on the right of && or || (DV-53)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_short_circuit.rs'))
+
+  it('draws the operation after a condition on the left', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), [
+      'Start', 'start', 'event.auto_approve', 'check-policy', 'not (event.cached.is_some())', 'fetch-fresh',
+      'event.vip', 'check-vip', 'event.vip && check-vip', 'perk', 'total', 'finish', 'End',
+    ])
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> start',
+      'start -> event.auto_approve',
+      'event.auto_approve -> check-policy [yes]',
+      'event.auto_approve -> not (event.cached.is_some()) [no]',
+      'check-policy -> not (event.cached.is_some())',
+      'not (event.cached.is_some()) -> fetch-fresh [yes]',
+      'not (event.cached.is_some()) -> event.vip [no]',
+      'fetch-fresh -> event.vip',
+      'event.vip -> check-vip [yes]',
+      'event.vip -> event.vip && check-vip [no]',
+      'check-vip -> event.vip && check-vip',
+      'event.vip && check-vip -> perk [yes]',
+      'event.vip && check-vip -> total [no]',
+      'perk -> total',
+      'total -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws no condition for a closure with no parameters or a reference', () => {
+    assert.ok(!graph.nodes.some((n) => n.label.includes('compensate') || n.label.includes('total >')))
+    assert.equal(graph.nodes.filter((n) => n.kind === 'condition').length, 4)
+  })
+})
+
+describe('RustParser helper functions and match arms (DV-56)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_helper_functions.rs'))
+
+  it('draws a helper where it is called, and the helpers that match arms call', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), [
+      'Start', 'validate', 'reserve', 'capture',
+      'order.kind is Kind::Physical', 'pack', 'pickup-window',
+      'order.kind is Kind::Digital', 'send-link',
+      'order.kind is Kind::Gift', 'wrap', 'pack', 'pickup-window',
+      'record', 'finish', 'End',
+    ])
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> validate',
+      'validate -> reserve',
+      'reserve -> capture',
+      'capture -> order.kind is Kind::Physical',
+      'order.kind is Kind::Physical -> pack#1 [yes]',
+      'order.kind is Kind::Physical -> order.kind is Kind::Digital [no]',
+      'pack#1 -> pickup-window#1',
+      'pickup-window#1 -> record',
+      'order.kind is Kind::Digital -> send-link [yes]',
+      'order.kind is Kind::Digital -> order.kind is Kind::Gift [no]',
+      'send-link -> record',
+      'order.kind is Kind::Gift -> wrap [yes]',
+      'order.kind is Kind::Gift -> record [no]',
+      'wrap -> pack#2',
+      'pack#2 -> pickup-window#2',
+      'pickup-window#2 -> record',
+      'record -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('reads a helper once each time it is called, and stops a helper that calls itself', () => {
+    assert.equal(graph.nodes.filter((n) => n.label === 'pack').length, 2)
+    assert.equal(graph.nodes.filter((n) => n.label === 'record').length, 1)
+  })
+
+  it('reads a return inside a helper as the end of the helper, not of the run', () => {
+    const reserve = graph.nodes.find((n) => n.label === 'reserve')
+    assert.equal(reserve?.exits, undefined)
+    assert.ok(graph.nodes.some((n) => n.label === 'capture'))
+    assert.ok(!edgeNames(graph).some((edge) => edge.endsWith('-> End') && !edge.startsWith('finish')))
+  })
+
+  it('follows a helper inside a child context in the SDK example', () => {
+    const example = resolve(import.meta.dirname, '../../../..', '.sweep/sources/aws-durable-execution-sdk-rust/examples/coordination/child_fanout/src/main.rs')
+    if (!existsSync(example)) return
+    const fanout = parser.parseFile(example)
+    const conditions: string[] = []
+    const steps: string[] = []
+    const visit = (list: typeof fanout.nodes): void => {
+      for (const node of list) {
+        if (node.kind === 'condition') conditions.push(node.label)
+        if (node.kind === 'step') steps.push(node.label)
+        visit(node.children ?? [])
+        for (const branch of node.branches ?? []) visit(branch.nodes)
+      }
+    }
+    visit(fanout.nodes)
+    assert.equal(conditions.length, 3)
+    assert.deepEqual(steps, ['reserve-stock', 'schedule-shipment', 'issue-license', 'deliver-download', 'activate-plan', 'provision-entitlements', 'schedule-renewal'])
+  })
+})
+
+describe('RustParser branches and members added in a loop (DV-58)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_loop_lists.rs'))
+  const find = (label: string) => graph.nodes.find((n) => n.label === label)
+
+  it('draws the members a loop pushes as one dynamic branch, and takes the loop out of the sequence', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'restock-all', 'first-hold', 'regions', 'shards', 'finish', 'End'])
+    assert.deepEqual(find('restock-all')?.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [['restock', true, ['restock']]])
+    assert.deepEqual(find('first-hold')?.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [['hold', true, ['hold']]])
+  })
+
+  it('draws a branch added to a set or a list in a loop as dynamic, and one added outside it as fixed', () => {
+    assert.deepEqual(find('regions')?.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [
+      ['per-region', true, ['sync-region']],
+      ['summary', false, ['summarize']],
+    ])
+    assert.deepEqual(find('shards')?.branches?.map((b) => [b.name, b.dynamic, b.nodes.map((n) => n.label)]), [['per-shard', true, ['compact']]])
+  })
+
+  it('wires the edges through the branches', () => {
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> restock-all',
+      'restock-all -> restock',
+      'restock -> first-hold',
+      'first-hold -> hold',
+      'hold -> regions',
+      'regions -> sync-region [per-region]',
+      'sync-region -> shards',
+      'regions -> summarize [summary]',
+      'summarize -> shards',
+      'shards -> compact [per-shard]',
+      'compact -> finish',
+      'finish -> End',
+    ])
+  })
+})
+
+describe('RustParser loops on one line, with a long header, or as for_each (DV-62)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_loop_forms.rs'))
+
+  it('draws each as a loop over its body', () => {
+    assert.deepEqual(graph.nodes.map((n) => [n.label, n.bodyCount]).filter(([, count]) => count !== undefined), [
+      ['loop: item in &event.items', 1],
+      ['loop: item in event.items.iter().filter(|item| item.active)', 1],
+      ['loop: entry in &event.items', 1],
+      ['loop: job in event.jobs.iter()', 1],
+    ])
+    assert.deepEqual(graph.nodes.filter((n) => n.kind === 'step').map((n) => n.label), ['one-line', 'filtered', 'each', 'each-concurrent', 'finish'])
+  })
+
+  it('wires the loops one after another, and reads a return in a for_each closure as the next item', () => {
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> loop: item in &event.items',
+      'loop: item in &event.items -> one-line',
+      'loop: item in &event.items -> loop: item in event.items.iter().filter(|item| item.active) [done]',
+      'one-line -> loop: item in &event.items [next] (back)',
+      'loop: item in event.items.iter().filter(|item| item.active) -> filtered',
+      'loop: item in event.items.iter().filter(|item| item.active) -> loop: entry in &event.items [done]',
+      'filtered -> loop: item in event.items.iter().filter(|item| item.active) [next] (back)',
+      'loop: entry in &event.items -> each',
+      'loop: entry in &event.items -> loop: job in event.jobs.iter() [done]',
+      'each -> loop: entry in &event.items [next] (back)',
+      'loop: job in event.jobs.iter() -> each-concurrent',
+      'loop: job in event.jobs.iter() -> finish [done]',
+      'each-concurrent -> loop: job in event.jobs.iter() [next] (back)',
+      'finish -> End',
+    ])
+  })
+})
+
+describe('RustParser operations whose spans overlap (DV-50)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_started_overlap.rs'))
+  const groups = graph.nodes.filter((n) => n.startedTogether)
+  const branchSteps = (node: { branches?: { nodes: { label: string }[] }[] }) => (node.branches ?? []).map((b) => b.nodes.map((n) => n.label))
+
+  it('groups operations that overlap through another member', () => {
+    assert.deepEqual(branchSteps(groups[0]), [['a'], ['b'], ['c']])
+  })
+
+  it('leaves operations awaited before the next one starts as plain nodes', () => {
+    assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'started together', 'd', 'e', 'started together', 'started together', 'h_ready()', 'optional', 'finish', 'End'])
+  })
+
+  it('draws the operations between the starts and the awaits as one more branch, named after the first', () => {
+    assert.deepEqual(branchSteps(groups[1]), [['f'], ['g'], ['between-1', 'between-2']])
+    assert.deepEqual(groups[1].branches?.map((b) => b.name), ['f', 'g', 'between-1'])
+  })
+
+  it('leaves a condition after the starts, and what it guards, after the group', () => {
+    assert.deepEqual(branchSteps(groups[2]), [['h'], ['i']])
+  })
+
+  it('wires the edges through each group', () => {
+    assert.deepEqual(edgeNames(graph), [
+      'Start -> started together#1',
+      'started together#1 -> a',
+      'a -> d',
+      'started together#1 -> b',
+      'b -> d',
+      'started together#1 -> c',
+      'c -> d',
+      'd -> e',
+      'e -> started together#2',
+      'started together#2 -> f',
+      'f -> started together#3',
+      'started together#2 -> g',
+      'g -> started together#3',
+      'started together#2 -> between-1',
+      'between-1 -> between-2',
+      'between-2 -> started together#3',
+      'started together#3 -> h',
+      'h -> h_ready()',
+      'started together#3 -> i',
+      'i -> h_ready()',
+      'h_ready() -> optional [yes]',
+      'h_ready() -> finish [no]',
+      'optional -> finish',
+      'finish -> End',
+    ])
+  })
+})
+
+describe('RustParser a default retry strategy that pauses (DV-61)', () => {
+  const marks = (file: string) => {
+    const graph = parser.parseFile(resolve(fixturesDir, file))
+    const found: [string, boolean | undefined][] = []
+    const visit = (list: typeof graph.nodes): void => {
+      for (const node of list) {
+        if (node.kind === 'step' || node.kind === 'waitForCallback') found.push([node.label, node.pauses])
+        visit(node.children ?? [])
+        for (const branch of node.branches ?? []) visit(branch.nodes)
+      }
+    }
+    visit(graph.nodes)
+    return found
+  }
+
+  it('marks the steps and submitters that set no strategy of their own, and the ones whose own strategy pauses', () => {
+    assert.deepEqual(marks('rust_default_retry_pauses.rs'), [
+      ['inherits', true],
+      ['own-calm', undefined],
+      ['own-pausing', true],
+      ['approval', true],
+      ['own-submitter', undefined],
+      ['in-block', true],
+    ])
+  })
+
+  it('marks no step when the default does not pause, and not a with_retry block', () => {
+    assert.deepEqual(marks('rust_default_retry_calm.rs'), [['inherits', undefined]])
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_default_retry_pauses.rs'))
+    assert.equal(graph.nodes.find((n) => n.kind === 'withRetry')?.pauses, undefined)
+  })
+
+  it('reads a pausing strategy kept in a fn', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_default_retry_pauses.rs'))
+    assert.equal(graph.nodes.find((n) => n.label === 'own-pausing')?.pauses, true)
   })
 })

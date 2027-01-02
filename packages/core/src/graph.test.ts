@@ -362,3 +362,62 @@ describe('branch ends and thrown errors (DV-47, DV-48, DV-49)', () => {
     assert.deepEqual(out.slice(open + 1, open + 5), ['guard{"guard"}', 'try_error(on error)', 'guard ~~~ try_error', 'end'])
   })
 })
+
+describe('labeled jumps, a throwing else and rejoins past a returning clause (DV-52, DV-47, DV-48)', () => {
+  const sorted = (nodes: WorkflowNode[]) => describeEdges(buildEdges(nodes)).sort()
+
+  it('should send a labeled continue to the outer loop', () => {
+    const guard = makeNode('guard', 'condition', { thenExits: true, loopJump: 'continue', jumpDepth: 1 })
+    const nodes = [start, loopNode('outer', 4), makeNode('a'), loopNode('inner', 2), guard, makeNode('b'), end]
+    assert.ok(sorted(nodes).includes('guard>outer:yes~back'))
+  })
+
+  it('should send a labeled break past the outer loop', () => {
+    const guard = makeNode('guard', 'condition', { thenExits: true, loopJump: 'break', jumpDepth: 1 })
+    const nodes = [start, loopNode('outer', 3), loopNode('inner', 2), guard, makeNode('b'), makeNode('after'), end]
+    assert.ok(sorted(nodes).includes('guard>after:yes'))
+  })
+
+  it('should send an else with only a throw inside a try to the catch', () => {
+    const cond = makeNode('cond', 'condition', { thenCount: 1, elseReturns: true, elseThrows: true })
+    const nodes = [start, makeNode('try', 'try', { label: 'try', bodyCount: 2, catches: [{ label: 'error', count: 1 }] }), cond, makeNode('a'), makeNode('c'), makeNode('after'), end]
+    assert.ok(sorted(nodes).includes('cond>try:no'))
+  })
+
+  it('should rejoin the first clause after the chain when a later clause returns', () => {
+    const a = makeNode('a', 'condition', { thenCount: 1, thenSkip: 2 })
+    const b = makeNode('b', 'condition', { thenCount: 1, thenReturns: true })
+    const nodes = [start, a, makeNode('x'), b, makeNode('y'), makeNode('tail'), end]
+    const edges = sorted(nodes)
+    assert.ok(edges.includes('x>tail'))
+    assert.ok(edges.includes('y>end'))
+  })
+})
+
+describe('finally on every path (DV-60)', () => {
+  it('should send a return in a catch through the finally, then to End', () => {
+    const nodes = [start, makeNode('try', 'try', { label: 'try', bodyCount: 1, catches: [{ label: 'error', count: 1 }], finallyCount: 1 }), makeNode('a'), makeNode('c', 'step', { exits: true }), makeNode('fin'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.deepEqual(edges, ['a>fin', 'after>end', 'c>fin', 'fin>after', 'fin>end', 'start>try', 'try>a', 'try>c:error'].sort())
+  })
+})
+
+describe('finally after an empty catch that returns (DV-60)', () => {
+  it('should send the catch through the finally', () => {
+    const nodes = [start, makeNode('try', 'try', { label: 'try', bodyCount: 1, catches: [{ label: 'error', count: 0, exits: true }], finallyCount: 1 }), makeNode('a'), makeNode('fin'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.ok(edges.includes('try>fin:error'))
+    assert.ok(edges.includes('fin>end'))
+    assert.ok(edges.includes('fin>after'))
+  })
+})
+
+describe('a throw in a try with only a finally (DV-60)', () => {
+  it('should go through the finally to End', () => {
+    const guard = makeNode('guard', 'condition', { thenExits: true, throws: true })
+    const nodes = [start, makeNode('try', 'try', { label: 'try', bodyCount: 2, catches: [], finallyCount: 1 }), guard, makeNode('a'), makeNode('fin'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.ok(edges.includes('guard>fin:yes'))
+    assert.ok(edges.includes('fin>end'))
+  })
+})

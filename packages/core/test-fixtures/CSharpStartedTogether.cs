@@ -84,6 +84,17 @@ public class Function
         var ping = ctx.StepAsync(async (_, _) => await PingAsync(order), name: "ping");
         var pong = ctx.StepAsync(async (_, _) => await PongAsync(order), name: "pong");
 
+        // Work between the starts and the last await runs with the group: one more branch, in order
+        var scanA = ctx.StepAsync(async (_, _) => await ScanAAsync(order), name: "scan-a");
+        var scanB = ctx.StepAsync(async (_, _) => await ScanBAsync(order), name: "scan-b");
+        await ctx.StepAsync(async (_, _) => await LogScanAsync(order), name: "log-scan");
+        if (order.Express)
+        {
+            await ctx.WaitAsync(TimeSpan.FromSeconds(5), name: "express-pause");
+        }
+        await scanA;
+        await scanB;
+
         return new OrderResult();
     }
 }

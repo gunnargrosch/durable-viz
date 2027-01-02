@@ -84,6 +84,56 @@ func inBetween(ctx durable.Context, order Order) (any, error) {
 	return nil, nil
 }
 
+// The spans of a and c do not overlap, but both overlap b's, so all three run together (DV-50).
+func overlapThroughMember(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "first", func(sc durable.StepContext) (int, error) { return 1, nil })
+	b := durable.StepAsync(ctx, "second", func(sc durable.StepContext) (int, error) { return 2, nil })
+	_, _ = a.Result(ctx)
+	c := durable.StepAsync(ctx, "third", func(sc durable.StepContext) (int, error) { return 3, nil })
+	_, _ = b.Result(ctx)
+	_, _ = c.Result(ctx)
+	_, _ = durable.Step(ctx, "after", func(sc durable.StepContext) (int, error) { return 0, nil })
+	return nil, nil
+}
+
+// Each one is awaited before the next is started: no two run together.
+func oneAtATime(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "first", func(sc durable.StepContext) (int, error) { return 1, nil })
+	_, _ = a.Result(ctx)
+	b := durable.StepAsync(ctx, "second", func(sc durable.StepContext) (int, error) { return 2, nil })
+	_, _ = b.Result(ctx)
+	return nil, nil
+}
+
+// Two groups, one after the other: the second starts after the first is awaited.
+func twoGroups(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "a", func(sc durable.StepContext) (int, error) { return 1, nil })
+	b := durable.StepAsync(ctx, "b", func(sc durable.StepContext) (int, error) { return 2, nil })
+	_, _ = a.Result(ctx)
+	_, _ = b.Result(ctx)
+	c := durable.StepAsync(ctx, "c", func(sc durable.StepContext) (int, error) { return 3, nil })
+	d := durable.StepAsync(ctx, "d", func(sc durable.StepContext) (int, error) { return 4, nil })
+	_, _ = c.Result(ctx)
+	_, _ = d.Result(ctx)
+	return nil, nil
+}
+
+// Work between the starts and the last await: two steps, a wait and a condition with a step in it.
+func meanwhile(ctx durable.Context, order Order) (any, error) {
+	a := durable.StepAsync(ctx, "left", func(sc durable.StepContext) (int, error) { return 1, nil })
+	_, _ = durable.Step(ctx, "prepare", func(sc durable.StepContext) (int, error) { return 0, nil })
+	b := durable.StepAsync(ctx, "right", func(sc durable.StepContext) (int, error) { return 2, nil })
+	_ = durable.Wait(ctx, "pause", time.Second)
+	if order.Mode == "fast" {
+		_, _ = durable.Step(ctx, "rush", func(sc durable.StepContext) (int, error) { return 0, nil })
+	}
+	_, _ = a.Result(ctx)
+	_, _ = durable.Step(ctx, "between-awaits", func(sc durable.StepContext) (int, error) { return 0, nil })
+	_, _ = b.Result(ctx)
+	_, _ = durable.Step(ctx, "after", func(sc durable.StepContext) (int, error) { return 0, nil })
+	return nil, nil
+}
+
 // A group inside a child context, and another in an if branch.
 func nested(ctx durable.Context, order Order) (any, error) {
 	_, _ = durable.RunInChildContext(ctx, "outer", func(c durable.Context) (int, error) {

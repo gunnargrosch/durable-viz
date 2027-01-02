@@ -85,6 +85,13 @@ export interface WorkflowNode {
   throws?: boolean
   /** For condition nodes, a `continue` or `break` that the "no" side ends with, when it has no durable work (DV-48). */
   elseJump?: 'continue' | 'break'
+  /** For condition nodes, whether the "no" side with no durable work ends with a `throw`, which an enclosing try catches (DV-47). */
+  elseThrows?: boolean
+  /**
+   * For a labeled `continue` or `break` of an outer loop (DV-52): how many loops out the jump goes,
+   * 0 for the innermost. It applies to `loopJump`, `elseJump` and `doneJump` on this node.
+   */
+  jumpDepth?: number
   /** For loop nodes, whether the run ends when the loop is done (the branch it closes returns or throws, DV-48). */
   doneExits?: boolean
   /** For loop nodes, a `continue` or `break` of an outer loop that follows the loop when it's done (DV-48). */
@@ -95,6 +102,12 @@ export interface WorkflowNode {
    * block, outside its group (DV-49).
    */
   elseCount?: number
+  /**
+   * For try nodes, how many flat nodes after the catch clauses are the `finally` block. They run on
+   * every path: a return or throw in the block or a catch goes through them before it ends the run
+   * (DV-60). Without it, `finally` nodes are plain nodes after the try.
+   */
+  finallyCount?: number
   /**
    * A `continue` or `break` of the innermost loop around this node, set together with
    * `thenExits` (a guard such as `if (skip) continue`, whose "yes" jumps) or with `exits` (the
@@ -221,6 +234,8 @@ export interface TryCatch {
   loopJump?: 'continue' | 'break'
   /** For a clause with no durable work that ends the run, whether it rethrows, so an enclosing try catches it (DV-47). */
   throws?: boolean
+  /** For a clause with no durable work that continues or breaks an outer loop, how many loops out (DV-52). */
+  jumpDepth?: number
   /** Source line of the clause. */
   sourceLine?: number
 }
@@ -232,8 +247,9 @@ export interface TryCatch {
  * ends when it's done, and a condition or try is marked through each of its clauses. `throws` says
  * the list ends with a `throw`, which an enclosing try catches.
  */
-export function markRangeEnd(list: WorkflowNode[], end: 'exit' | 'continue' | 'break', throws = false): void {
+export function markRangeEnd(list: WorkflowNode[], end: 'exit' | 'continue' | 'break', throws = false, depth = 0): void {
   if (list.length === 0) return
+  const deep = (target: { jumpDepth?: number }) => { if (end !== 'exit' && depth > 0) target.jumpDepth = depth }
   // The units of the list, as [start, end] index pairs.
   const units: Array<[number, number]> = []
   for (let i = 0; i < list.length;) {
@@ -247,36 +263,43 @@ export function markRangeEnd(list: WorkflowNode[], end: 'exit' | 'continue' | 'b
     target.exits = true
     if (end !== 'exit') target.loopJump = end
     if (throws) target.throws = true
+    deep(target)
+  }
+  const markElse = (condition: WorkflowNode) => {
+    if (end === 'exit') condition.elseReturns = true
+    else condition.elseJump = end
+    if (throws) condition.elseThrows = true
+    deep(condition)
   }
   if (node.kind === 'loop') {
     if (end === 'exit') node.doneExits = true
     else node.doneJump = end
     if (throws) node.throws = true
+    deep(node)
   } else if (node.kind === 'condition' && node.thenExits) {
-    if (end === 'exit') node.elseReturns = true
-    else node.elseJump = end
+    markElse(node)
   } else if (node.kind === 'condition') {
     const thenEnd = head + (node.thenCount ?? 1)
-    markRangeEnd(list.slice(head + 1, thenEnd + 1), end, throws)
+    markRangeEnd(list.slice(head + 1, thenEnd + 1), end, throws, depth)
     if ((node.thenSkip ?? 0) > 0) {
       // Later elif/else clauses: each one is a unit of its own conditions and nodes. Mark the rest.
-      markRangeEnd(list.slice(thenEnd + 1, last + 1), end, throws)
-    } else if (end === 'exit') {
-      node.elseReturns = true
+      markRangeEnd(list.slice(thenEnd + 1, last + 1), end, throws, depth)
     } else {
-      node.elseJump = end
+      markElse(node)
     }
   } else if (node.kind === 'try') {
     const blockEnd = head + Math.max(node.bodyCount ?? 1, 1)
-    markRangeEnd(list.slice(head + 1, blockEnd + 1), end, throws)
+    markRangeEnd(list.slice(head + 1, blockEnd + 1), end, throws, depth)
     let start = blockEnd + 1
     for (const clause of node.catches ?? []) {
       const clauseNodes = list.slice(start, start + clause.count)
       if (clauseNodes.length > 0) {
-        if (!clauseNodes[clauseNodes.length - 1].exits) markRangeEnd(clauseNodes, end, throws)
+        if (!clauseNodes[clauseNodes.length - 1].exits) markRangeEnd(clauseNodes, end, throws, depth)
       } else if (!clause.exits && !clause.loopJump) {
         if (end === 'exit') clause.exits = true
         else clause.loopJump = end
+        if (throws) clause.throws = true
+        deep(clause)
       }
       start += clause.count
     }
@@ -487,6 +510,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   const loopEnds = new Map<number, number>()
   // The block of each try node, for errors thrown inside it (DV-47).
   const tryBlocks: Array<{ index: number; first: number; last: number }> = []
+  // The finally blocks, with the block and catch clauses they cover (DV-60).
+  const finallies: Array<{ first: number; last: number; finallyStart: number; finallyEnd: number }> = []
+  // Last finally nodes that a return or throw passes through, so they also end the run.
+  const finallyExits = new Set<number>()
 
   for (let i = 0; i < nodes.length; i++) {
     if (nodes[i].kind === 'condition' && nodes[i].thenExits) {
@@ -509,6 +536,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     } else if (nodes[i].kind === 'try') {
       // The nodes an error in the block can come from: the block, without a Python else clause.
       tryBlocks.push({ index: i, first: i + 1, last: i + Math.max(nodes[i].bodyCount ?? 1, 1) - (nodes[i].elseCount ?? 0) })
+      if ((nodes[i].finallyCount ?? 0) > 0) {
+        const clausesEnd = tryEnd(nodes, i)
+        finallies.push({ first: i, last: clausesEnd, finallyStart: clausesEnd + 1, finallyEnd: Math.min(clausesEnd + (nodes[i].finallyCount as number), nodes.length - 1) })
+      }
       // The try block and each catch clause carry on past the clauses after them, like a then-branch
       // past its elif and else clauses.
       const total = catchCount(nodes[i])
@@ -580,7 +611,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
    */
   const onward = (index: number): { target: WorkflowNode; back: boolean } | undefined => {
     const last = jumpFrom(index)
-    if (last !== index && thenTerminals.has(last) && endNode && !endsLoopInsideBranch(last)) return { target: endNode, back: false }
+    // The run ends there only when the branch that returns encloses this node. A later clause of the
+    // same chain that returns doesn't end the clause this node is in.
+    const enclosingReturn = thenRanges.some((range) => range.returns && range.end === last && range.start <= index)
+    if (last !== index && enclosingReturn && endNode && !endsLoopInsideBranch(last)) return { target: endNode, back: false }
     return flowAfter(last)
   }
 
@@ -600,8 +634,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   }
 
   /** Where a `continue` or `break` at `index` goes, or undefined outside a loop. */
-  const jumpTarget = (index: number, jump: 'continue' | 'break'): { target: WorkflowNode; back: boolean } | undefined => {
-    const loop = enclosingLoop(index)
+  const jumpTarget = (index: number, jump: 'continue' | 'break', depth = 0): { target: WorkflowNode; back: boolean } | undefined => {
+    let loop = enclosingLoop(index)
+    // A labeled jump to an outer loop climbs one enclosing loop per level (DV-52).
+    for (let level = 0; level < depth && loop >= 0; level++) loop = enclosingLoop(loop)
     if (loop < 0) return undefined
     if (jump === 'continue') return { target: nodes[loop], back: true }
     return flowAfter(loopEnds.get(loop) as number, loop) ?? (endNode ? { target: endNode, back: false } : undefined)
@@ -629,6 +665,8 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     if (from.throws) {
       let innermost: { index: number } | undefined
       for (const block of tryBlocks) {
+        // A try with only a finally catches nothing: the error goes on, through the finally (DV-60).
+        if (!(nodes[block.index].catches?.length)) continue
         if (block.first <= index && index <= block.last && (!innermost || block.index > innermost.index)) innermost = block
       }
       if (innermost) {
@@ -637,6 +675,16 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
         edges.push(edge)
         return
       }
+    }
+    // A return or throw inside a try with a finally goes through the finally first (DV-60).
+    let cover: (typeof finallies)[number] | undefined
+    for (const f of finallies) if (f.first <= index && index <= f.last && (!cover || f.first > cover.first)) cover = f
+    if (cover && nodes[cover.finallyStart]) {
+      const edge: WorkflowEdge = { from: from.id, to: nodes[cover.finallyStart].id }
+      if (label) edge.label = label
+      edges.push(edge)
+      finallyExits.add(cover.finallyEnd)
+      return
     }
     if (!endNode) return
     const edge: WorkflowEdge = { from: from.id, to: endNode.id }
@@ -675,7 +723,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // A loop that ends a branch with later clauses skips them when it's done.
       const bodyEnd = jumpFrom(loopEnds.get(i) ?? i + 1, i)
       // A loop that ends a branch that returns ends the run when it's done.
-      const doneJump = current.doneJump ? jumpTarget(i, current.doneJump) : undefined
+      const doneJump = current.doneJump ? jumpTarget(i, current.doneJump, current.jumpDepth) : undefined
       const exit = thenTerminals.has(bodyEnd) && endNode && !enclosesLoopEnd(i, bodyEnd)
         ? { target: endNode, back: false }
         : flowAfter(bodyEnd, i)
@@ -690,14 +738,14 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // Guard clause: "yes" ends the run, "no" carries on. At the end of a then-branch
       // that returns, carrying on also ends the run. A guard that continues or breaks a loop
       // jumps there instead of ending the run.
-      const jump = current.loopJump ? jumpTarget(i, current.loopJump) : undefined
-      const elseJump = current.elseJump ? jumpTarget(i, current.elseJump) : undefined
+      const jump = current.loopJump ? jumpTarget(i, current.loopJump, current.jumpDepth) : undefined
+      const elseJump = current.elseJump ? jumpTarget(i, current.elseJump, current.jumpDepth) : undefined
       if (jump) pushFlowEdge(current, jump, 'yes')
       else endFrom(current, i, 'yes')
       if (elseJump) {
         pushFlowEdge(current, elseJump, 'no')
-      } else if (current.elseReturns && endNode) {
-        edges.push({ from: current.id, to: endNode.id, label: 'no' })
+      } else if (current.elseReturns) {
+        endFrom({ ...current, throws: current.elseThrows === true }, i, 'no')
       } else if (thenTerminals.has(i) && endNode) {
         edges.push({ from: current.id, to: endNode.id, label: 'no' })
       } else {
@@ -712,11 +760,11 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       // A condition with later elif/else clauses continues into them. Otherwise it
       // may sit at the end of an enclosing branch, whose later clauses are skipped.
       const noFrom = (current.thenSkip ?? 0) > 0 ? i + thenCount : jumpFrom(i + thenCount, i)
-      const elseJump = current.elseJump ? jumpTarget(i, current.elseJump) : undefined
+      const elseJump = current.elseJump ? jumpTarget(i, current.elseJump, current.jumpDepth) : undefined
       if (elseJump) {
         pushFlowEdge(current, elseJump, 'no')
-      } else if (current.elseReturns && endNode) {
-        edges.push({ from: current.id, to: endNode.id, label: 'no' })
+      } else if (current.elseReturns) {
+        endFrom({ ...current, throws: current.elseThrows === true }, i, 'no')
       } else {
         // Only loops that enclose this condition send the "no" path back to a loop header. A loop
         // inside the then-branch is skipped along with it.
@@ -731,8 +779,8 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       for (const clause of current.catches ?? []) {
         if (clause.count > 0) {
           edges.push({ from: current.id, to: nodes[start].id, label: clause.label })
-        } else if (clause.loopJump && jumpTarget(i, clause.loopJump)) {
-          pushFlowEdge(current, jumpTarget(i, clause.loopJump), clause.label)
+        } else if (clause.loopJump && jumpTarget(i, clause.loopJump, clause.jumpDepth)) {
+          pushFlowEdge(current, jumpTarget(i, clause.loopJump, clause.jumpDepth), clause.label)
         } else if (clause.exits || (thenTerminals.has(end) && !endsLoopInsideBranch(end))) {
           // The catch rethrows or returns, or the try ends a branch that returns. A rethrow inside an
           // outer try block goes to that try's catches.
@@ -747,15 +795,21 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
         }
         start += clause.count
       }
-    } else if ((thenTerminals.has(i) || current.exits === true) && current.loopJump && jumpTarget(i, current.loopJump)) {
+    } else if ((thenTerminals.has(i) || current.exits === true) && current.loopJump && jumpTarget(i, current.loopJump, current.jumpDepth)) {
       // The branch this node ends continues or breaks a loop
-      pushFlowEdge(current, jumpTarget(i, current.loopJump), current.loopJump === 'break' ? 'break' : undefined)
+      pushFlowEdge(current, jumpTarget(i, current.loopJump, current.jumpDepth), current.loopJump === 'break' ? 'break' : undefined)
     } else if ((thenTerminals.has(i) || current.exits === true) && !endsLoopInsideBranch(i)) {
       // Last node in a then-branch that returns: connect to End, or to the catch for a throw in a try
       endFrom(current, i)
     } else {
       pushFlowEdge(current, onward(i))
     }
+  }
+
+  // A finally that a return or throw went through ends the run after it too (DV-60).
+  for (const index of finallyExits) {
+    const last = nodes[index]
+    if (last && endNode && last.id !== endNode.id && !edges.some((edge) => edge.from === last.id && edge.to === endNode.id)) edges.push({ from: last.id, to: endNode.id })
   }
 
   // The last node has no node after it. At the top level it's End. In a child context, a branch

@@ -12,6 +12,7 @@
     "esbuild": "^0.25.0",
     "typescript": "^5.9.3",
     "@aws-sdk/client-bedrock-runtime": "^3.1164.0",
-    "@aws-sdk/client-bedrock-agentcore": "^3.1164.0"
+    "@aws-sdk/client-bedrock-agentcore": "^3.1164.0",
+    "@aws-sdk/client-lambda-microvms": "^3.1164.0"
   }
 }

@@ -17,7 +17,10 @@ import {
   type BreakStatement,
   type ContinueStatement,
   type ConditionalExpression,
+  type BinaryExpression,
+  type ReturnStatement,
   type ForStatement,
+  type SwitchStatement,
   type ForOfStatement,
   type ForInStatement,
   type WhileStatement,
@@ -30,7 +33,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, catchCount, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -885,7 +888,7 @@ function extractParallelBranches(
   const args = call.getArguments()
   // `parallel(name, branches)` or the unnamed `parallel(branches)`.
   const secondArg = args[0] && literalValue(args[0]) === undefined && args.length > 0 &&
-    (Node.isArrayLiteralExpression(unwrapExpression(args[0])) || buildsBranchesWithMap(args[0]))
+    (Node.isArrayLiteralExpression(unwrapExpression(args[0])) || buildsBranchesWithMap(args[0]) || (args.length === 1 && Node.isIdentifier(unwrapExpression(args[0]))))
     ? args[0]
     : args[1]
 
@@ -978,6 +981,20 @@ function extractParallelBranches(
     }
   }
 
+  // Branches pushed onto the list one by one, in a loop a dynamic one (DV-58)
+  const listNode = kind === 'parallel' && secondArg ? unwrapExpression(secondArg) : undefined
+  const declaration = listNode && Node.isIdentifier(listNode) ? listNode.getSymbol()?.getDeclarations()[0] : undefined
+  if (declaration) {
+    for (const candidate of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+      const push = pushCallOf(candidate)
+      if (!push || push.declaration !== declaration) continue
+      const repeated = isRepeatedPush(candidate, declaration)
+      readingPushes.add(candidate)
+      for (const arg of candidate.getArguments()) branches.push(buildStaticBranch(arg, scope, repeated))
+      readingPushes.delete(candidate)
+    }
+  }
+
   if (branches.length === 0) {
     // A map callback often carries the work directly, including a `microvm`
     // call. It may be written inline, named, or returned by a factory. Parse it
@@ -1012,11 +1029,18 @@ interface Clause {
   kind: 'if' | 'elseif' | 'else' | 'catch'
   condition?: string
   nodes: WorkflowNode[]
-  /** Whether the clause body ends by returning or throwing. */
-  returns: boolean
+  /** Durable calls in the clause's condition: they run before the condition is decided. */
+  pre?: WorkflowNode[]
+  /** How the clause body ends, when it ends with `return`, `throw`, `continue` or `break`. */
+  end?: BranchEnd
   /** Source line of the clause header. */
   line: number
+  /** For a `switch` case that runs on into the next one (no `break`), the clause it runs into (DV-55). */
+  fallsInto?: Clause
 }
+
+/** Fall-through flows of the handler being read: the last node of a `switch` case to the first node of the next case (DV-55). */
+let fallthroughs: Array<{ from: string; to: string }> = []
 
 /** Closures whose durable calls are drawn where the catch block calls them, not where they are defined. */
 let deferredClosures: Set<Node> | undefined
@@ -1056,80 +1080,109 @@ function insideDeferredClosure(call: CallExpression): boolean {
 }
 
 /**
- * Conditional expressions in a statement that sit in the statement's own flow (not inside
- * a function or another call's arguments) and hold a durable-looking call on either side.
+ * The `?:`, `&&`, `||` and `??` expressions of a statement (or the statement itself, when it is
+ * one) that hold a call in the part that runs only sometimes: a side of `?:`, or the right side of
+ * the others. Those inside another one's sometimes-part are left to it.
  */
-function ternariesWithOperations(stmt: Node): ConditionalExpression[] {
-  const found: ConditionalExpression[] = []
-  for (const ternary of stmt.getDescendantsOfKind(SyntaxKind.ConditionalExpression)) {
-    const ancestors = ternary.getAncestors()
-    const limit = ancestors.indexOf(stmt)
-    const between = limit < 0 ? ancestors : ancestors.slice(0, limit)
-    if (between.some((a) => Node.isCallExpression(a) || Node.isArrowFunction(a) || Node.isFunctionExpression(a) || Node.isConditionalExpression(a))) continue
-    const sides = [ternary.getWhenTrue(), ternary.getWhenFalse()]
+function branchingExpressions(stmt: Node): Array<ConditionalExpression | BinaryExpression> {
+  const found: Array<ConditionalExpression | BinaryExpression> = []
+  const candidates = [stmt, ...stmt.getDescendants()].filter((node): node is ConditionalExpression | BinaryExpression =>
+    Node.isConditionalExpression(node) || (Node.isBinaryExpression(node) && SHORT_CIRCUIT.has(node.getOperatorToken().getKind())))
+  const guardedParts = (node: ConditionalExpression | BinaryExpression): Node[] =>
+    Node.isConditionalExpression(node) ? [node.getWhenTrue(), node.getWhenFalse()] : [node.getRight()]
+  for (const candidate of candidates) {
+    const between: Node[] = []
+    for (let up = candidate.getParent(); up && up !== stmt; up = up.getParent()) between.push(up)
+    if (between.some((a) => Node.isCallExpression(a) || Node.isArrowFunction(a) || Node.isFunctionExpression(a))) continue
+    // Inside the part of another `?:`, `&&`, `||` or `??` that runs only sometimes: that one reads it.
+    const inside = between.some((a) => {
+      if (!(Node.isConditionalExpression(a) || (Node.isBinaryExpression(a) && SHORT_CIRCUIT.has(a.getOperatorToken().getKind())))) return false
+      return guardedParts(a).some((part) => part.getPos() <= candidate.getPos() && candidate.getEnd() <= part.getEnd())
+    })
+    if (inside) continue
     const hasCall = (n: Node) => Node.isCallExpression(n) || n.getDescendantsOfKind(SyntaxKind.CallExpression).length > 0
-    if (sides.some(hasCall)) found.push(ternary)
+    if (guardedParts(candidate).some(hasCall)) found.push(candidate)
   }
   return found
 }
 
+/** `&&`, `||` and `??`: the right side runs only when the left side lets it. */
+const SHORT_CIRCUIT = new Set<SyntaxKind>([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken])
+
 /**
- * `continue` or `break` that jumps a loop: unlabeled, and for `break` not inside a `switch`
- * that sits within the loop (that break leaves the switch).
+ * The function whose `forEach` callback holds this statement: `return` in such a callback ends the
+ * item, so it jumps back to the loop the callback stands for.
  */
-function loopJumpOf(statement: Node | undefined): 'continue' | 'break' | undefined {
+function isForEachCallback(fn: Node | undefined): boolean {
+  if (!fn || !(Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))) return false
+  const call = fn.getParent()
+  if (!call || !Node.isCallExpression(call) || call.getArguments()[0] !== fn) return false
+  const callee = call.getExpression()
+  return Node.isPropertyAccessExpression(callee) && callee.getName() === 'forEach'
+}
+
+/**
+ * `continue` or `break` that jumps a loop: unlabeled, or labeled (`depth` is how many loops out the
+ * labeled loop is, 0 for the innermost, DV-52), and for `break` not inside a `switch` that sits within the loop
+ * (that break leaves the switch). A `return` with no value in a `forEach` callback counts as `continue`.
+ */
+function loopJumpOf(statement: Node | undefined): { jump: 'continue' | 'break'; depth: number } | undefined {
   if (!statement) return undefined
   const kind = statement.getKind()
-  if (kind === SyntaxKind.ContinueStatement) {
-    return (statement as ContinueStatement).getLabel() ? undefined : 'continue'
+  if (kind === SyntaxKind.ReturnStatement) {
+    if ((statement as ReturnStatement).getExpression()) return undefined
+    for (let parent = statement.getParent(); parent; parent = parent.getParent()) {
+      if (Node.isFunctionLikeDeclaration(parent) || Node.isArrowFunction(parent) || Node.isFunctionExpression(parent)) {
+        return isForEachCallback(parent) ? { jump: 'continue', depth: 0 } : undefined
+      }
+    }
+    return undefined
   }
-  if (kind !== SyntaxKind.BreakStatement || (statement as BreakStatement).getLabel()) return undefined
+  if (kind !== SyntaxKind.ContinueStatement && kind !== SyntaxKind.BreakStatement) return undefined
+  const label = (statement as ContinueStatement | BreakStatement).getLabel()?.getText()
+  const isBreak = kind === SyntaxKind.BreakStatement
+  let loops = 0
   for (let parent = statement.getParent(); parent; parent = parent.getParent()) {
-    if (LOOP_KINDS.has(parent.getKind())) return 'break'
-    if (parent.getKind() === SyntaxKind.SwitchStatement) return undefined
-    if (Node.isFunctionLikeDeclaration(parent) || Node.isArrowFunction(parent)) return undefined
+    if (label !== undefined) {
+      if (Node.isLabeledStatement(parent) && parent.getLabel().getText() === label) {
+        // The loops passed before the label, less the labeled loop itself, are how many loops out it goes.
+        return loops >= 1 && LOOP_KINDS.has(parent.getStatement().getKind())
+          ? { jump: isBreak ? 'break' : 'continue', depth: loops - 1 }
+          : undefined
+      }
+    } else if (LOOP_KINDS.has(parent.getKind())) {
+      return { jump: isBreak ? 'break' : 'continue', depth: 0 }
+    } else if (isBreak && parent.getKind() === SyntaxKind.SwitchStatement) {
+      return undefined
+    }
+    if (LOOP_KINDS.has(parent.getKind())) loops++
+    if (Node.isFunctionLikeDeclaration(parent) || Node.isArrowFunction(parent) || Node.isFunctionExpression(parent)) return undefined
   }
   return undefined
 }
 
-/** Whether a block or single statement ends with return or throw. */
-function endsRun(body: Node): boolean {
-  const statements = getChildStatements(body)
+/** How a branch ends: with `return` or `throw`, or with a jump of the loop around it (DV-48). */
+interface BranchEnd {
+  end: 'exit' | 'continue' | 'break'
+  throws: boolean
+  /** For a labeled `continue` or `break` of an outer loop, how many loops out (DV-52). */
+  depth?: number
+}
+
+/** How a list of statements ends, or undefined when it ends with none of `return`, `throw`, `continue` and `break`. */
+function endOfStatements(statements: Node[]): BranchEnd | undefined {
   const last = statements[statements.length - 1]
-  return last?.getKind() === SyntaxKind.ReturnStatement || last?.getKind() === SyntaxKind.ThrowStatement
+  if (!last) return undefined
+  const jump = loopJumpOf(last)
+  if (jump) return { end: jump.jump, throws: false, ...(jump.depth > 0 ? { depth: jump.depth } : {}) }
+  if (Node.isReturnStatement(last)) return { end: 'exit', throws: false }
+  if (Node.isThrowStatement(last)) return { end: 'exit', throws: true }
+  return undefined
 }
 
-/** The last statement of a block or single statement. */
-function lastStatement(body: Node): Node | undefined {
-  const statements = getChildStatements(body)
-  return statements[statements.length - 1]
-}
-
-/**
- * Mark the last node of a try block or catch clause that ends the run (or jumps a loop), the way a
- * then-branch that returns is marked. A last node inside a condition's branch, a loop body or a
- * nested try is left alone: the run does not end there for every path.
- */
-function markEnd(nodes: WorkflowNode[], jump?: 'continue' | 'break'): void {
-  const spanOf = (node: WorkflowNode): number => {
-    if (node.kind === 'condition' && !node.thenExits) return (node.thenCount ?? 1) + (node.thenSkip ?? 0)
-    if (node.kind === 'loop') return node.bodyCount ?? 0
-    if (node.kind === 'try') return (node.bodyCount ?? 1) + catchCount(node)
-    return 0
-  }
-  // The last top-level unit: a node and the nodes its branch, loop body or try holds.
-  let start = 0
-  for (let i = 0; i < nodes.length; i += 1 + spanOf(nodes[i])) start = i
-  const unit = nodes[start]
-  if (unit.kind === 'condition') {
-    // A guard at the end: carrying on past it ends the run too. An if with work at the end is left
-    // alone: marking its branch as returning would make the block's own jump land on a terminal.
-    if (unit.thenExits && !jump) unit.elseReturns = true
-    return
-  }
-  if (start !== nodes.length - 1) return
-  unit.exits = true
-  if (jump) unit.loopJump = jump
+/** How a block or single statement ends. */
+function endOfBody(body: Node): BranchEnd | undefined {
+  return endOfStatements(getChildStatements(body))
 }
 
 /** Condition text for a label: comments removed, whitespace collapsed. */
@@ -1138,7 +1191,10 @@ function conditionLabel(expression: Node): string {
 }
 
 /** Read an if / else if / else chain starting at `first`, extracting each body. */
-function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes: WorkflowNode[] }): Clause[] {
+function readIfChain(
+  first: IfStatement,
+  extractClause: (body: Node | Node[]) => { nodes: WorkflowNode[] },
+): Clause[] {
   const chain: Clause[] = []
   let current: IfStatement | undefined = first
   while (current) {
@@ -1146,8 +1202,9 @@ function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes:
     chain.push({
       kind: current === first ? 'if' : 'elseif',
       condition: conditionLabel(current.getExpression()),
+      pre: extractClause([current.getExpression()]).nodes,
       nodes: extractClause(thenStatement).nodes,
-      returns: endsRun(thenStatement),
+      end: endOfBody(thenStatement),
       line: lineOf(current),
     })
     const elseStatement: Node | undefined = current.getElseStatement()
@@ -1159,11 +1216,75 @@ function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes:
     chain.push({
       kind: 'else',
       nodes: extractClause(elseStatement).nodes,
-      returns: endsRun(elseStatement),
+      end: endOfBody(elseStatement),
       line: lineOf(elseStatement),
     })
     break
   }
+  return chain
+}
+
+/**
+ * Read a `switch` as a chain: each case (or run of empty cases that share a body) is a condition on
+ * the value, and `default` is the `else`. A case that ends with `break` rejoins the flow after the
+ * switch, like a branch that doesn't return. A case that runs on into the next one (no `break`) has its
+ * flow drawn into the next case's first node, not to the switch's end (`fallsInto`, DV-55).
+ */
+function readSwitch(
+  statement: SwitchStatement,
+  extractClause: (body: Node | Node[]) => { nodes: WorkflowNode[] },
+): Clause[] {
+  const subject = conditionLabel(statement.getExpression())
+  const chain: Clause[] = []
+  let labels: string[] = []
+  let hasDefault = false
+  const pre = extractClause([statement.getExpression()]).nodes
+  const inSource: Array<{ entry: Clause; statements: Node[] }> = []
+  for (const clause of statement.getClauses()) {
+    if (Node.isCaseClause(clause)) labels.push(`${subject} === ${conditionLabel(clause.getExpression())}`)
+    else hasDefault = true
+    let statements = clause.getStatements()
+    // `case x: { ... }`: the block's statements
+    if (statements.length === 1 && Node.isBlock(statements[0])) statements = statements[0].getStatements()
+    if (statements.length === 0 && clause !== statement.getClauses()[statement.getClauses().length - 1]) continue
+    const isDefault = Node.isDefaultClause(clause) || hasDefault
+    const entry: Clause = {
+      kind: isDefault ? 'else' : chain.some((c) => c.kind !== 'else') ? 'elseif' : 'if',
+      ...(isDefault ? {} : { condition: labels.join(' or ') }),
+      nodes: extractClause(statements).nodes,
+      end: endOfStatements(statements),
+      line: lineOf(clause),
+    }
+    labels = []
+    hasDefault = false
+    inSource.push({ entry, statements })
+    if (chain.length === 0 && pre.length > 0) entry.pre = pre
+    // `default` goes last, whatever its place in the source
+    if (isDefault) chain.push(entry)
+    else {
+      const at = chain.findIndex((c) => c.kind === 'else')
+      if (at >= 0) chain.splice(at, 0, entry)
+      else chain.push(entry)
+    }
+  }
+  // A case that ends with none of `break`, `continue`, `return` and `throw` runs on into the next one.
+  // Only a case whose last statement is a plain one is drawn that way: one that ends with an `if`, loop or
+  // try has several ways to fall off its end, and stays at the switch's end.
+  const plain = (statements: Node[]) => {
+    const last = statements[statements.length - 1]
+    return last !== undefined && (Node.isExpressionStatement(last) || Node.isVariableStatement(last))
+  }
+  inSource.forEach(({ entry, statements }, index) => {
+    if (entry.end || entry.nodes.length === 0 || !plain(statements)) return
+    for (const later of inSource.slice(index + 1)) {
+      if (later.entry.nodes.length > 0) {
+        entry.fallsInto = later.entry
+        return
+      }
+      // A case with no durable work in between runs on too, or its own end decides.
+      if (later.entry.end || !plain(later.statements)) return
+    }
+  })
   return chain
 }
 
@@ -1173,32 +1294,49 @@ function readIfChain(first: IfStatement, extractClause: (body: Node) => { nodes:
  * it rejoins the flow after the last one. An `else` body is plain nodes after
  * the last condition's body, reached by that condition's "no" edge. When no
  * earlier clause has durable calls, the `else` gets its own `not (...)` condition.
+ * A body that ends with `return`, `throw`, `continue` or `break` is marked as
+ * ending there, including every way out of an `if`, loop or try at its end (DV-48).
  */
 function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const guarded = chain.filter((clause) => clause.kind !== 'else')
-  // A clause with no durable calls that ends the run still becomes a condition (a guard clause).
-  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
+  // A clause with no durable calls that ends the run or jumps still becomes a condition (a guard clause).
+  const isGuard = (clause: Clause) => clause.kind !== 'else' && clause.nodes.length === 0 && clause.end !== undefined
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean }[] = []
-  let elseReturns = false
+  const segments: { cond?: WorkflowNode; pre: WorkflowNode[]; nodes: WorkflowNode[]; end?: BranchEnd }[] = []
+  let elseEnd: BranchEnd | undefined
 
   for (const clause of chain) {
+    const pre = clause.pre ?? []
     if (isGuard(clause)) {
       const label = clause.condition ?? ''
+      const end = clause.end!
       segments.push({
-        cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
+        cond: {
+          id: nextId('cond'),
+          kind: 'condition',
+          label,
+          condition: label,
+          thenExits: true,
+          ...(end.end !== 'exit' ? { loopJump: end.end } : {}),
+          ...(end.end !== 'exit' && end.depth ? { jumpDepth: end.depth } : {}),
+          ...(end.throws ? { throws: true } : {}),
+          sourceLine: clause.line,
+        },
+        pre,
         nodes: [],
-        returns: true,
+        end,
       })
       continue
     }
     if (clause.nodes.length === 0) {
-      // An else without durable calls that ends the run sends the "no" path to End.
-      if (clause.kind === 'else' && clause.returns) elseReturns = true
+      // An else without durable calls that ends the run or jumps sends the "no" path there.
+      if (clause.kind === 'else' && clause.end) elseEnd = clause.end
+      // The first condition's own calls still run.
+      else if (pre.length > 0 && segments.length === 0) segments.push({ pre, nodes: [] })
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
-      segments.push({ nodes: clause.nodes, returns: clause.returns })
+      segments.push({ pre, nodes: clause.nodes, end: clause.end })
       continue
     }
     const label = clause.kind === 'else'
@@ -1211,30 +1349,38 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
         label,
         condition: label,
         thenCount: clause.nodes.length,
-        thenReturns: clause.returns,
+        thenReturns: clause.end !== undefined,
         sourceLine: clause.line,
       },
+      pre,
       nodes: clause.nodes,
-      returns: clause.returns,
+      end: clause.end,
     })
   }
 
   const out: WorkflowNode[] = []
   segments.forEach((segment, index) => {
-    if (segment.cond && !segment.returns) {
-      const skip = segments.slice(index + 1).reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+    if (segment.cond && !segment.end) {
+      const skip = segments.slice(index + 1).reduce((sum, later) => sum + later.pre.length + (later.cond ? 1 : 0) + later.nodes.length, 0)
       if (skip > 0) segment.cond.thenSkip = skip
     }
+    out.push(...segment.pre)
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
-    if (!segment.cond && segment.returns) {
-      const last = segment.nodes[segment.nodes.length - 1]
-      if (last.kind !== 'condition') last.exits = true
-    }
+    if (segment.end && segment.nodes.length > 0) markRangeEnd(segment.nodes, segment.end.end, segment.end.throws, segment.end.depth)
   })
-  if (elseReturns) {
+  if (elseEnd) {
     const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
-    if (lastCond) lastCond.elseReturns = true
+    if (lastCond) {
+      if (elseEnd.end === 'exit') {
+        lastCond.elseReturns = true
+        if (elseEnd.throws) lastCond.elseThrows = true
+      } else {
+        lastCond.elseJump = elseEnd.end
+        // One depth serves the guard's own jump and its else; a guard with a different depth on each side keeps the first.
+        if (elseEnd.depth && lastCond.jumpDepth === undefined) lastCond.jumpDepth = elseEnd.depth
+      }
+    }
   }
   return out
 }
@@ -1258,6 +1404,85 @@ function combinatorOf(call: CallExpression, contextNames: Set<string>): { method
     if (text === `${name}.promise`) return { method, plain: false }
   }
   return undefined
+}
+
+/** `items.forEach(callback)` with an inline callback: the receiver and the callback. */
+function forEachOf(node: Node): { receiver: Node; callback: ArrowFunction | FunctionExpression } | undefined {
+  const expression = Node.isExpressionStatement(node) ? node.getExpression() : node
+  const call = unwrapExpression(expression)
+  if (!Node.isCallExpression(call)) return undefined
+  const callee = call.getExpression()
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== 'forEach') return undefined
+  const callback = call.getArguments()[0]
+  if (!callback || !(Node.isArrowFunction(callback) || Node.isFunctionExpression(callback))) return undefined
+  return { receiver: callee.getExpression(), callback }
+}
+
+/**
+ * Branches for operations pushed onto a list that a combinator waits on, found where the push is
+ * read (DV-58). Keyed by the list's declaration. `seen` holds the pushed arguments by position, so a
+ * helper read twice adds each one once.
+ */
+const pushedBranches = new WeakMap<Node, { seen: Set<number>; branches: WorkflowBranch[] }>()
+
+/** `list.push(x)` on an identifier: the call, the list and the declaration the list refers to. */
+function pushCallOf(node: Node): { call: CallExpression; declaration: Node } | undefined {
+  const expression = Node.isExpressionStatement(node) ? node.getExpression() : node
+  const call = Node.isCallExpression(expression) ? expression : undefined
+  if (!call) return undefined
+  const callee = call.getExpression()
+  if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== 'push') return undefined
+  const list = callee.getExpression()
+  if (!Node.isIdentifier(list)) return undefined
+  const declaration = list.getSymbol()?.getDeclarations()[0]
+  return declaration ? { call, declaration } : undefined
+}
+
+/** What waits on the list a declaration holds: a combinator, or a `parallel`. */
+function listUsers(declaration: Node, contextNames: Set<string>): { combinator: boolean; parallel: boolean } {
+  const users = { combinator: false, parallel: false }
+  for (const call of declaration.getSourceFile().getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    const combinator = combinatorOf(call, contextNames) !== undefined
+    const parallel = isDurableCall(call, 'parallel', contextNames)
+    if (!combinator && !parallel) continue
+    const usesList = call.getArguments().some((arg) => {
+      const target = unwrapExpression(arg)
+      return Node.isIdentifier(target) && target.getSymbol()?.getDeclarations()[0] === declaration
+    })
+    if (!usesList) continue
+    if (combinator) users.combinator = true
+    else users.parallel = true
+  }
+  return users
+}
+
+/** A push onto a list that a combinator or `parallel` waits on. Its operations are branches of that one. */
+function pushOntoWaitedList(node: Node, contextNames: Set<string>): { call: CallExpression; declaration: Node; users: { combinator: boolean; parallel: boolean } } | undefined {
+  const push = pushCallOf(node)
+  if (!push) return undefined
+  const users = listUsers(push.declaration, contextNames)
+  return users.combinator || users.parallel ? { ...push, users } : undefined
+}
+
+/** Pushes whose arguments are being read as branches right now, so their own calls are not skipped. */
+const readingPushes = new Set<Node>()
+
+/** Whether a call sits inside the arguments of a push that {@link pushOntoWaitedList} reads. */
+function insideWaitedPush(call: CallExpression, contextNames: Set<string>): boolean {
+  for (let up: Node | undefined = call.getParent(); up; up = up.getParent()) {
+    if (Node.isCallExpression(up) && !readingPushes.has(up) && pushOntoWaitedList(up, contextNames)) return true
+    if (Node.isBlock(up) || Node.isSourceFile(up)) return false
+  }
+  return false
+}
+
+/** Whether a push runs more than once per use of its list: inside a loop or a callback that sits below the list's declaration. */
+function isRepeatedPush(call: Node, declaration: Node): boolean {
+  for (let up: Node | undefined = call.getParent(); up; up = up.getParent()) {
+    if (up.getPos() <= declaration.getPos() && declaration.getEnd() <= up.getEnd()) return false
+    if (LOOP_KINDS.has(up.getKind()) || Node.isArrowFunction(up) || Node.isFunctionExpression(up) || Node.isFunctionDeclaration(up)) return true
+  }
+  return false
 }
 
 /** True for `xs.map(fn)` that is not a durable `context.map`. */
@@ -1286,7 +1511,12 @@ interface StartedEntry {
   node: WorkflowNode
   owner: WorkflowNode[]
   dynamic: boolean
+  /** The call that started it. */
+  call: Node
 }
+
+/** Calls whose operation moved into a branch of a combinator's list, so no other reading draws it again. */
+const movedCalls = new WeakSet<Node>()
 
 /** A `const x = context.op(...)` statement of one block: where it sits and the node it made. */
 interface StartedStatement {
@@ -1321,6 +1551,8 @@ function extractFromBlock(
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
   const startedStatements: StartedStatement[] = []
+  // Where each statement's nodes start in `nodes`, for the operations started together (DV-50)
+  const bounds: number[] = []
 
   // Variables declared in this block. A declaration that is not a started
   // operation is stored as null so it shadows an outer variable of the same name.
@@ -1333,9 +1565,9 @@ function extractFromBlock(
     return undefined
   }
 
-  const extractClause = (clauseBody: Node): { nodes: WorkflowNode[] } => ({
+  const extractClause = (clauseBody: Node | Node[]): { nodes: WorkflowNode[] } => ({
     nodes: extractFromBlock(
-      getChildStatements(clauseBody),
+      Array.isArray(clauseBody) ? clauseBody : getChildStatements(clauseBody),
       contextNames,
       durableFunctions,
       visited,
@@ -1397,13 +1629,22 @@ function extractFromBlock(
       }
     }
 
+    // Operations pushed onto the list, in a loop or one by one (DV-58)
+    if (list && Node.isIdentifier(list)) {
+      const declaration = list.getSymbol()?.getDeclarations()[0]
+      const pushed = declaration ? pushedBranches.get(declaration) : undefined
+      if (pushed) branches.push(...pushed.branches)
+    }
+
     // A plain Promise.* call only counts when it waits on a durable operation
     if (info.plain && branches.length === 0 && leftover.length === 0) return undefined
 
     for (const { node: moved, owner } of fromVariables) {
       const index = owner.indexOf(moved)
-      if (index >= 0) owner.splice(index, 1)
-      else {
+      if (index >= 0) {
+        owner.splice(index, 1)
+        if (owner === nodes) for (let k = 0; k < bounds.length; k++) if (bounds[k] > index) bounds[k]--
+      } else {
         // Already claimed or not in its block any more: it gets no branch
         for (let b = branches.length - 1; b >= 0; b--) {
           if (branches[b].nodes.includes(moved)) branches.splice(b, 1)
@@ -1429,34 +1670,69 @@ function extractFromBlock(
     return nodes.every((node) => node.kind === 'condition' && node.thenExits && node.loopJump) ? [] : nodes
   }
 
-  for (const stmt of statements) {
-    // `if (x) continue` and `if (x) break` in a loop: the branch goes back to the loop or out of it
-    if (Node.isIfStatement(stmt) && !stmt.getElseStatement()) {
-      const thenStatements = getChildStatements(stmt.getThenStatement())
-      const jump = loopJumpOf(thenStatements[thenStatements.length - 1])
-      if (jump) {
-        const thenNodes = extractFromBlock(thenStatements.slice(0, -1), contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles, scopes)
-        const label = conditionLabel(stmt.getExpression())
-        const cond: WorkflowNode = { id: nextId('cond'), kind: 'condition', label, condition: label, sourceLine: lineOf(stmt) }
-        const last = thenNodes[thenNodes.length - 1]
-        if (thenNodes.length === 0) {
-          cond.thenExits = true
-          cond.loopJump = jump
-        } else {
-          cond.thenCount = thenNodes.length
-          cond.thenReturns = true
-          if (last.kind !== 'condition') last.loopJump = jump
+  for (const original of statements) {
+    bounds.push(nodes.length)
+    // `outer: for (...)`: the label names the loop, and a jump to it is read from the jump (DV-52)
+    let stmt: Node = original
+    while (Node.isLabeledStatement(stmt)) stmt = stmt.getStatement()
+
+    // `list.push(context.step(...))` for a list that a combinator or `parallel` waits on: the operation
+    // becomes a branch of it, in a loop a dynamic one (DV-58)
+    const push = pushOntoWaitedList(stmt, contextNames)
+    if (push) {
+      if (push.users.combinator) {
+        const repeated = isRepeatedPush(push.call, push.declaration)
+        const registered = pushedBranches.get(push.declaration) ?? { seen: new Set<number>(), branches: [] }
+        pushedBranches.set(push.declaration, registered)
+        readingPushes.add(push.call)
+        for (const arg of push.call.getArguments()) {
+          if (registered.seen.has(arg.getStart())) continue
+          registered.seen.add(arg.getStart())
+          const member = unwrapExpression(arg)
+          let memberNodes: WorkflowNode[] = []
+          if (Node.isIdentifier(member)) {
+            const entry = lookup(member.getText())
+            if (entry && !entry.dynamic) {
+              const at = entry.owner.indexOf(entry.node)
+              if (at >= 0) {
+                entry.owner.splice(at, 1)
+                if (entry.owner === nodes) for (let k = 0; k < bounds.length; k++) if (bounds[k] > at) bounds[k]--
+                memberNodes = [entry.node]
+                movedCalls.add(entry.call)
+              }
+            }
+          } else {
+            memberNodes = extractClause([member]).nodes
+          }
+          if (memberNodes.length > 0) registered.branches.push({ name: memberNodes[0].label, dynamic: repeated, nodes: memberNodes })
         }
-        nodes.push(cond, ...thenNodes)
-        continue
+        readingPushes.delete(push.call)
       }
+      continue
     }
 
     // if / else if / else chains are read as one unit
     if (stmt.getKind() === SyntaxKind.IfStatement) {
       const clauses = readIfChain(stmt as IfStatement, extractClause)
-      if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.returns))) {
+      if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.end))) {
         nodes.push(...emitClauseChain(clauses))
+        continue
+      }
+    }
+
+    // switch: each case is a branch of the chain
+    if (Node.isSwitchStatement(stmt)) {
+      const clauses = readSwitch(stmt, extractClause)
+      if (clauses.some((clause) => clause.nodes.length > 0 || (clause.kind !== 'else' && clause.end))) {
+        nodes.push(...emitClauseChain(clauses))
+        for (const clause of clauses) {
+          const target = clause.fallsInto?.nodes[0]
+          const last = clause.nodes[clause.nodes.length - 1]
+          // A case whose nodes hold a condition, loop or try has more ways off its end: it stays at the switch's end.
+          if (target && last && !clause.nodes.some((node) => node.kind === 'condition' || node.kind === 'loop' || node.kind === 'try') && !last.branches) {
+            fallthroughs.push({ from: last.id, to: target.id })
+          }
+        }
         continue
       }
     }
@@ -1466,6 +1742,7 @@ function extractFromBlock(
       const tryStmt = stmt as TryStatement
       const catchClause = tryStmt.getCatchClause()
       const catchBlock = catchClause?.getBlock()
+      const finallyBlock = tryStmt.getFinallyBlock()
 
       // A closure in the try block that only the catch block calls runs on the catch path.
       const deferred = catchBlock ? findDeferredClosures(tryStmt.getTryBlock(), catchBlock) : new Map<string, FunctionLike>()
@@ -1481,45 +1758,58 @@ function extractFromBlock(
         catchNodes = extractClause(catchBlock).nodes
         calledClosures = outerCalled
       }
+      const finallyNodes = finallyBlock ? extractClause(finallyBlock).nodes : []
+      const tryEnds = endOfBody(tryStmt.getTryBlock())
+      const catchEnds = catchBlock ? endOfBody(catchBlock) : undefined
+      // A branch that ends the run or jumps still runs the finally block first, so the branch gets its own copy.
+      const withFinally = (list: WorkflowNode[], ends: BranchEnd | undefined): WorkflowNode[] =>
+        ends && finallyBlock && finallyNodes.length > 0 ? [...list, ...extractClause(finallyBlock).nodes] : list
+      // With no catch, the block and the finally block are one list, and the list's end applies to both.
+      let sharedFinally = finallyNodes
 
       if (tryNodes.length > 0 && catchClause && catchBlock) {
         // Any operation in the try block can fail into the catch (DV-38): a try node groups the block.
-        const blockEnds = endsRun(tryStmt.getTryBlock())
-        if (blockEnds) markEnd(tryNodes, loopJumpOf(lastStatement(tryStmt.getTryBlock())))
-        const clause: TryCatch = { label: 'error', count: catchNodes.length, sourceLine: lineOf(catchClause) }
-        if (endsRun(catchBlock)) {
-          if (catchNodes.length > 0) markEnd(catchNodes)
-          else clause.exits = true
-        } else {
-          const jump = loopJumpOf(lastStatement(catchBlock))
-          if (jump) {
-            if (catchNodes.length > 0) markEnd(catchNodes, jump)
-            else clause.loopJump = jump
+        const block = withFinally(tryNodes, tryEnds)
+        if (tryEnds) markRangeEnd(block, tryEnds.end, tryEnds.throws, tryEnds.depth)
+        const handler = withFinally(catchNodes, catchEnds)
+        const clause: TryCatch = { label: 'error', count: handler.length, sourceLine: lineOf(catchClause) }
+        if (catchEnds) {
+          if (handler.length > 0) markRangeEnd(handler, catchEnds.end, catchEnds.throws, catchEnds.depth)
+          else if (catchEnds.end === 'exit') {
+            clause.exits = true
+            if (catchEnds.throws) clause.throws = true
+          } else {
+            clause.loopJump = catchEnds.end
+            if (catchEnds.depth) clause.jumpDepth = catchEnds.depth
           }
         }
+        // When both the block and the catch end the run, nothing reaches the finally block that follows.
+        if (tryEnds && catchEnds) sharedFinally = []
         nodes.push({
           id: nextId('try'),
           kind: 'try',
           label: 'try',
-          bodyCount: tryNodes.length,
+          bodyCount: block.length,
           catches: [clause],
           sourceLine: lineOf(tryStmt),
-        }, ...tryNodes, ...catchNodes)
+        }, ...block, ...handler)
       } else if (tryNodes.length > 0) {
         // try/finally with no catch: nothing catches the error, so nothing to draw but the operations.
-        nodes.push(...tryNodes)
+        const flat = [...tryNodes, ...finallyNodes]
+        if (tryEnds) markRangeEnd(flat, tryEnds.end, tryEnds.throws, tryEnds.depth)
+        nodes.push(...flat)
+        sharedFinally = []
       } else if (catchClause && catchBlock && catchNodes.length > 0) {
         // A try with no durable work but a catch with work: the catch stays a branch, so its operations are drawn.
         nodes.push(...emitClauseChain([{
           kind: 'catch',
           condition: 'on error',
-          nodes: catchNodes,
-          returns: endsRun(catchBlock),
+          nodes: withFinally(catchNodes, catchEnds),
+          end: catchEnds,
           line: lineOf(catchClause),
         }]))
       }
-      const finallyBlock = tryStmt.getFinallyBlock()
-      if (finallyBlock) nodes.push(...extractClause(finallyBlock).nodes)
+      nodes.push(...sharedFinally)
       continue
     }
 
@@ -1549,6 +1839,32 @@ function extractFromBlock(
       }
     }
 
+    // `items.forEach((item) => { ... })` draws as a loop over the items (DV-62)
+    const each = forEachOf(stmt)
+    if (each) {
+      const callback = each.callback
+      const callbackBody = callback.getBody()
+      const bodyNodes = extractLoopBody(Node.isBlock(callbackBody) ? callbackBody.getStatements() : [callbackBody])
+      if (bodyNodes.length > 0) {
+        const item = callback.getParameters()[0]?.getNameNode().getText() ?? 'item'
+        const receiver = each.receiver
+        const array = unwrapExpression(receiver).asKind(SyntaxKind.ArrayLiteralExpression)
+        const header = `${item} of ${receiver.getText()}`
+        nodes.push(...extractFromBlock([receiver], contextNames, durableFunctions, visited, sourceFile, microvm, microvmHandles))
+        nodes.push({
+          id: nextId('loop'),
+          kind: 'loop',
+          label: loopLabel(header, array ? array.getElements().length || undefined : undefined),
+          loopHeader: header,
+          bodyCount: bodyNodes.length,
+          iterations: array ? array.getElements().length || undefined : undefined,
+          sourceLine: lineOf(stmt),
+        })
+        nodes.push(...bodyNodes)
+        continue
+      }
+    }
+
     // Find all call expressions in this statement
     const calls = [
       ...(stmt.getKind() === SyntaxKind.CallExpression ? [stmt as CallExpression] : []),
@@ -1558,26 +1874,38 @@ function extractFromBlock(
 
     const countBefore = nodes.length
 
-    // `cond ? await ctx.step(...) : x` runs the operation on one side only.
+    // `cond ? await ctx.step(...) : x` and `ok && await ctx.step(...)` run the operation sometimes only.
     const pendingTernaries: { position: number; emit: () => WorkflowNode[] }[] = []
-    for (const ternary of ternariesWithOperations(stmt)) {
-      const whenTrue = ternary.getWhenTrue()
-      const whenFalse = ternary.getWhenFalse()
-      const trueNodes = extractClause(whenTrue).nodes
-      const falseNodes = extractClause(whenFalse).nodes
-      if (trueNodes.length === 0 && falseNodes.length === 0) continue
-      for (const side of [whenTrue, whenFalse]) {
+    for (const branching of branchingExpressions(stmt)) {
+      const sides: Node[] = Node.isConditionalExpression(branching) ? [branching.getWhenTrue(), branching.getWhenFalse()] : [branching.getRight()]
+      const sideNodes = sides.map((side) => extractClause([side]).nodes)
+      if (sideNodes.every((list) => list.length === 0)) continue
+      for (const side of sides) {
         for (const inner of side.getDescendantsOfKind(SyntaxKind.CallExpression)) consumed.add(inner.getStart())
         if (Node.isCallExpression(side)) consumed.add(side.getStart())
       }
-      pendingTernaries.push({
-        position: whenTrue.getStart(),
-        emit: () => emitClauseChain([
-          { kind: 'if', condition: conditionLabel(ternary.getCondition()), nodes: trueNodes, returns: false, line: lineOf(ternary) },
-          { kind: 'else', nodes: falseNodes, returns: false, line: lineOf(ternary) },
-        ]),
-      })
+      if (Node.isConditionalExpression(branching)) {
+        pendingTernaries.push({
+          position: sides[0].getStart(),
+          emit: () => emitClauseChain([
+            { kind: 'if', condition: conditionLabel(branching.getCondition()), nodes: sideNodes[0], end: undefined, line: lineOf(branching) },
+            { kind: 'else', nodes: sideNodes[1], end: undefined, line: lineOf(branching) },
+          ]),
+        })
+      } else {
+        // `a && op` runs when a is true, `a || op` when it is false, `a ?? op` when it is null or undefined.
+        const left = conditionLabel(branching.getLeft())
+        const operator = branching.getOperatorToken().getKind()
+        const label = operator === SyntaxKind.AmpersandAmpersandToken ? left
+          : operator === SyntaxKind.BarBarToken ? `not (${left})`
+            : `${left} is null or undefined`
+        pendingTernaries.push({
+          position: sides[0].getStart(),
+          emit: () => emitClauseChain([{ kind: 'if', condition: label, nodes: sideNodes[0], end: undefined, line: lineOf(branching) }]),
+        })
+      }
     }
+    pendingTernaries.sort((left, right) => left.position - right.position)
     const flushTernaries = (before: number) => {
       while (pendingTernaries.length > 0 && pendingTernaries[0].position <= before) {
         nodes.push(...pendingTernaries.shift()!.emit())
@@ -1588,6 +1916,8 @@ function extractFromBlock(
       flushTernaries(call.getStart())
       if (consumed.has(call.getStart())) continue
       if (insideDeferredClosure(call)) continue
+      if (insideWaitedPush(call, contextNames)) continue
+      if (movedCalls.has(call) || call.getAncestors().some((ancestor) => movedCalls.has(ancestor))) continue
 
       // --- Combinators: promise.all and relatives wait on operations that run together ---
       const combinator = buildCombinator(call)
@@ -1828,7 +2158,7 @@ function extractFromBlock(
         nodes.length - countBefore === 1
       ) {
         const dynamic = isPlainMapCall(unwrapExpression(initializer), contextNames)
-        started.set(declaration.getName(), { node: nodes[nodes.length - 1], owner: nodes, dynamic })
+        started.set(declaration.getName(), { node: nodes[nodes.length - 1], owner: nodes, dynamic, call: unwrapExpression(initializer) })
         // A node from a helper call sits on another line: only the call's own operation counts as started here.
         if (!dynamic && nodes[nodes.length - 1].sourceLine === lineOf(unwrapExpression(initializer))) {
           startedStatements.push({ name: declaration.getName(), node: nodes[nodes.length - 1], index: statements.indexOf(stmt) })
@@ -1842,7 +2172,7 @@ function extractFromBlock(
     }
   }
 
-  groupStartedTogether(nodes, startedStatements, statements)
+  groupStartedTogether(nodes, startedStatements, statements, bounds)
   return nodes
 }
 
@@ -1880,12 +2210,15 @@ function awaitIndexOf(start: StartedStatement, statements: Node[]): number | und
 }
 
 /**
- * DV-3: operations started one after another and awaited only afterwards run at the same time,
- * so they are drawn like a combinator's branches. Two or more `const x = context.op(...)` starts
- * before the first await of any of them make a group, which takes the place of the first start.
- * Operations between the starts and the awaits stay in the sequence after it.
+ * DV-3, DV-50: operations started one after another and awaited only afterwards run at the same
+ * time, so they are drawn like a combinator's branches. An operation's span runs from its start to
+ * its own await. Two or more spans that overlap, directly or through another one, make a group,
+ * which takes the place of the first start. A condition, loop or try between two starts ends the
+ * group (the later operation may not run, or may run more than once). Durable operations that run
+ * between the group's first start and its last await and aren't members run while the group runs:
+ * they become one more branch, in order, named after the first of them.
  */
-function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[], statements: Node[]): void {
+function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[], statements: Node[], bounds: number[]): void {
   if (starts.length < 2) return
   const eligible: Array<{ start: StartedStatement; awaitAt: number }> = []
   for (const start of starts) {
@@ -1894,18 +2227,29 @@ function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[],
     const awaitAt = awaitIndexOf(start, statements)
     if (awaitAt !== undefined) eligible.push({ start, awaitAt })
   }
+  // The nodes each statement made, taken before any group moves them.
+  const statementNodes = statements.map((_, index) => nodes.slice(bounds[index], index + 1 < bounds.length ? bounds[index + 1] : nodes.length))
 
   for (let from = 0; from < eligible.length; ) {
     const group = [eligible[from]]
-    let firstAwait = eligible[from].awaitAt
-    for (let next = from + 1; next < eligible.length && eligible[next].start.index < firstAwait && !controlBetween(nodes, group[group.length - 1].start.node, eligible[next].start.node); next++) {
+    let lastAwait = eligible[from].awaitAt
+    let next = from + 1
+    for (; next < eligible.length && eligible[next].start.index < lastAwait && !controlBetween(nodes, group[group.length - 1].start.node, eligible[next].start.node); next++) {
       group.push(eligible[next])
-      firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+      lastAwait = Math.max(lastAwait, eligible[next].awaitAt)
     }
     from += group.length
     if (group.length < 2) continue
 
     const members = group.map((entry) => entry.start.node)
+    // Work between the starts and the last await, up to the next start that a condition, loop or try cut off.
+    const limit = next < eligible.length && eligible[next].start.index < lastAwait ? eligible[next].start.index : lastAwait + 1
+    const between: WorkflowNode[] = []
+    for (let index = group[0].start.index + 1; index < limit; index++) {
+      for (const node of statementNodes[index] ?? []) {
+        if (!members.includes(node) && nodes.includes(node)) between.push(node)
+      }
+    }
     const together: WorkflowNode = {
       id: nextId('all'),
       kind: 'promiseAll',
@@ -1913,10 +2257,13 @@ function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[],
       noOperation: true,
       startedTogether: true,
       sourceLine: members[0].sourceLine,
-      branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+      branches: [
+        ...members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+        ...(hasOperation(between) ? [{ name: between.find((node) => hasOperation([node]))!.label, dynamic: false, nodes: between }] : []),
+      ],
     }
     const at = nodes.indexOf(members[0])
-    for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+    for (const node of [...members, ...(hasOperation(between) ? between : [])]) nodes.splice(nodes.indexOf(node), 1)
     nodes.splice(at, 0, together)
   }
 }
@@ -2059,6 +2406,7 @@ export class TypeScriptParser implements Parser {
 
   parseFile(filePath: string, options?: ParseOptions): WorkflowGraph {
     resetIds()
+    fallthroughs = []
 
     const project = new Project({
       compilerOptions: { allowJs: true },
@@ -2156,6 +2504,15 @@ export class TypeScriptParser implements Parser {
     const allNodes = [startNode, ...workflowNodes, endNode]
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
+    // A `switch` case that runs on into the next one goes to that case's first node (DV-55).
+    for (const { from, to } of fallthroughs) {
+      const out = edges.filter((edge) => edge.from === from)
+      if (out.length === 1) {
+        out[0].to = to
+        delete out[0].style
+        delete out[0].label
+      }
+    }
     const otel = detectTypeScriptOtel(sourceFile.getFullText(), filePath)
 
     return { name, nodes: allNodes, edges, ...(otel ? { otel } : {}) }
