@@ -94,7 +94,7 @@ durable-viz order_workflow.py --image order.png --label
 - `--theme light` or `--theme dark` picks the colors. Light is the default.
 - `--transparent` leaves the background out, so the image sits on a slide or page of any color.
 - `--scale <n>` sets the pixels per diagram unit in a PNG, from 0.5 to 8. The default is 4. A PNG never exceeds 16,000 pixels on its longest side.
-- `--label` adds the handler's file name (without its folders) and its language. `--label file` or `--label language` adds one of them. Use it when images from several handlers sit side by side. It needs a handler file. On the `--open` page, the **Label** menu next to **Save PNG** makes the same choice, and `--label` picks what it starts with.
+- `--label` adds the handler's file name (without its folders) and its language. `--label file` or `--label language` adds one of them. Use it when images from several handlers sit side by side. It needs a handler file. On the `--open` page, the **Label** menu next to **Save PNG** makes the same choice and shows the chosen parts in the title, and `--label` picks what it starts with.
 - `--theme`, `--scale` and `--transparent` need `--image`, and `--scale` needs a `.png` path. Using them any other way is an error, so a mistake in a script stops the script instead of producing an image you didn't ask for.
 
 **JSON** outputs the raw workflow graph for custom tooling.

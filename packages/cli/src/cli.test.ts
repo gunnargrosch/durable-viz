@@ -118,6 +118,9 @@ describe('durable-viz --image', { skip: onWindows }, () => {
     assert.equal(result.code, 0, result.stderr)
     const page = readFileSync(fake.pageCopy, 'utf-8')
     assert.match(page, /<select id="image-label"[^>]*><option value="">No file label<\/option><option value="file" selected>Label: file name<\/option><option value="language">Label: language<\/option><option value="file,language">Label: file and language<\/option><\/select>\s*<button id="download-png">/)
+    // The chosen parts are previewed in the title, where the OTel badge is.
+    assert.match(page, /<h1>durable-viz: <span>[^<]*<\/span><span id="label-preview"><\/span>/)
+    assert.match(page, /showLabelPreview\(\);/)
   })
 
   it('draws no label and offers no menu for a run with no handler file', () => {

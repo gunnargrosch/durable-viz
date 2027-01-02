@@ -478,6 +478,7 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
     .title span { opacity: 1; font-weight: 600; }
     .title .otel-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--vscode-panel-border, #333); border-radius: 999px; background: transparent; color: inherit; font-family: inherit; font-size: 10px; font-weight: 500; line-height: inherit; opacity: 0.8; white-space: nowrap; cursor: pointer; }
     .title .otel-badge:hover { border-color: var(--vscode-focusBorder, #007acc); opacity: 1; }
+    .title .label-part { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px dashed var(--vscode-panel-border, #333); border-radius: 999px; font-size: 10px; font-weight: 500; opacity: 0.8; white-space: nowrap; }
     .controls {
       display: flex;
       gap: 4px;
@@ -616,7 +617,7 @@ function buildWebviewHtml(mermaid: string, classicMermaid: string, title: string
 </head>
 <body>
   <header>
-    <div class="title">durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</div>
+    <div class="title">durable-viz: <span>${title}</span><span id="label-preview"></span>${otelBadge}${telemetryBadge}</div>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
@@ -881,9 +882,25 @@ ${detailsPanelScript()}
     let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
     // The parts the Label menu adds: file, language or both. The extension remembers the choice.
     let imageLabelShow = ${JSON.stringify(labelShow)};
+    // The chosen parts are shown in the title, in front of the OTel badge, as they'll be in the image.
+    const labelPreview = document.getElementById('label-preview');
+    function showLabelPreview() {
+      if (!labelPreview) return;
+      labelPreview.textContent = '';
+      const parts = (imageLabelData && imageLabelData.parts) || {};
+      for (const kind of ['file', 'language']) {
+        if (imageLabelShow.indexOf(kind) === -1 || !parts[kind]) continue;
+        const pill = document.createElement('span');
+        pill.className = 'label-part';
+        pill.title = 'Added above the diagram by Save PNG';
+        pill.textContent = parts[kind];
+        labelPreview.appendChild(pill);
+      }
+    }
+    showLabelPreview();
     const imageLabelMenu = document.getElementById('image-label');
     if (imageLabelMenu) imageLabelMenu.onchange = () => {
-      imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : [];
+      imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; showLabelPreview();
       vscode.postMessage({ type: 'setImageLabel', value: imageLabelMenu.value });
     };
     // The size of the saved image in diagram units: the diagram, the label above it and the padding.

@@ -88,6 +88,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
     }
     h1 span { color: var(--dv-fg); }
     .otel-badge { display: inline-block; margin-left: 0.6rem; padding: 0.15rem 0.45rem; border: 1px solid var(--dv-chrome-border); border-radius: 999px; color: var(--dv-chrome-text); font-size: 0.7rem; font-weight: 500; white-space: nowrap; }
+    .label-part { border-style: dashed; }
     .controls {
       display: flex;
       gap: 0.5rem;
@@ -189,7 +190,7 @@ function buildHtml(mermaid: string, classicMermaid: string, title: string, graph
 </head>
 <body>
   <header>
-    <h1>durable-viz: <span>${title}</span>${otelBadge}${telemetryBadge}</h1>
+    <h1>durable-viz: <span>${title}</span><span id="label-preview"></span>${otelBadge}${telemetryBadge}</h1>
     <div class="controls">
       <button id="zoom-out">-</button>
       <span id="zoom-level">100%</span>
@@ -381,8 +382,24 @@ ${run.panelScript}
     let imageLabelData = ${JSON.stringify(label ?? null).replace(/</g, '\\u003c')};
     // The parts the Label menu adds: file, language or both. --label sets the first choice.
     let imageLabelShow = ${JSON.stringify(labelShow)};
+    // The chosen parts are shown in the title, in front of the OTel badge, as they'll be in the image.
+    const labelPreview = document.getElementById('label-preview');
+    function showLabelPreview() {
+      if (!labelPreview) return;
+      labelPreview.textContent = '';
+      const parts = (imageLabelData && imageLabelData.parts) || {};
+      for (const kind of ['file', 'language']) {
+        if (imageLabelShow.indexOf(kind) === -1 || !parts[kind]) continue;
+        const pill = document.createElement('span');
+        pill.className = 'otel-badge label-part';
+        pill.title = 'Added above the diagram by Save PNG';
+        pill.textContent = parts[kind];
+        labelPreview.appendChild(pill);
+      }
+    }
+    showLabelPreview();
     const imageLabelMenu = document.getElementById('image-label');
-    if (imageLabelMenu) imageLabelMenu.onchange = () => { imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; };
+    if (imageLabelMenu) imageLabelMenu.onchange = () => { imageLabelShow = imageLabelMenu.value ? imageLabelMenu.value.split(',') : []; showLabelPreview(); };
     // The size of an exported image in diagram units: the diagram, the label above it and the padding.
     function exportBox(svg) {
       const vb = svg.viewBox.baseVal;

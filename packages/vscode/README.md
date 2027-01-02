@@ -31,7 +31,7 @@ Supports **TypeScript/JavaScript**, **Python**, **Java**, **C# (.NET)**, **Rust*
 - **MicroVM extension.** `microvm`, `microvmSession`, and `vm.invoke` show as MicroVM nodes for TypeScript/JavaScript and Python, with session jobs inside the session container.
 - **AgentCore and AI extensions.** `agentcore`, `agentcoreSession`, and `session.invoke` show as AgentCore nodes the same way. `decider()` and `llm()` calls show as steps with their operation as subtype.
 - **Auto-refresh** on file save.
-- **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON). The PNG has the OTel and Telemetry badges and the run line above the diagram, and the **Label** menu next to **Save PNG** adds the file name, the language or both. The panel remembers the choice.
+- **Direction toggle** (TD/LR), **PNG export**, **source view** (Mermaid/JSON). The PNG has the OTel and Telemetry badges and the run line above the diagram, and the **Label** menu next to **Save PNG** adds the file name, the language or both, shown in the title as they'll be in the image. The panel remembers the choice.
 
 ### Deployed Executions
 
