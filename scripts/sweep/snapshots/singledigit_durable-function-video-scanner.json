@@ -76,8 +76,8 @@
     "end:End"
    ],
    "edges": [
-    "condition:line 387 > end:End [yes]",
     "condition:line 387 > step:publish-transcription-completed [no]",
+    "condition:line 387 > try:try [yes]",
     "parallel:parallel > step:publish-pii-started",
     "parallel:parallel > step:publish-sentiment-started",
     "parallel:parallel > step:publish-toxicity-started",

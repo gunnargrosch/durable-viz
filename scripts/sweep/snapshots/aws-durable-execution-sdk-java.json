@@ -276,26 +276,60 @@
   "conformance-tests/src/main/java/callback/CallbackStepFailure.java": {
    "nodes": [
     "start:Start",
-    "createCallback:input",
-    "step:notify-external",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "input",
+       "nodes": [
+        "createCallback:input"
+       ]
+      },
+      {
+       "branch": "notify-external",
+       "nodes": [
+        "step:notify-external"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "createCallback:input > step:notify-external",
-    "start:Start > createCallback:input",
+    "createCallback:input > end:End",
+    "promiseAll:started together > createCallback:input",
+    "promiseAll:started together > step:notify-external",
+    "start:Start > promiseAll:started together",
     "step:notify-external > end:End"
    ]
   },
   "conformance-tests/src/main/java/callback/CallbackStepTimeout.java": {
    "nodes": [
     "start:Start",
-    "createCallback:input",
-    "step:notify-external",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "input",
+       "nodes": [
+        "createCallback:input"
+       ]
+      },
+      {
+       "branch": "notify-external",
+       "nodes": [
+        "step:notify-external"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "createCallback:input > step:notify-external",
-    "start:Start > createCallback:input",
+    "createCallback:input > end:End",
+    "promiseAll:started together > createCallback:input",
+    "promiseAll:started together > step:notify-external",
+    "start:Start > promiseAll:started together",
     "step:notify-external > end:End"
    ]
   },
@@ -386,39 +420,90 @@
   "conformance-tests/src/main/java/callback/CallbackWaitFailure.java": {
    "nodes": [
     "start:Start",
-    "createCallback:input",
-    "wait:delay",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "input",
+       "nodes": [
+        "createCallback:input"
+       ]
+      },
+      {
+       "branch": "delay",
+       "nodes": [
+        "wait:delay"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "createCallback:input > wait:delay",
-    "start:Start > createCallback:input",
+    "createCallback:input > end:End",
+    "promiseAll:started together > createCallback:input",
+    "promiseAll:started together > wait:delay",
+    "start:Start > promiseAll:started together",
     "wait:delay > end:End"
    ]
   },
   "conformance-tests/src/main/java/callback/CallbackWaitSuccess.java": {
    "nodes": [
     "start:Start",
-    "createCallback:input",
-    "wait:delay",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "input",
+       "nodes": [
+        "createCallback:input"
+       ]
+      },
+      {
+       "branch": "delay",
+       "nodes": [
+        "wait:delay"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "createCallback:input > wait:delay",
-    "start:Start > createCallback:input",
+    "createCallback:input > end:End",
+    "promiseAll:started together > createCallback:input",
+    "promiseAll:started together > wait:delay",
+    "start:Start > promiseAll:started together",
     "wait:delay > end:End"
    ]
   },
   "conformance-tests/src/main/java/callback/CallbackWaitTimeout.java": {
    "nodes": [
     "start:Start",
-    "createCallback:input",
-    "wait:delay",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "input",
+       "nodes": [
+        "createCallback:input"
+       ]
+      },
+      {
+       "branch": "delay",
+       "nodes": [
+        "wait:delay"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "createCallback:input > wait:delay",
-    "start:Start > createCallback:input",
+    "createCallback:input > end:End",
+    "promiseAll:started together > createCallback:input",
+    "promiseAll:started together > wait:delay",
+    "start:Start > promiseAll:started together",
     "wait:delay > end:End"
    ]
   },
@@ -2813,19 +2898,36 @@
    "nodes": [
     "start:Start",
     "step:prepare",
-    "waitForCallback:preapproval",
-    "createCallback:approval",
-    "step:log-callback-command",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "preapproval",
+       "nodes": [
+        "waitForCallback:preapproval"
+       ]
+      },
+      {
+       "branch": "approval",
+       "nodes": [
+        "createCallback:approval",
+        "step:log-callback-command"
+       ]
+      }
+     ]
+    },
     "step:process-approval",
     "end:End"
    ],
    "edges": [
     "createCallback:approval > step:log-callback-command",
+    "promiseAll:started together > createCallback:approval",
+    "promiseAll:started together > waitForCallback:preapproval",
     "start:Start > step:prepare",
     "step:log-callback-command > step:process-approval",
-    "step:prepare > waitForCallback:preapproval",
+    "step:prepare > promiseAll:started together",
     "step:process-approval > end:End",
-    "waitForCallback:preapproval > createCallback:approval"
+    "waitForCallback:preapproval > step:process-approval"
    ]
   },
   "examples/src/main/java/software/amazon/lambda/durable/examples/callback/RetryWaitForCallbackExample.java": {
@@ -3160,14 +3262,31 @@
   "examples/src/main/java/software/amazon/lambda/durable/examples/invoke/SimpleInvokeExample.java": {
    "nodes": [
     "start:Start",
-    "invoke:call-greeting1",
-    "invoke:call-greeting2",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "call-greeting1",
+       "nodes": [
+        "invoke:call-greeting1"
+       ]
+      },
+      {
+       "branch": "call-greeting2",
+       "nodes": [
+        "invoke:call-greeting2"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "invoke:call-greeting1 > invoke:call-greeting2",
+    "invoke:call-greeting1 > end:End",
     "invoke:call-greeting2 > end:End",
-    "start:Start > invoke:call-greeting1"
+    "promiseAll:started together > invoke:call-greeting1",
+    "promiseAll:started together > invoke:call-greeting2",
+    "start:Start > promiseAll:started together"
    ]
   },
   "examples/src/main/java/software/amazon/lambda/durable/examples/map/ComplexFlatMapExample.java": {
@@ -3521,13 +3640,30 @@
   "examples/src/main/java/software/amazon/lambda/durable/examples/step/RetryInProcessExample.java": {
    "nodes": [
     "start:Start",
-    "step:flaky-async-operation",
-    "step:long-running-operation",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "flaky-async-operation",
+       "nodes": [
+        "step:flaky-async-operation"
+       ]
+      },
+      {
+       "branch": "long-running-operation",
+       "nodes": [
+        "step:long-running-operation"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "start:Start > step:flaky-async-operation",
-    "step:flaky-async-operation > step:long-running-operation",
+    "promiseAll:started together > step:flaky-async-operation",
+    "promiseAll:started together > step:long-running-operation",
+    "start:Start > promiseAll:started together",
+    "step:flaky-async-operation > end:End",
     "step:long-running-operation > end:End"
    ]
   },
@@ -3621,26 +3757,60 @@
   "examples/src/main/java/software/amazon/lambda/durable/examples/wait/WaitAtLeastExample.java": {
    "nodes": [
     "start:Start",
-    "step:async-operation",
-    "wait:wait-3-seconds",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "async-operation",
+       "nodes": [
+        "step:async-operation"
+       ]
+      },
+      {
+       "branch": "wait-3-seconds",
+       "nodes": [
+        "wait:wait-3-seconds"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "start:Start > step:async-operation",
-    "step:async-operation > wait:wait-3-seconds",
+    "promiseAll:started together > step:async-operation",
+    "promiseAll:started together > wait:wait-3-seconds",
+    "start:Start > promiseAll:started together",
+    "step:async-operation > end:End",
     "wait:wait-3-seconds > end:End"
    ]
   },
   "examples/src/main/java/software/amazon/lambda/durable/examples/wait/WaitAtLeastInProcessExample.java": {
    "nodes": [
     "start:Start",
-    "step:async-operation",
-    "wait:wait-3-seconds",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "async-operation",
+       "nodes": [
+        "step:async-operation"
+       ]
+      },
+      {
+       "branch": "wait-3-seconds",
+       "nodes": [
+        "wait:wait-3-seconds"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "start:Start > step:async-operation",
-    "step:async-operation > wait:wait-3-seconds",
+    "promiseAll:started together > step:async-operation",
+    "promiseAll:started together > wait:wait-3-seconds",
+    "start:Start > promiseAll:started together",
+    "step:async-operation > end:End",
     "wait:wait-3-seconds > end:End"
    ]
   },

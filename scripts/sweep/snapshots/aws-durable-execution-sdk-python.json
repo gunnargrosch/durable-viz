@@ -4142,12 +4142,39 @@
   "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_first_successful.py": {
    "nodes": [
     "start:Start",
-    "parallel:first_successful_parallel",
+    {
+     "node": "parallel:first_successful_parallel",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "task3",
+       "nodes": [
+        "step:task3"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "parallel:first_successful_parallel > end:End",
-    "start:Start > parallel:first_successful_parallel"
+    "parallel:first_successful_parallel > step:task1",
+    "parallel:first_successful_parallel > step:task2",
+    "parallel:first_successful_parallel > step:task3",
+    "start:Start > parallel:first_successful_parallel",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "step:task3 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_flat.py": {
@@ -4429,12 +4456,47 @@
   "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_should_complete.py": {
    "nodes": [
     "start:Start",
-    "parallel:quorum-branches",
+    {
+     "node": "parallel:quorum-branches",
+     "branches": [
+      {
+       "branch": "branch-a",
+       "nodes": [
+        "step:branch-a"
+       ]
+      },
+      {
+       "branch": "branch-b",
+       "nodes": [
+        "step:branch-b"
+       ]
+      },
+      {
+       "branch": "branch-c",
+       "nodes": [
+        "step:branch-c"
+       ]
+      },
+      {
+       "branch": "branch-d",
+       "nodes": [
+        "step:branch-d"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "parallel:quorum-branches > end:End",
-    "start:Start > parallel:quorum-branches"
+    "parallel:quorum-branches > step:branch-a",
+    "parallel:quorum-branches > step:branch-b",
+    "parallel:quorum-branches > step:branch-c",
+    "parallel:quorum-branches > step:branch-d",
+    "start:Start > parallel:quorum-branches",
+    "step:branch-a > end:End",
+    "step:branch-b > end:End",
+    "step:branch-c > end:End",
+    "step:branch-d > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_wait.py": {
@@ -5160,6 +5222,7 @@
   "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_branch_context_int.py": {
    "nodes": [
     "start:Start",
+    "condition:kind == \"map\"",
     {
      "node": "map:mapped",
      "branches": [
@@ -5193,15 +5256,17 @@
     "end:End"
    ],
    "edges": [
+    "condition:kind == \"map\" > map:mapped [yes]",
+    "condition:kind == \"map\" > parallel:parallel [no]",
     "condition:resume > end:End [no]",
     "condition:resume > wait:resume [yes]",
     "map:mapped > step:save",
     "parallel:parallel > step:save",
     "parallel:parallel > step:save",
-    "start:Start > map:mapped",
+    "start:Start > condition:kind == \"map\"",
     "step:save > condition:resume",
     "step:save > condition:resume",
-    "step:save > parallel:parallel",
+    "step:save > condition:resume",
     "wait:resume > end:End"
    ]
   },
@@ -5470,11 +5535,13 @@
    "nodes": [
     "start:Start",
     "step:step1",
+    "step:step2",
     "end:End"
    ],
    "edges": [
     "start:Start > step:step1",
-    "step:step1 > end:End"
+    "step:step1 > step:step2",
+    "step:step2 > end:End"
    ]
   },
   "packages/aws-durable-execution-sdk-python-testing/tests/e2e/step_pause_every_test.py": {
@@ -6086,12 +6153,33 @@
   "packages/aws-durable-execution-sdk-python/tests/e2e/should_complete_suspend_resume_int_test.py": {
    "nodes": [
     "start:Start",
-    "parallel:suspend-parallel",
+    {
+     "node": "parallel:suspend-parallel",
+     "branches": [
+      {
+       "branch": "fast-branch",
+       "nodes": [
+        "step:fast-branch"
+       ]
+      },
+      {
+       "branch": "suspend-wait",
+       "nodes": [
+        "wait:suspend-wait",
+        "step:after-wait"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "parallel:suspend-parallel > end:End",
-    "start:Start > parallel:suspend-parallel"
+    "parallel:suspend-parallel > step:fast-branch",
+    "parallel:suspend-parallel > wait:suspend-wait",
+    "start:Start > parallel:suspend-parallel",
+    "step:after-wait > end:End",
+    "step:fast-branch > end:End",
+    "wait:suspend-wait > step:after-wait"
    ]
   },
   "packages/aws-durable-execution-sdk-python/tests/execution_test.py": {

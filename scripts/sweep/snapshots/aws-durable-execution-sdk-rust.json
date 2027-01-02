@@ -3153,7 +3153,21 @@
       {
        "branch": "run in child context",
        "nodes": [
-        "runInChildContext:run in child context"
+        {
+         "node": "runInChildContext:run in child context",
+         "children": [
+          "condition:item is LineItem::Physical { sku, quantity }",
+          "step:reserve-stock",
+          "step:schedule-shipment",
+          "condition:item is LineItem::Digital { sku }",
+          "step:issue-license",
+          "step:deliver-download",
+          "condition:item is LineItem::Subscription { plan, months }",
+          "step:activate-plan",
+          "step:provision-entitlements",
+          "step:schedule-renewal"
+         ]
+        }
        ]
       }
      ]

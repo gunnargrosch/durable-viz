@@ -241,10 +241,10 @@
     "end:End"
    ],
    "edges": [
-    "condition:exit_code == 0 > end:End [no]",
     "condition:exit_code == 0 > end:End [yes]",
+    "condition:exit_code == 0 > try:try [no]",
     "condition:stop_code == 'EssentialContainerExited' > condition:exit_code == 0 [yes]",
-    "condition:stop_code == 'EssentialContainerExited' > end:End [no]",
+    "condition:stop_code == 'EssentialContainerExited' > try:try [no]",
     "start:Start > try:try",
     "step:start_ecs_task > waitForCondition:wait for condition",
     "try:try > end:End [Exception]",
@@ -495,7 +495,7 @@
    ],
    "edges": [
     "condition:results.failure_count != 0 > end:End [no]",
-    "condition:results.failure_count != 0 > end:End [yes]",
+    "condition:results.failure_count != 0 > try:try [yes]",
     "parallel:parallel > step:addition",
     "parallel:parallel > step:division",
     "parallel:parallel > step:multiplication",

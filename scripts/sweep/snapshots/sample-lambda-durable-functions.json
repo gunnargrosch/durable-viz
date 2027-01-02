@@ -158,7 +158,7 @@
    ],
    "edges": [
     "condition:!paymentResult.paymentApproved > end:End [no]",
-    "condition:!paymentResult.paymentApproved > end:End [yes]",
+    "condition:!paymentResult.paymentApproved > try:try [yes]",
     "condition:!validationResult.isValid > end:End [yes]",
     "condition:!validationResult.isValid > wait:wait: processing-delay [no]",
     "condition:cancellationCheck.isCancelled > end:End [yes]",

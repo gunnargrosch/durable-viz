@@ -60,6 +60,182 @@
     "step:quote-carrier > step:book-carrier"
    ]
   },
+  "CSharpBreakRegions.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Mode == \"branch\"",
+    "step:b1",
+    "condition:order.Flag",
+    "step:b2",
+    "condition:order.Stop",
+    "step:b3",
+    "step:b4",
+    "condition:order.Mode == \"else\"",
+    "condition:order.Flag",
+    "step:e1",
+    "step:e2",
+    "step:e3",
+    "condition:order.Mode == \"loop\"",
+    "loop:loop: var part in order.Parts",
+    "step:l1",
+    "condition:part.Empty",
+    "step:l2",
+    "step:l3",
+    "condition:order.Mode == \"catch\"",
+    "try:try",
+    "step:c1",
+    "step:c2",
+    "step:other",
+    "step:after-switch",
+    "condition:order.Kind == \"x\"",
+    "step:x1",
+    "condition:order.Mode == \"inner\"",
+    "step:n1",
+    "condition:order.Stop",
+    "step:n2",
+    "step:n3",
+    "step:x2",
+    "condition:order.Done",
+    "step:x3",
+    "step:y1",
+    "step:after-outer",
+    "loop:loop: var line in order.Lines",
+    "condition:line.Kind == \"gift\"",
+    "step:g1",
+    "condition:line.Wrapped",
+    "step:g2",
+    "step:count",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line.Kind == \"gift\" > step:count [no]",
+    "condition:line.Kind == \"gift\" > step:g1 [yes]",
+    "condition:line.Wrapped > step:count [yes]",
+    "condition:line.Wrapped > step:g2 [no]",
+    "condition:order.Done > step:after-outer [yes]",
+    "condition:order.Done > step:x3 [no]",
+    "condition:order.Flag > step:b2 [yes]",
+    "condition:order.Flag > step:b4 [no]",
+    "condition:order.Flag > step:e1 [yes]",
+    "condition:order.Flag > step:e2 [no]",
+    "condition:order.Kind == \"x\" > step:x1 [yes]",
+    "condition:order.Kind == \"x\" > step:y1 [no]",
+    "condition:order.Mode == \"branch\" > condition:order.Mode == \"else\" [no]",
+    "condition:order.Mode == \"branch\" > step:b1 [yes]",
+    "condition:order.Mode == \"catch\" > step:other [no]",
+    "condition:order.Mode == \"catch\" > try:try [yes]",
+    "condition:order.Mode == \"else\" > condition:order.Flag [yes]",
+    "condition:order.Mode == \"else\" > condition:order.Mode == \"loop\" [no]",
+    "condition:order.Mode == \"inner\" > step:n1 [yes]",
+    "condition:order.Mode == \"inner\" > step:n3 [no]",
+    "condition:order.Mode == \"loop\" > condition:order.Mode == \"catch\" [no]",
+    "condition:order.Mode == \"loop\" > loop:loop: var part in order.Parts [yes]",
+    "condition:order.Stop > step:after-switch [yes]",
+    "condition:order.Stop > step:b3 [no]",
+    "condition:order.Stop > step:n2 [no]",
+    "condition:order.Stop > step:x2 [yes]",
+    "condition:part.Empty > step:l2 [no]",
+    "condition:part.Empty > step:l3 [yes]",
+    "loop:loop: var line in order.Lines > condition:line.Kind == \"gift\"",
+    "loop:loop: var line in order.Lines > step:finish [done]",
+    "loop:loop: var part in order.Parts > step:l1",
+    "loop:loop: var part in order.Parts > step:l3 [done]",
+    "start:Start > condition:order.Mode == \"branch\"",
+    "step:after-outer > loop:loop: var line in order.Lines",
+    "step:after-switch > condition:order.Kind == \"x\"",
+    "step:b1 > condition:order.Flag",
+    "step:b2 > condition:order.Stop",
+    "step:b3 > step:b4",
+    "step:b4 > step:after-switch",
+    "step:c1 > step:c2",
+    "step:c2 > step:after-switch",
+    "step:count > loop:loop: var line in order.Lines [next] ~back",
+    "step:e1 > step:e3",
+    "step:e2 > step:after-switch [break]",
+    "step:e3 > step:after-switch",
+    "step:finish > end:End",
+    "step:g1 > condition:line.Wrapped",
+    "step:g2 > step:count",
+    "step:l1 > condition:part.Empty",
+    "step:l2 > loop:loop: var part in order.Parts [next] ~back",
+    "step:l3 > step:after-switch",
+    "step:n1 > condition:order.Stop",
+    "step:n2 > step:x2",
+    "step:n3 > step:x2",
+    "step:other > step:after-switch",
+    "step:x1 > condition:order.Mode == \"inner\"",
+    "step:x2 > condition:order.Done",
+    "step:x3 > step:after-outer",
+    "step:y1 > step:after-outer",
+    "try:try > step:after-switch [InvalidOperationException]",
+    "try:try > step:c1"
+   ]
+  },
+  "CSharpBreakShapes.cs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: var line in order.Lines",
+    "condition:line.Kind == \"a\"",
+    "step:a1",
+    "condition:line.X",
+    "condition:line.Y",
+    "step:a2",
+    "condition:line.Kind == \"b\"",
+    "condition:on Exception",
+    "step:b1",
+    "condition:line.Z",
+    "step:d1",
+    "condition:default",
+    "condition:order.Z",
+    "step:z1",
+    "condition:order.Go",
+    "condition:order.Kind == \"q\"",
+    "step:q1",
+    "condition:order.Z",
+    "step:q2",
+    "condition:order.Kind == \"r\"",
+    "step:q3",
+    "end:End"
+   ],
+   "edges": [
+    "condition:default > condition:order.Go [no]",
+    "condition:default > condition:order.Z [yes]",
+    "condition:line.Kind == \"a\" > condition:line.Kind == \"b\" [no]",
+    "condition:line.Kind == \"a\" > step:a1 [yes]",
+    "condition:line.Kind == \"b\" > condition:line.Z [no]",
+    "condition:line.Kind == \"b\" > condition:on Exception [yes]",
+    "condition:line.X > condition:line.Y [no]",
+    "condition:line.X > loop:loop: var line in order.Lines [yes] ~back",
+    "condition:line.Y > loop:loop: var line in order.Lines [yes] ~back",
+    "condition:line.Y > step:a2 [no]",
+    "condition:line.Z > loop:loop: var line in order.Lines [yes] ~back",
+    "condition:line.Z > step:d1 [no]",
+    "condition:on Exception > loop:loop: var line in order.Lines [no] ~back",
+    "condition:on Exception > step:b1 [yes]",
+    "condition:order.Go > condition:order.Kind == \"q\" [yes]",
+    "condition:order.Go > end:End [no]",
+    "condition:order.Kind == \"q\" > condition:order.Kind == \"r\" [no]",
+    "condition:order.Kind == \"q\" > step:q1 [yes]",
+    "condition:order.Kind == \"r\" > end:End [yes]",
+    "condition:order.Kind == \"r\" > step:q3 [no]",
+    "condition:order.Z > condition:order.Go [yes]",
+    "condition:order.Z > step:q2 [no]",
+    "condition:order.Z > step:q3 [yes]",
+    "condition:order.Z > step:z1 [no]",
+    "loop:loop: var line in order.Lines > condition:default [done]",
+    "loop:loop: var line in order.Lines > condition:line.Kind == \"a\"",
+    "start:Start > loop:loop: var line in order.Lines",
+    "step:a1 > condition:line.X",
+    "step:a2 > loop:loop: var line in order.Lines [next] ~back",
+    "step:b1 > loop:loop: var line in order.Lines [break] ~back",
+    "step:d1 > loop:loop: var line in order.Lines [next] ~back",
+    "step:q1 > condition:order.Z",
+    "step:q2 > step:q3",
+    "step:q3 > end:End",
+    "step:z1 > condition:order.Go"
+   ]
+  },
   "CSharpCatchOnly.cs": {
    "nodes": [
     "start:Start",
@@ -122,7 +298,7 @@
     "step:vip-perk > condition:not (order.Items.Count == 0)",
     "try:try > step:charge",
     "try:try > step:log-failure [NotifyException]",
-    "try:try > step:log-other [QueueException]",
+    "try:try > step:log-other [QueueException when queueError.Code == 5]",
     "try:try > step:notify",
     "try:try > step:refund [PaymentException]"
    ]
@@ -376,9 +552,17 @@
       }
      ]
     },
-    "loop:loop: var parcel in order.Parcels",
-    "step:ship-parcel",
-    "promiseAll:Task.WhenAll",
+    {
+     "node": "promiseAll:Task.WhenAll",
+     "branches": [
+      {
+       "branch": "ship-parcel",
+       "nodes": [
+        "step:ship-parcel"
+       ]
+      }
+     ]
+    },
     "step:stamp-order",
     "step:audit-order",
     "step:fulfill-order",
@@ -386,8 +570,6 @@
    ],
    "edges": [
     "invoke:fraud-check > promiseAll:Task.WhenAll",
-    "loop:loop: var parcel in order.Parcels > promiseAll:Task.WhenAll [done]",
-    "loop:loop: var parcel in order.Parcels > step:ship-parcel",
     "promiseAll:Task.WhenAll > invoke:fraud-check",
     "promiseAll:Task.WhenAll > step:authorize-payment",
     "promiseAll:Task.WhenAll > step:check-inventory",
@@ -399,7 +581,7 @@
     "promiseAll:Task.WhenAll > step:pack-items",
     "promiseAll:Task.WhenAll > step:print-label",
     "promiseAll:Task.WhenAll > step:reserve-?",
-    "promiseAll:Task.WhenAll > step:stamp-order",
+    "promiseAll:Task.WhenAll > step:ship-parcel",
     "promiseRace:Task.WhenAny > step:quote-carrier-a",
     "promiseRace:Task.WhenAny > step:quote-carrier-b",
     "promiseRace:Task.WhenAny > wait:approval-timeout",
@@ -418,12 +600,94 @@
     "step:print-label > promiseAll:Task.WhenAll",
     "step:quote-carrier-a > promiseRace:Task.WhenAny",
     "step:quote-carrier-b > promiseRace:Task.WhenAny",
-    "step:reserve-? > loop:loop: var parcel in order.Parcels",
-    "step:ship-parcel > loop:loop: var parcel in order.Parcels [next] ~back",
+    "step:reserve-? > promiseAll:Task.WhenAll",
+    "step:ship-parcel > step:stamp-order",
     "step:stamp-order > step:audit-order",
     "step:validate-order > promiseAll:Task.WhenAll",
     "wait:approval-timeout > promiseAll:Task.WhenAll",
     "waitForCallback:manager-approval > promiseAll:Task.WhenAll"
+   ]
+  },
+  "CSharpConditionalOperators.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Ok",
+    "step:verify",
+    "condition:order.Code is null",
+    "step:lookup-code",
+    "condition:not (order.Waived)",
+    "step:check-waiver",
+    "condition:order.Token is null",
+    "step:issue-token",
+    "condition:order.Express",
+    "step:express-label",
+    "condition:not (order.Express)",
+    "step:quote-rate",
+    "condition:order.Ok && order.Paid",
+    "step:deep-check",
+    "condition:order.Ok",
+    "step:note",
+    "step:fraud-check",
+    "condition:fraud-check",
+    "step:hold",
+    "condition:order.Vip",
+    "step:vip-check",
+    "condition:order.Vip && vip-check",
+    "step:upgrade",
+    "step:ship",
+    "loop:loop: more-work",
+    "step:more-work",
+    "step:do-work",
+    "step:list-items",
+    "loop:loop: var item in list-items",
+    "step:handle-item",
+    "end:End"
+   ],
+   "edges": [
+    "condition:fraud-check > condition:order.Vip [no]",
+    "condition:fraud-check > step:hold [yes]",
+    "condition:not (order.Express) > condition:order.Ok && order.Paid [no]",
+    "condition:not (order.Express) > step:quote-rate [yes]",
+    "condition:not (order.Waived) > condition:order.Token is null [no]",
+    "condition:not (order.Waived) > step:check-waiver [yes]",
+    "condition:order.Code is null > condition:not (order.Waived) [no]",
+    "condition:order.Code is null > step:lookup-code [yes]",
+    "condition:order.Express > condition:not (order.Express) [no]",
+    "condition:order.Express > step:express-label [yes]",
+    "condition:order.Ok && order.Paid > condition:order.Ok [no]",
+    "condition:order.Ok && order.Paid > step:deep-check [yes]",
+    "condition:order.Ok > condition:order.Code is null [no]",
+    "condition:order.Ok > step:fraud-check [no]",
+    "condition:order.Ok > step:note [yes]",
+    "condition:order.Ok > step:verify [yes]",
+    "condition:order.Token is null > condition:order.Express [no]",
+    "condition:order.Token is null > step:issue-token [yes]",
+    "condition:order.Vip && vip-check > step:ship [no]",
+    "condition:order.Vip && vip-check > step:upgrade [yes]",
+    "condition:order.Vip > condition:order.Vip && vip-check [no]",
+    "condition:order.Vip > step:vip-check [yes]",
+    "loop:loop: more-work > step:list-items [done]",
+    "loop:loop: more-work > step:more-work",
+    "loop:loop: var item in list-items > end:End [done]",
+    "loop:loop: var item in list-items > step:handle-item",
+    "start:Start > condition:order.Ok",
+    "step:check-waiver > condition:order.Token is null",
+    "step:deep-check > condition:order.Ok",
+    "step:do-work > loop:loop: more-work [next] ~back",
+    "step:express-label > condition:not (order.Express)",
+    "step:fraud-check > condition:fraud-check",
+    "step:handle-item > loop:loop: var item in list-items [next] ~back",
+    "step:hold > loop:loop: more-work",
+    "step:issue-token > condition:order.Express",
+    "step:list-items > loop:loop: var item in list-items",
+    "step:lookup-code > condition:not (order.Waived)",
+    "step:more-work > step:do-work",
+    "step:note > step:fraud-check",
+    "step:quote-rate > condition:order.Ok && order.Paid",
+    "step:ship > loop:loop: more-work",
+    "step:upgrade > loop:loop: more-work",
+    "step:verify > condition:order.Code is null",
+    "step:vip-check > condition:order.Vip && vip-check"
    ]
   },
   "CSharpConfigForms.cs": {
@@ -489,6 +753,132 @@
     "step:vip > condition:order.Urgent"
    ]
   },
+  "CSharpFinallyOnce.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:on LoadException",
+    "step:retry",
+    "step:release",
+    "try:try",
+    "condition:on CheckException",
+    "step:reject",
+    "condition:on TimeoutException",
+    "step:wait-again",
+    "step:tidy",
+    "loop:loop: var line in order.Lines",
+    "try:try",
+    "condition:on ScanException",
+    "step:flag",
+    "step:close",
+    "try:try",
+    "step:charge",
+    "step:void",
+    "step:audit",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on CheckException > condition:on TimeoutException [no]",
+    "condition:on CheckException > step:reject [yes]",
+    "condition:on LoadException > step:release [no]",
+    "condition:on LoadException > step:retry [yes]",
+    "condition:on ScanException > step:close [no]",
+    "condition:on ScanException > step:flag [yes]",
+    "condition:on TimeoutException > step:tidy [no]",
+    "condition:on TimeoutException > step:wait-again [yes]",
+    "loop:loop: var line in order.Lines > try:try",
+    "loop:loop: var line in order.Lines > try:try [done]",
+    "start:Start > try:try",
+    "step:audit > end:End",
+    "step:charge > step:audit",
+    "step:close > loop:loop: var line in order.Lines [next] ~back",
+    "step:flag > step:close",
+    "step:reject > step:tidy",
+    "step:release > end:End",
+    "step:release > try:try",
+    "step:retry > step:release",
+    "step:tidy > end:End",
+    "step:tidy > loop:loop: var line in order.Lines",
+    "step:void > step:audit",
+    "step:wait-again > step:tidy",
+    "try:try > condition:on CheckException",
+    "try:try > condition:on LoadException",
+    "try:try > condition:on ScanException",
+    "try:try > step:charge",
+    "try:try > step:void [PayException]"
+   ]
+  },
+  "CSharpFinallyPaths.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:charge",
+    "condition:order.Free",
+    "step:capture",
+    "step:void",
+    "step:release",
+    "try:try",
+    "condition:order.Locked",
+    "step:audit",
+    "step:flush",
+    "step:scan",
+    "step:close",
+    "try:try",
+    "condition:order.Skip",
+    "step:repair",
+    "step:log",
+    "try:try",
+    "condition:on LoadException",
+    "step:retry",
+    "step:release-load",
+    "condition:order.Quick",
+    "step:drop",
+    "condition:on CheckException",
+    "step:reject",
+    "step:tidy",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on CheckException > step:reject [yes]",
+    "condition:on CheckException > step:tidy [no]",
+    "condition:on LoadException > step:release-load [no]",
+    "condition:on LoadException > step:retry [yes]",
+    "condition:order.Free > step:capture [no]",
+    "condition:order.Free > step:release [yes]",
+    "condition:order.Locked > step:audit [no]",
+    "condition:order.Locked > step:flush [yes]",
+    "condition:order.Quick > condition:on CheckException [no]",
+    "condition:order.Quick > step:drop [yes]",
+    "condition:order.Skip > step:log [no]",
+    "condition:order.Skip > step:log [yes]",
+    "start:Start > try:try",
+    "step:audit > step:flush",
+    "step:capture > step:release",
+    "step:charge > condition:order.Free",
+    "step:close > try:try",
+    "step:drop > end:End",
+    "step:flush > end:End",
+    "step:flush > step:scan",
+    "step:log > end:End",
+    "step:log > try:try",
+    "step:reject > step:tidy",
+    "step:release > end:End",
+    "step:release > try:try",
+    "step:release-load > condition:order.Quick",
+    "step:release-load > end:End",
+    "step:repair > step:log",
+    "step:retry > step:release-load",
+    "step:scan > step:close",
+    "step:tidy > end:End",
+    "step:void > step:release",
+    "try:try > condition:on LoadException",
+    "try:try > condition:order.Locked",
+    "try:try > condition:order.Skip",
+    "try:try > step:charge",
+    "try:try > step:repair [ValidationException]",
+    "try:try > step:void [ChargeException]"
+   ]
+  },
   "CSharpGuardClause.cs": {
    "nodes": [
     "start:Start",
@@ -537,6 +927,92 @@
     "start:Start > step:first",
     "step:first > wait:pause",
     "wait:pause > end:End"
+   ]
+  },
+  "CSharpLoopForms.cs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: var item in order.Items",
+    "step:pick",
+    "loop:loop: var i = 0; i < 3; i++ x3",
+    "wait:pause",
+    "loop:loop: order.More",
+    "step:drain",
+    "loop:loop: var item in order.Items",
+    "step:pack",
+    "loop:loop: var item in order.Items",
+    "condition:item.Fragile",
+    "step:pad",
+    "loop:loop: item in order.Items",
+    "step:label",
+    "loop:loop: item in order.Items",
+    "condition:item.Done",
+    "step:ship",
+    "loop:loop: var item in order.Items",
+    "condition:item.Ready",
+    "step:release",
+    "step:confirm",
+    {
+     "node": "parallel:fanout",
+     "branches": [
+      {
+       "branch": "region-?",
+       "nodes": [
+        "step:deploy"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:Task.WhenAll",
+     "branches": [
+      {
+       "branch": "scan-?",
+       "nodes": [
+        "step:scan-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.Done > loop:loop: item in order.Items [yes] ~back",
+    "condition:item.Done > step:ship [no]",
+    "condition:item.Fragile > loop:loop: var item in order.Items [no] ~back",
+    "condition:item.Fragile > step:pad [yes]",
+    "condition:item.Ready > loop:loop: var item in order.Items [no] ~back",
+    "condition:item.Ready > step:release [yes]",
+    "loop:loop: item in order.Items > condition:item.Done",
+    "loop:loop: item in order.Items > loop:loop: item in order.Items [done]",
+    "loop:loop: item in order.Items > loop:loop: var item in order.Items [done]",
+    "loop:loop: item in order.Items > step:label",
+    "loop:loop: order.More > loop:loop: var item in order.Items [done]",
+    "loop:loop: order.More > step:drain",
+    "loop:loop: var i = 0; i < 3; i++ x3 > loop:loop: order.More [done]",
+    "loop:loop: var i = 0; i < 3; i++ x3 > wait:pause",
+    "loop:loop: var item in order.Items > condition:item.Fragile",
+    "loop:loop: var item in order.Items > condition:item.Ready",
+    "loop:loop: var item in order.Items > loop:loop: item in order.Items [done]",
+    "loop:loop: var item in order.Items > loop:loop: var i = 0; i < 3; i++ x3 [done]",
+    "loop:loop: var item in order.Items > loop:loop: var item in order.Items [done]",
+    "loop:loop: var item in order.Items > parallel:fanout [done]",
+    "loop:loop: var item in order.Items > step:pack",
+    "loop:loop: var item in order.Items > step:pick",
+    "parallel:fanout > step:deploy [region-?]",
+    "promiseAll:Task.WhenAll > step:scan-?",
+    "start:Start > loop:loop: var item in order.Items",
+    "step:confirm > loop:loop: var item in order.Items [next] ~back",
+    "step:deploy > promiseAll:Task.WhenAll",
+    "step:drain > loop:loop: order.More [next] ~back",
+    "step:label > loop:loop: item in order.Items [next] ~back",
+    "step:pack > loop:loop: var item in order.Items [next] ~back",
+    "step:pad > loop:loop: var item in order.Items [next] ~back",
+    "step:pick > loop:loop: var item in order.Items [next] ~back",
+    "step:release > step:confirm",
+    "step:scan-? > end:End",
+    "step:ship > loop:loop: item in order.Items [next] ~back",
+    "wait:pause > loop:loop: var i = 0; i < 3; i++ x3 [next] ~back"
    ]
   },
   "CSharpLoopJumpBranch.cs": {
@@ -610,6 +1086,55 @@
     "start:Start > map:check"
    ]
   },
+  "CSharpMixedChains.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:not (order.A && order.B)",
+    "step:one",
+    "condition:not (order.A) && order.B",
+    "step:two",
+    "condition:not (order.A || order.B)",
+    "step:three",
+    "condition:order.A && order.B",
+    "step:four",
+    "condition:order.A && not (order.B)",
+    "step:five",
+    "condition:(order.Code ?? order.Alt) is null",
+    "step:six",
+    "condition:not (order.A && order.B)",
+    "step:seven",
+    "condition:order.A && order.B || seven",
+    "step:go",
+    "end:End"
+   ],
+   "edges": [
+    "condition:(order.Code ?? order.Alt) is null > condition:not (order.A && order.B) [no]",
+    "condition:(order.Code ?? order.Alt) is null > step:six [yes]",
+    "condition:not (order.A && order.B) > condition:not (order.A) && order.B [no]",
+    "condition:not (order.A && order.B) > condition:order.A && order.B || seven [no]",
+    "condition:not (order.A && order.B) > step:one [yes]",
+    "condition:not (order.A && order.B) > step:seven [yes]",
+    "condition:not (order.A || order.B) > condition:order.A && order.B [no]",
+    "condition:not (order.A || order.B) > step:three [yes]",
+    "condition:not (order.A) && order.B > condition:not (order.A || order.B) [no]",
+    "condition:not (order.A) && order.B > step:two [yes]",
+    "condition:order.A && not (order.B) > condition:(order.Code ?? order.Alt) is null [no]",
+    "condition:order.A && not (order.B) > step:five [yes]",
+    "condition:order.A && order.B > condition:order.A && not (order.B) [no]",
+    "condition:order.A && order.B > step:four [yes]",
+    "condition:order.A && order.B || seven > end:End [no]",
+    "condition:order.A && order.B || seven > step:go [yes]",
+    "start:Start > condition:not (order.A && order.B)",
+    "step:five > condition:(order.Code ?? order.Alt) is null",
+    "step:four > condition:order.A && not (order.B)",
+    "step:go > end:End",
+    "step:one > condition:not (order.A) && order.B",
+    "step:seven > condition:order.A && order.B || seven",
+    "step:six > condition:not (order.A && order.B)",
+    "step:three > condition:order.A && order.B",
+    "step:two > condition:not (order.A || order.B)"
+   ]
+  },
   "CSharpNestedWhenAll.cs": {
    "nodes": [
     "start:Start",
@@ -668,6 +1193,71 @@
     "start:Start > parallel:p"
    ]
   },
+  "CSharpParallelFor.cs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i in 0..3 x3",
+    "step:shard",
+    "loop:loop: n in 0..order.Count",
+    "step:pack",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i in 0..3 x3 > loop:loop: n in 0..order.Count [done]",
+    "loop:loop: i in 0..3 x3 > step:shard",
+    "loop:loop: n in 0..order.Count > end:End [done]",
+    "loop:loop: n in 0..order.Count > step:pack",
+    "start:Start > loop:loop: i in 0..3 x3",
+    "step:pack > loop:loop: n in 0..order.Count [next] ~back",
+    "step:shard > loop:loop: i in 0..3 x3 [next] ~back"
+   ]
+  },
+  "CSharpParallelForEach.cs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: item in order.Items",
+    "step:label",
+    "loop:loop: item in order.Items",
+    "condition:item.Done",
+    "step:pack",
+    "wait:settle",
+    "loop:loop: item in order.Items.Where(item => item.Ready)",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.Done > loop:loop: item in order.Items [yes] ~back",
+    "condition:item.Done > step:pack [no]",
+    "loop:loop: item in order.Items > condition:item.Done",
+    "loop:loop: item in order.Items > loop:loop: item in order.Items [done]",
+    "loop:loop: item in order.Items > loop:loop: item in order.Items.Where(item => item.Ready) [done]",
+    "loop:loop: item in order.Items > step:label",
+    "loop:loop: item in order.Items.Where(item => item.Ready) > end:End [done]",
+    "loop:loop: item in order.Items.Where(item => item.Ready) > step:ship",
+    "start:Start > loop:loop: item in order.Items",
+    "step:label > loop:loop: item in order.Items [next] ~back",
+    "step:pack > wait:settle",
+    "step:ship > loop:loop: item in order.Items.Where(item => item.Ready) [next] ~back",
+    "wait:settle > loop:loop: item in order.Items [next] ~back"
+   ]
+  },
+  "CSharpRetryStrategies.cs": {
+   "nodes": [
+    "start:Start",
+    "step:plain",
+    "step:backoff",
+    "step:later",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:plain",
+    "step:backoff > step:later",
+    "step:later > waitForCallback:approval",
+    "step:plain > step:backoff",
+    "waitForCallback:approval > end:End"
+   ]
+  },
   "CSharpStartedGuard.cs": {
    "nodes": [
     "start:Start",
@@ -701,6 +1291,52 @@
     "step:audit > condition:order.Skip",
     "step:charge > end:End",
     "step:reserve > end:End"
+   ]
+  },
+  "CSharpStartedSingle.cs": {
+   "nodes": [
+    "start:Start",
+    "step:only",
+    "step:early",
+    "condition:order.Rush",
+    "step:in-if",
+    "step:late",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "slow",
+       "nodes": [
+        "step:slow"
+       ]
+      },
+      {
+       "branch": "before",
+       "nodes": [
+        "step:before"
+       ]
+      }
+     ]
+    },
+    "condition:order.Rush",
+    "step:after-if",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Rush > end:End [no]",
+    "condition:order.Rush > step:after-if [yes]",
+    "condition:order.Rush > step:in-if [yes]",
+    "condition:order.Rush > step:late [no]",
+    "promiseAll:started together > step:before",
+    "promiseAll:started together > step:slow",
+    "start:Start > step:only",
+    "step:after-if > end:End",
+    "step:before > condition:order.Rush",
+    "step:early > condition:order.Rush",
+    "step:in-if > step:late",
+    "step:late > promiseAll:started together",
+    "step:only > step:early",
+    "step:slow > condition:order.Rush"
    ]
   },
   "CSharpStartedTogether.cs": {
@@ -757,22 +1393,52 @@
       }
      ]
     },
-    "step:slow",
-    "step:prepare",
-    "step:quote-c",
     {
-     "node": "promiseAll:Task.WhenAll",
+     "node": "promiseAll:started together",
      "branches": [
       {
-       "branch": "quote-a",
+       "branch": "slow",
        "nodes": [
-        "step:quote-a"
+        "step:slow"
        ]
       },
       {
-       "branch": "quote-b",
+       "branch": "prepare",
        "nodes": [
-        "step:quote-b"
+        "step:prepare"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "quote-c",
+       "nodes": [
+        "step:quote-c"
+       ]
+      },
+      {
+       "branch": "Task.WhenAll",
+       "nodes": [
+        {
+         "node": "promiseAll:Task.WhenAll",
+         "branches": [
+          {
+           "branch": "quote-a",
+           "nodes": [
+            "step:quote-a"
+           ]
+          },
+          {
+           "branch": "quote-b",
+           "nodes": [
+            "step:quote-b"
+           ]
+          }
+         ]
+        }
        ]
       }
      ]
@@ -791,10 +1457,15 @@
        "nodes": [
         "step:label"
        ]
+      },
+      {
+       "branch": "audit",
+       "nodes": [
+        "step:audit"
+       ]
       }
      ]
     },
-    "step:audit",
     {
      "node": "promiseAll:started together",
      "branches": [
@@ -809,10 +1480,15 @@
        "nodes": [
         "step:two"
        ]
+      },
+      {
+       "branch": "three",
+       "nodes": [
+        "step:three"
+       ]
       }
      ]
     },
-    "step:three",
     {
      "node": "runInChildContext:merge",
      "children": [
@@ -839,19 +1515,55 @@
     "step:notify",
     "step:ping",
     "step:pong",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "scan-a",
+       "nodes": [
+        "step:scan-a"
+       ]
+      },
+      {
+       "branch": "scan-b",
+       "nodes": [
+        "step:scan-b"
+       ]
+      },
+      {
+       "branch": "log-scan",
+       "nodes": [
+        "step:log-scan",
+        "condition:order.Express",
+        "wait:express-pause"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "invoke:fraud-check > step:slow",
+    "condition:order.Express > end:End [no]",
+    "condition:order.Express > wait:express-pause [yes]",
+    "invoke:fraud-check > promiseAll:started together",
     "promiseAll:Task.WhenAll > step:quote-a",
     "promiseAll:Task.WhenAll > step:quote-b",
     "promiseAll:started together > invoke:fraud-check",
+    "promiseAll:started together > promiseAll:Task.WhenAll",
     "promiseAll:started together > runInChildContext:inventory",
     "promiseAll:started together > runInChildContext:payment",
+    "promiseAll:started together > step:audit",
     "promiseAll:started together > step:label",
+    "promiseAll:started together > step:log-scan",
     "promiseAll:started together > step:one",
     "promiseAll:started together > step:pack",
+    "promiseAll:started together > step:prepare",
+    "promiseAll:started together > step:quote-c",
+    "promiseAll:started together > step:scan-a",
+    "promiseAll:started together > step:scan-b",
     "promiseAll:started together > step:score",
+    "promiseAll:started together > step:slow",
+    "promiseAll:started together > step:three",
     "promiseAll:started together > step:two",
     "promiseAll:started together > wait:cool-down",
     "runInChildContext:inventory > step:ship",
@@ -860,22 +1572,26 @@
     "start:Start > promiseAll:started together",
     "step:audit > promiseAll:started together",
     "step:audit-trail > step:notify",
-    "step:label > step:audit",
+    "step:label > promiseAll:started together",
+    "step:log-scan > condition:order.Express",
     "step:notify > step:ping",
-    "step:one > step:three",
-    "step:pack > step:audit",
+    "step:one > runInChildContext:merge",
+    "step:pack > promiseAll:started together",
     "step:ping > step:pong",
-    "step:pong > end:End",
-    "step:prepare > step:quote-c",
+    "step:pong > promiseAll:started together",
+    "step:prepare > promiseAll:started together",
     "step:quote-a > promiseAll:started together",
     "step:quote-b > promiseAll:started together",
-    "step:quote-c > promiseAll:Task.WhenAll",
-    "step:score > step:slow",
+    "step:quote-c > promiseAll:started together",
+    "step:scan-a > end:End",
+    "step:scan-b > end:End",
+    "step:score > promiseAll:started together",
     "step:ship > promiseAll:started together",
-    "step:slow > step:prepare",
+    "step:slow > promiseAll:started together",
     "step:three > runInChildContext:merge",
-    "step:two > step:three",
-    "wait:cool-down > step:slow"
+    "step:two > runInChildContext:merge",
+    "wait:cool-down > promiseAll:started together",
+    "wait:express-pause > end:End"
    ]
   },
   "CSharpStepChecks.cs": {
@@ -898,6 +1614,172 @@
     "waitForCondition:poll-status > condition:status == \"failed\""
    ]
   },
+  "CSharpSwitch.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Kind == \"express\"",
+    "step:express",
+    "condition:order.Kind == \"bulk\" || order.Kind == \"pallet\"",
+    "step:bulk",
+    "wait:settle",
+    "condition:order.Kind == \"void\"",
+    "condition:order.Kind is Gift when gift.Wrapped",
+    "step:wrap",
+    "condition:default",
+    "step:standard",
+    "loop:loop: var item in order.Items",
+    "condition:item.Type == 1",
+    "step:one",
+    "condition:item.Type == 2",
+    "condition:item.Type == 3",
+    "step:three",
+    "step:record",
+    "step:classify",
+    "condition:classify == \"a\"",
+    "step:handle-a",
+    "step:handle-other",
+    "condition:order.Kind is \"a\"",
+    "step:label-a",
+    "condition:order.Kind is \"c\" when order.Rush",
+    "step:label-c",
+    "end:End"
+   ],
+   "edges": [
+    "condition:classify == \"a\" > step:handle-a [yes]",
+    "condition:classify == \"a\" > step:handle-other [no]",
+    "condition:default > loop:loop: var item in order.Items [no]",
+    "condition:default > step:standard [yes]",
+    "condition:item.Type == 1 > condition:item.Type == 2 [no]",
+    "condition:item.Type == 1 > step:one [yes]",
+    "condition:item.Type == 2 > condition:item.Type == 3 [no]",
+    "condition:item.Type == 2 > loop:loop: var item in order.Items [yes] ~back",
+    "condition:item.Type == 3 > step:record [no]",
+    "condition:item.Type == 3 > step:three [yes]",
+    "condition:order.Kind == \"bulk\" || order.Kind == \"pallet\" > condition:order.Kind == \"void\" [no]",
+    "condition:order.Kind == \"bulk\" || order.Kind == \"pallet\" > step:bulk [yes]",
+    "condition:order.Kind == \"express\" > condition:order.Kind == \"bulk\" || order.Kind == \"pallet\" [no]",
+    "condition:order.Kind == \"express\" > step:express [yes]",
+    "condition:order.Kind == \"void\" > condition:order.Kind is Gift when gift.Wrapped [no]",
+    "condition:order.Kind == \"void\" > end:End [yes]",
+    "condition:order.Kind is \"a\" > condition:order.Kind is \"c\" when order.Rush [no]",
+    "condition:order.Kind is \"a\" > step:label-a [yes]",
+    "condition:order.Kind is \"c\" when order.Rush > end:End [no]",
+    "condition:order.Kind is \"c\" when order.Rush > step:label-c [yes]",
+    "condition:order.Kind is Gift when gift.Wrapped > condition:default [no]",
+    "condition:order.Kind is Gift when gift.Wrapped > step:wrap [yes]",
+    "loop:loop: var item in order.Items > condition:item.Type == 1",
+    "loop:loop: var item in order.Items > step:classify [done]",
+    "start:Start > condition:order.Kind == \"express\"",
+    "step:bulk > wait:settle",
+    "step:classify > condition:classify == \"a\"",
+    "step:express > loop:loop: var item in order.Items",
+    "step:handle-a > condition:order.Kind is \"a\"",
+    "step:handle-other > condition:order.Kind is \"a\"",
+    "step:label-a > end:End",
+    "step:label-c > end:End",
+    "step:one > step:record",
+    "step:record > loop:loop: var item in order.Items [next] ~back",
+    "step:standard > loop:loop: var item in order.Items",
+    "step:three > step:record",
+    "step:wrap > loop:loop: var item in order.Items",
+    "wait:settle > loop:loop: var item in order.Items"
+   ]
+  },
+  "CSharpSwitchBreak.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Kind == \"ship\"",
+    "step:pick",
+    "condition:order.Held",
+    "step:ship",
+    "condition:!order.Insured",
+    "step:insure",
+    "condition:order.Kind == \"refund\"",
+    "step:refund",
+    "condition:order.Kind == \"audit\"",
+    "condition:order.Quiet",
+    "step:log",
+    "step:alert",
+    "step:skip",
+    "loop:loop: var line in order.Lines",
+    "condition:line.Kind == \"gift\"",
+    "condition:line.Wrapped",
+    "step:wrap",
+    "step:count",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!order.Insured > condition:order.Kind == \"audit\" [yes]",
+    "condition:!order.Insured > step:insure [no]",
+    "condition:line.Kind == \"gift\" > condition:line.Wrapped [yes]",
+    "condition:line.Kind == \"gift\" > step:count [no]",
+    "condition:line.Wrapped > step:count [yes]",
+    "condition:line.Wrapped > step:wrap [no]",
+    "condition:order.Held > condition:order.Kind == \"audit\" [yes]",
+    "condition:order.Held > step:ship [no]",
+    "condition:order.Kind == \"audit\" > condition:order.Quiet [yes]",
+    "condition:order.Kind == \"audit\" > step:skip [no]",
+    "condition:order.Kind == \"refund\" > condition:order.Kind == \"audit\" [no]",
+    "condition:order.Kind == \"refund\" > step:refund [yes]",
+    "condition:order.Kind == \"ship\" > condition:order.Kind == \"refund\" [no]",
+    "condition:order.Kind == \"ship\" > step:pick [yes]",
+    "condition:order.Quiet > step:alert [no]",
+    "condition:order.Quiet > step:log [yes]",
+    "loop:loop: var line in order.Lines > condition:line.Kind == \"gift\"",
+    "loop:loop: var line in order.Lines > end:End [done]",
+    "start:Start > condition:order.Kind == \"ship\"",
+    "step:alert > loop:loop: var line in order.Lines",
+    "step:count > loop:loop: var line in order.Lines [next] ~back",
+    "step:insure > condition:order.Kind == \"audit\"",
+    "step:log > loop:loop: var line in order.Lines [break]",
+    "step:pick > condition:order.Held",
+    "step:refund > condition:order.Kind == \"audit\"",
+    "step:ship > condition:!order.Insured",
+    "step:skip > loop:loop: var line in order.Lines",
+    "step:wrap > step:count"
+   ]
+  },
+  "CSharpSwitchGoto.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Level == 1",
+    "step:basic",
+    "condition:order.Level == 2",
+    "step:extra",
+    "condition:order.Quick",
+    "step:premium",
+    "condition:order.Level == 3",
+    "step:audit",
+    "condition:order.Repeat",
+    "step:note",
+    "condition:order.Level == 4",
+    "step:fallback",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Level == 1 > condition:order.Level == 2 [no]",
+    "condition:order.Level == 1 > step:basic [yes]",
+    "condition:order.Level == 2 > condition:order.Level == 3 [no]",
+    "condition:order.Level == 2 > step:extra [yes]",
+    "condition:order.Level == 3 > condition:order.Level == 4 [no]",
+    "condition:order.Level == 3 > step:audit [yes]",
+    "condition:order.Level == 4 > step:fallback [no]",
+    "condition:order.Level == 4 > step:fallback [yes]",
+    "condition:order.Quick > step:fallback [yes]",
+    "condition:order.Quick > step:premium [no]",
+    "condition:order.Repeat > step:fallback [no]",
+    "condition:order.Repeat > step:note [yes]",
+    "start:Start > condition:order.Level == 1",
+    "step:audit > condition:order.Repeat",
+    "step:basic > step:extra [goto]",
+    "step:extra > condition:order.Quick",
+    "step:fallback > step:finish",
+    "step:finish > end:End",
+    "step:note > step:basic [goto] ~back",
+    "step:premium > step:finish"
+   ]
+  },
   "CSharpTernary.cs": {
    "nodes": [
     "start:Start",
@@ -917,6 +1799,109 @@
     "step:generate-order-id > condition:order.Express",
     "step:label-express > step:ship",
     "step:ship > end:End"
+   ]
+  },
+  "CSharpTernaryInBrackets.cs": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Ok && order.Express",
+    "step:fast",
+    "condition:order.Ok && not (order.Express)",
+    "step:slow",
+    "condition:not (order.Waived) && order.Express",
+    "step:waive",
+    "condition:order.Code is null && not (order.Express)",
+    "step:code",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (order.Waived) && order.Express > condition:order.Code is null && not (order.Express) [no]",
+    "condition:not (order.Waived) && order.Express > step:waive [yes]",
+    "condition:order.Code is null && not (order.Express) > end:End [no]",
+    "condition:order.Code is null && not (order.Express) > step:code [yes]",
+    "condition:order.Ok && not (order.Express) > condition:not (order.Waived) && order.Express [no]",
+    "condition:order.Ok && not (order.Express) > step:slow [yes]",
+    "condition:order.Ok && order.Express > condition:order.Ok && not (order.Express) [no]",
+    "condition:order.Ok && order.Express > step:fast [yes]",
+    "start:Start > condition:order.Ok && order.Express",
+    "step:code > end:End",
+    "step:fast > condition:order.Ok && not (order.Express)",
+    "step:slow > condition:not (order.Waived) && order.Express",
+    "step:waive > condition:order.Code is null && not (order.Express)"
+   ]
+  },
+  "CSharpThrowsInTry.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:order.Invalid",
+    "step:charge",
+    "condition:order.Fraud",
+    "step:flag",
+    "step:capture",
+    "step:reject",
+    "try:try",
+    "try:try",
+    "step:inner",
+    "step:repair",
+    "step:escalate",
+    "try:try",
+    "step:hold",
+    "step:expire",
+    "step:unlock",
+    "try:try",
+    "condition:order.Locked",
+    "step:audit",
+    "step:flush",
+    "try:try",
+    "condition:order.Gift",
+    "step:wrap",
+    "loop:loop: var part in order.Parts",
+    "step:unpack",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Fraud > step:capture [no]",
+    "condition:order.Fraud > step:flag [yes]",
+    "condition:order.Gift > end:End [no]",
+    "condition:order.Gift > step:wrap [yes]",
+    "condition:order.Invalid > step:charge [no]",
+    "condition:order.Invalid > try:try [yes]",
+    "condition:order.Locked > step:audit [no]",
+    "condition:order.Locked > step:flush [yes]",
+    "loop:loop: var part in order.Parts > end:End [done]",
+    "loop:loop: var part in order.Parts > step:unpack",
+    "start:Start > try:try",
+    "step:audit > step:flush",
+    "step:capture > try:try",
+    "step:charge > condition:order.Fraud",
+    "step:escalate > try:try",
+    "step:expire > step:unlock",
+    "step:flag > try:try",
+    "step:flush > end:End",
+    "step:flush > try:try",
+    "step:hold > step:unlock",
+    "step:inner > try:try",
+    "step:reject > try:try",
+    "step:repair > try:try",
+    "step:unlock > end:End",
+    "step:unlock > try:try",
+    "step:unpack > loop:loop: var part in order.Parts [next] ~back",
+    "step:wrap > end:End",
+    "try:try > condition:order.Gift",
+    "try:try > condition:order.Invalid",
+    "try:try > condition:order.Locked",
+    "try:try > end:End [FraudException]",
+    "try:try > loop:loop: var part in order.Parts [PackException]",
+    "try:try > step:escalate [OuterException]",
+    "try:try > step:expire [CallbackException when order.TimedOut]",
+    "try:try > step:hold",
+    "try:try > step:inner",
+    "try:try > step:reject [ArgumentException]",
+    "try:try > step:repair [InnerException]",
+    "try:try > step:unlock [StepException when ex.Code == 409 &&...]",
+    "try:try > try:try",
+    "try:try > try:try [OtherException]"
    ]
   },
   "CSharpTryBlocks.cs": {
@@ -1033,7 +2018,7 @@
     "try:try > step:sync",
     "try:try > try:try",
     "try:try > try:try [NotifyException]",
-    "try:try > try:try [SyncException]"
+    "try:try > try:try [SyncException when ex.Code == 409]"
    ]
   },
   "CSharpTryCatch.cs": {
@@ -1242,9 +2227,17 @@
       }
      ]
     },
-    "loop:loop: int i = 0; i < 3; i++ x3",
-    "step:score-?",
-    "promiseAll:allOf",
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "score-?",
+       "nodes": [
+        "step:score-?"
+       ]
+      }
+     ]
+    },
     {
      "node": "promiseRace:anyOf",
      "branches": [
@@ -1263,14 +2256,12 @@
     "invoke:backup-carrier > promiseAll:allOf",
     "invoke:primary-carrier > promiseAll:allOf",
     "invoke:shipping > promiseAll:allOf",
-    "loop:loop: int i = 0; i < 3; i++ x3 > promiseAll:allOf [done]",
-    "loop:loop: int i = 0; i < 3; i++ x3 > step:score-?",
     "promiseAll:allOf > invoke:shipping",
-    "promiseAll:allOf > promiseRace:anyOf",
     "promiseAll:allOf > runInChildContext:order",
     "promiseAll:allOf > step:charge-card",
     "promiseAll:allOf > step:inventory",
     "promiseAll:allOf > step:price-?",
+    "promiseAll:allOf > step:score-?",
     "promiseAll:allOf > step:send-email",
     "promiseAll:allOf > step:send-push",
     "promiseAll:allOf > step:send-slack",
@@ -1288,13 +2279,13 @@
     "step:inventory > promiseAll:allOf",
     "step:price-? > promiseAll:allOf",
     "step:print-label > step:send-confirmation",
-    "step:score-? > loop:loop: int i = 0; i < 3; i++ x3 [next] ~back",
+    "step:score-? > promiseRace:anyOf",
     "step:send-confirmation > end:End",
     "step:send-email > promiseRace:anyOf",
     "step:send-push > promiseAll:allOf",
     "step:send-slack > promiseAll:allOf",
     "step:send-sms > promiseRace:anyOf",
-    "step:tax-? > loop:loop: int i = 0; i < 3; i++ x3",
+    "step:tax-? > promiseAll:allOf",
     "step:validate-order > step:audit-start",
     "wait:settle-delay > promiseAll:allOf",
     "waitForCallback:bank-approval > promiseAll:allOf"
@@ -1428,6 +2419,238 @@
     "step:getCompName > step:multi-line-name",
     "step:multi-line-name > step:comp.name",
     "step:string-literal > step:compName"
+   ]
+  },
+  "JavaBranchEnds.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.isPrepaid()",
+    "step:mark-paid",
+    "condition:order.isRush()",
+    "step:expedite",
+    "try:try",
+    "step:load",
+    "condition:order.isLarge()",
+    "step:split",
+    "step:recover",
+    "loop:loop: String line : order.getLines()",
+    "step:restore",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isLarge() > end:End [no]",
+    "condition:order.isLarge() > step:split [yes]",
+    "condition:order.isPrepaid() > step:mark-paid [yes]",
+    "condition:order.isPrepaid() > try:try [no]",
+    "condition:order.isRush() > end:End [no]",
+    "condition:order.isRush() > step:expedite [yes]",
+    "loop:loop: String line : order.getLines() > end:End [done]",
+    "loop:loop: String line : order.getLines() > step:restore",
+    "start:Start > condition:order.isPrepaid()",
+    "step:expedite > end:End",
+    "step:load > condition:order.isLarge()",
+    "step:mark-paid > condition:order.isRush()",
+    "step:recover > loop:loop: String line : order.getLines()",
+    "step:restore > loop:loop: String line : order.getLines() [next] ~back",
+    "step:split > end:End",
+    "try:try > step:load",
+    "try:try > step:recover [IllegalStateException]"
+   ]
+  },
+  "JavaBranchJumps.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String line : order.getLines()",
+    "step:check",
+    "condition:order.isStale()",
+    "step:refresh",
+    "condition:order.isBroken()",
+    "step:quarantine",
+    "condition:order.isDone()",
+    "loop:loop: String part : order.getParts()",
+    "step:close",
+    "step:pack",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isBroken() > loop:loop: String line : order.getLines() [no] ~back",
+    "condition:order.isBroken() > step:quarantine [yes]",
+    "condition:order.isDone() > loop:loop: String part : order.getParts() [yes]",
+    "condition:order.isDone() > step:pack [no]",
+    "condition:order.isStale() > condition:order.isDone() [no]",
+    "condition:order.isStale() > step:refresh [yes]",
+    "loop:loop: String line : order.getLines() > step:check",
+    "loop:loop: String line : order.getLines() > step:ship [done]",
+    "loop:loop: String part : order.getParts() > step:close",
+    "loop:loop: String part : order.getParts() > step:ship [done]",
+    "start:Start > loop:loop: String line : order.getLines()",
+    "step:check > condition:order.isStale()",
+    "step:close > loop:loop: String part : order.getParts() [next] ~back",
+    "step:pack > loop:loop: String line : order.getLines() [next] ~back",
+    "step:quarantine > loop:loop: String line : order.getLines() [next] ~back",
+    "step:refresh > condition:order.isBroken()",
+    "step:ship > end:End"
+   ]
+  },
+  "JavaBreakEdges.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.getKind() == \"x\"",
+    "condition:order.getMode() == \"quit\"",
+    "step:inner",
+    "step:x1",
+    "step:y1",
+    "condition:order.getKind() == \"k\"",
+    "step:k1",
+    "condition:order.stop()",
+    "step:k2",
+    "step:k3",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.getKind() == \"k\" > step:k1 [yes]",
+    "condition:order.getKind() == \"k\" > step:k3 [no]",
+    "condition:order.getKind() == \"x\" > condition:order.getMode() == \"quit\" [yes]",
+    "condition:order.getKind() == \"x\" > step:y1 [no]",
+    "condition:order.getMode() == \"quit\" > condition:order.getKind() == \"k\" [yes]",
+    "condition:order.getMode() == \"quit\" > step:inner [no]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:k2 [no]",
+    "start:Start > condition:order.getKind() == \"x\"",
+    "step:finish > end:End",
+    "step:inner > step:x1",
+    "step:k1 > condition:order.stop()",
+    "step:k2 > step:finish",
+    "step:k3 > step:finish",
+    "step:x1 > condition:order.getKind() == \"k\"",
+    "step:y1 > condition:order.getKind() == \"k\""
+   ]
+  },
+  "JavaBreakRegions.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.getMode() == \"branch\"",
+    "step:b1",
+    "condition:order.flag()",
+    "step:b2",
+    "condition:order.stop()",
+    "step:b3",
+    "step:b4",
+    "condition:order.getMode() == \"else\"",
+    "condition:order.flag()",
+    "step:e1",
+    "step:e2",
+    "step:e3",
+    "condition:order.getMode() == \"loop\"",
+    "loop:loop: String part : order.getParts()",
+    "step:l1",
+    "condition:part.isEmpty()",
+    "step:l2",
+    "step:l3",
+    "condition:order.getMode() == \"catch\"",
+    "try:try",
+    "step:c1",
+    "step:c2",
+    "step:other",
+    "step:after-switch",
+    "loop:loop: String item : order.getItems()",
+    "step:i1",
+    "condition:item.isEmpty()",
+    "step:i2",
+    "condition:order.done()",
+    "step:i3",
+    "step:after-block",
+    "condition:order.getKind() == \"x\"",
+    "step:x1",
+    "condition:order.getMode() == \"inner\"",
+    "step:n1",
+    "condition:order.stop()",
+    "step:n2",
+    "step:n3",
+    "step:x2",
+    "step:y1",
+    "step:after-outer",
+    "step:f1",
+    "condition:order.getKind() == \"z\"",
+    "step:z1",
+    "condition:order.stop()",
+    "step:z2",
+    "step:z3",
+    "step:f2",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.isEmpty() > loop:loop: String item : order.getItems() [no] ~back",
+    "condition:item.isEmpty() > step:after-block [yes]",
+    "condition:order.done() > step:after-block [yes]",
+    "condition:order.done() > step:i3 [no]",
+    "condition:order.flag() > step:b2 [yes]",
+    "condition:order.flag() > step:b4 [no]",
+    "condition:order.flag() > step:e1 [yes]",
+    "condition:order.flag() > step:e2 [no]",
+    "condition:order.getKind() == \"x\" > step:x1 [yes]",
+    "condition:order.getKind() == \"x\" > step:y1 [no]",
+    "condition:order.getKind() == \"z\" > step:z1 [yes]",
+    "condition:order.getKind() == \"z\" > step:z3 [no]",
+    "condition:order.getMode() == \"branch\" > condition:order.getMode() == \"else\" [no]",
+    "condition:order.getMode() == \"branch\" > step:b1 [yes]",
+    "condition:order.getMode() == \"catch\" > step:other [no]",
+    "condition:order.getMode() == \"catch\" > try:try [yes]",
+    "condition:order.getMode() == \"else\" > condition:order.flag() [yes]",
+    "condition:order.getMode() == \"else\" > condition:order.getMode() == \"loop\" [no]",
+    "condition:order.getMode() == \"inner\" > step:n1 [yes]",
+    "condition:order.getMode() == \"inner\" > step:n3 [no]",
+    "condition:order.getMode() == \"loop\" > condition:order.getMode() == \"catch\" [no]",
+    "condition:order.getMode() == \"loop\" > loop:loop: String part : order.getParts() [yes]",
+    "condition:order.stop() > step:after-outer [yes]",
+    "condition:order.stop() > step:after-switch [yes]",
+    "condition:order.stop() > step:b3 [no]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:n2 [no]",
+    "condition:order.stop() > step:z2 [no]",
+    "condition:part.isEmpty() > step:after-switch [yes]",
+    "condition:part.isEmpty() > step:l2 [no]",
+    "loop:loop: String item : order.getItems() > step:i1",
+    "loop:loop: String item : order.getItems() > step:i2 [done]",
+    "loop:loop: String part : order.getParts() > step:l1",
+    "loop:loop: String part : order.getParts() > step:l3 [done]",
+    "start:Start > condition:order.getMode() == \"branch\"",
+    "step:after-block > condition:order.getKind() == \"x\"",
+    "step:after-outer > step:f1",
+    "step:after-switch > loop:loop: String item : order.getItems()",
+    "step:b1 > condition:order.flag()",
+    "step:b2 > condition:order.stop()",
+    "step:b3 > step:b4",
+    "step:b4 > step:after-switch",
+    "step:c1 > step:c2",
+    "step:c2 > step:after-switch",
+    "step:e1 > step:e3",
+    "step:e2 > step:after-switch [break]",
+    "step:e3 > step:after-switch",
+    "step:f1 > condition:order.getKind() == \"z\"",
+    "step:f2 > step:finish",
+    "step:finish > end:End",
+    "step:i1 > condition:item.isEmpty()",
+    "step:i2 > condition:order.done()",
+    "step:i3 > step:after-block",
+    "step:l1 > condition:part.isEmpty()",
+    "step:l2 > loop:loop: String part : order.getParts() [next] ~back",
+    "step:l3 > step:after-switch",
+    "step:n1 > condition:order.stop()",
+    "step:n2 > step:x2",
+    "step:n3 > step:x2",
+    "step:other > step:after-switch",
+    "step:x1 > condition:order.getMode() == \"inner\"",
+    "step:x2 > step:after-outer",
+    "step:y1 > step:after-outer",
+    "step:z1 > condition:order.stop()",
+    "step:z2 > step:f2",
+    "step:z3 > step:f2",
+    "try:try > step:after-switch [IllegalStateException]",
+    "try:try > step:c1"
    ]
   },
   "JavaCombinatorBlocks.java": {
@@ -1570,6 +2793,73 @@
     "try:try > step:pick-failed [RuntimeException]"
    ]
   },
+  "JavaConditionCalls.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.isVip()",
+    "step:vip",
+    "step:check-credit",
+    "condition:ctx.step(\"check-credit\")",
+    "step:credit",
+    "step:cash",
+    "condition:order.isGold()",
+    "step:gold",
+    "step:check-stock",
+    "loop:loop: ctx.step(\"poll\")",
+    "step:poll",
+    "step:drain",
+    "loop:loop: ctx.step(\"more\")",
+    "step:more",
+    "step:start",
+    "loop:loop: int i = ctx.step(\"start\"); ctx.step(\"limit\"); i = ctx.step(\"advance\")",
+    "step:limit",
+    "step:page",
+    "step:advance",
+    "step:items",
+    "loop:loop: String item : ctx.step(\"items\")",
+    "step:item",
+    "loop:loop: ctx.step(\"again\")",
+    "step:try",
+    "step:again",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ctx.step(\"check-credit\") > step:cash [no]",
+    "condition:ctx.step(\"check-credit\") > step:credit [yes]",
+    "condition:order.isGold() > step:check-stock [no]",
+    "condition:order.isGold() > step:gold [yes]",
+    "condition:order.isVip() > step:check-credit [no]",
+    "condition:order.isVip() > step:vip [yes]",
+    "loop:loop: String item : ctx.step(\"items\") > loop:loop: ctx.step(\"again\") [done]",
+    "loop:loop: String item : ctx.step(\"items\") > step:item",
+    "loop:loop: ctx.step(\"again\") > end:End [done]",
+    "loop:loop: ctx.step(\"again\") > step:try",
+    "loop:loop: ctx.step(\"more\") > step:more",
+    "loop:loop: ctx.step(\"more\") > step:start [done]",
+    "loop:loop: ctx.step(\"poll\") > loop:loop: ctx.step(\"more\") [done]",
+    "loop:loop: ctx.step(\"poll\") > step:poll",
+    "loop:loop: int i = ctx.step(\"start\"); ctx.step(\"limit\"); i = ctx.step(\"advance\") > step:items [done]",
+    "loop:loop: int i = ctx.step(\"start\"); ctx.step(\"limit\"); i = ctx.step(\"advance\") > step:limit",
+    "start:Start > condition:order.isVip()",
+    "step:advance > loop:loop: int i = ctx.step(\"start\"); ctx.step(\"limit\"); i = ctx.step(\"advance\") [next] ~back",
+    "step:again > loop:loop: ctx.step(\"again\") [next] ~back",
+    "step:cash > condition:order.isGold()",
+    "step:check-credit > condition:ctx.step(\"check-credit\")",
+    "step:check-stock > loop:loop: ctx.step(\"poll\")",
+    "step:credit > condition:order.isGold()",
+    "step:drain > loop:loop: ctx.step(\"poll\") [next] ~back",
+    "step:gold > loop:loop: ctx.step(\"poll\")",
+    "step:item > loop:loop: String item : ctx.step(\"items\") [next] ~back",
+    "step:items > loop:loop: String item : ctx.step(\"items\")",
+    "step:limit > step:page",
+    "step:more > loop:loop: ctx.step(\"more\") [next] ~back",
+    "step:page > step:advance",
+    "step:poll > step:drain",
+    "step:start > loop:loop: int i = ctx.step(\"start\"); ctx.step(\"limit\"); i = ctx.step(\"advance\")",
+    "step:try > step:again",
+    "step:vip > condition:order.isGold()"
+   ]
+  },
   "JavaDefaultSemantics.java": {
    "nodes": [
     "start:Start",
@@ -1684,6 +2974,46 @@
     "try:try > step:refund [PaymentException]"
    ]
   },
+  "JavaElseJumps.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String line : order.getLines()",
+    "step:load",
+    "condition:order.isGood()",
+    "step:use",
+    "step:save",
+    "loop:loop: String line : order.getRetries()",
+    "step:try-load",
+    "condition:order.isFresh()",
+    "step:try-use",
+    "step:try-save",
+    "condition:order.isPaid()",
+    "step:paid",
+    "step:done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isFresh() > condition:order.isPaid() [no]",
+    "condition:order.isFresh() > step:try-use [yes]",
+    "condition:order.isGood() > loop:loop: String line : order.getLines() [no] ~back",
+    "condition:order.isGood() > step:use [yes]",
+    "condition:order.isPaid() > end:End [no]",
+    "condition:order.isPaid() > step:paid [yes]",
+    "loop:loop: String line : order.getLines() > loop:loop: String line : order.getRetries() [done]",
+    "loop:loop: String line : order.getLines() > step:load",
+    "loop:loop: String line : order.getRetries() > condition:order.isPaid() [done]",
+    "loop:loop: String line : order.getRetries() > step:try-load",
+    "start:Start > loop:loop: String line : order.getLines()",
+    "step:done > end:End",
+    "step:load > condition:order.isGood()",
+    "step:paid > step:done",
+    "step:save > loop:loop: String line : order.getLines() [next] ~back",
+    "step:try-load > condition:order.isFresh()",
+    "step:try-save > loop:loop: String line : order.getRetries() [next] ~back",
+    "step:try-use > step:try-save",
+    "step:use > step:save"
+   ]
+  },
   "JavaElseReturns.java": {
    "nodes": [
     "start:Start",
@@ -1707,6 +3037,255 @@
     "step:reject > end:End",
     "step:rush > step:finish",
     "step:vip > condition:order.isUrgent()"
+   ]
+  },
+  "JavaFinallyEnds.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:first",
+    "step:recover",
+    "step:close",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:close > end:End",
+    "step:first > step:close",
+    "step:recover > step:close",
+    "try:try > step:first",
+    "try:try > step:recover [IllegalStateException]"
+   ]
+  },
+  "JavaFinallyNoWork.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:on IllegalStateException",
+    "step:recover",
+    "step:cleanup",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on IllegalStateException > step:cleanup [no]",
+    "condition:on IllegalStateException > step:recover [yes]",
+    "start:Start > try:try",
+    "step:after > end:End",
+    "step:cleanup > end:End",
+    "step:cleanup > step:after",
+    "step:recover > step:cleanup",
+    "try:try > condition:on IllegalStateException"
+   ]
+  },
+  "JavaFinallyOnce.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:on IllegalStateException",
+    "step:recover",
+    "step:cleanup",
+    "try:try",
+    "condition:on IllegalArgumentException",
+    "step:reject",
+    "condition:on IllegalStateException",
+    "step:retry",
+    "step:release",
+    "loop:loop: String item : order.getItems()",
+    "try:try",
+    "condition:on IllegalStateException",
+    "step:skip",
+    "step:tick",
+    "step:applied",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on IllegalArgumentException > condition:on IllegalStateException [no]",
+    "condition:on IllegalArgumentException > step:reject [yes]",
+    "condition:on IllegalStateException > step:cleanup [no]",
+    "condition:on IllegalStateException > step:recover [yes]",
+    "condition:on IllegalStateException > step:release [no]",
+    "condition:on IllegalStateException > step:retry [yes]",
+    "condition:on IllegalStateException > step:skip [yes]",
+    "condition:on IllegalStateException > step:tick [no]",
+    "loop:loop: String item : order.getItems() > step:finish [done]",
+    "loop:loop: String item : order.getItems() > try:try",
+    "start:Start > try:try",
+    "step:applied > loop:loop: String item : order.getItems() [next] ~back",
+    "step:cleanup > end:End",
+    "step:cleanup > try:try",
+    "step:finish > end:End",
+    "step:recover > step:cleanup",
+    "step:reject > step:release",
+    "step:release > end:End",
+    "step:release > loop:loop: String item : order.getItems()",
+    "step:retry > step:release",
+    "step:skip > step:tick",
+    "step:tick > loop:loop: String item : order.getItems() [next] ~back",
+    "step:tick > step:applied",
+    "try:try > condition:on IllegalArgumentException",
+    "try:try > condition:on IllegalStateException",
+    "try:try > condition:on IllegalStateException"
+   ]
+  },
+  "JavaFinallyOverride.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:work",
+    "step:recover",
+    "step:audit",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:audit > end:End",
+    "step:recover > step:audit",
+    "step:work > step:audit",
+    "try:try > step:recover [IllegalStateException]",
+    "try:try > step:work"
+   ]
+  },
+  "JavaFinallyOverrideFlat.java": {
+   "nodes": [
+    "start:Start",
+    "step:work",
+    "step:seal",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:work",
+    "step:seal > end:End",
+    "step:work > step:seal"
+   ]
+  },
+  "JavaFinallyOverrideNoWork.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:on IllegalStateException",
+    "step:recover",
+    "step:close",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on IllegalStateException > step:close [no]",
+    "condition:on IllegalStateException > step:recover [yes]",
+    "start:Start > try:try",
+    "step:close > end:End",
+    "step:recover > step:close",
+    "try:try > condition:on IllegalStateException"
+   ]
+  },
+  "JavaFinallyPaths.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve",
+    "condition:order.isDuplicate()",
+    "step:charge",
+    "step:refund",
+    "step:reject",
+    "step:cleanup",
+    "try:try",
+    "step:lock",
+    "condition:order.isBroken()",
+    "step:work",
+    "step:unlock",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isBroken() > step:unlock [yes]",
+    "condition:order.isBroken() > step:work [no]",
+    "condition:order.isDuplicate() > step:charge [no]",
+    "condition:order.isDuplicate() > step:cleanup [yes]",
+    "start:Start > try:try",
+    "step:after > end:End",
+    "step:charge > step:cleanup",
+    "step:cleanup > end:End",
+    "step:cleanup > try:try",
+    "step:lock > condition:order.isBroken()",
+    "step:refund > step:cleanup",
+    "step:reject > step:cleanup",
+    "step:reserve > condition:order.isDuplicate()",
+    "step:unlock > end:End",
+    "step:unlock > step:after",
+    "step:work > step:unlock",
+    "try:try > step:lock",
+    "try:try > step:refund [IllegalStateException]",
+    "try:try > step:reject [IllegalArgumentException]",
+    "try:try > step:reserve"
+   ]
+  },
+  "JavaFinallyReturn.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:work",
+    "step:refund",
+    "step:reject",
+    "step:cleanup",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:after > end:End",
+    "step:cleanup > end:End",
+    "step:cleanup > step:after",
+    "step:refund > step:cleanup",
+    "step:reject > step:cleanup",
+    "step:work > step:cleanup",
+    "try:try > step:refund [IllegalStateException]",
+    "try:try > step:reject [IllegalArgumentException]",
+    "try:try > step:work"
+   ]
+  },
+  "JavaForEachReturn.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: line : order.getLines()",
+    "condition:line.isEmpty()",
+    "step:handle",
+    "condition:order.isUrgent()",
+    "step:escalate",
+    "step:archive",
+    "loop:loop: part : order.getParts()",
+    "loop:loop: String item : part.getItems()",
+    "condition:item.isBroken()",
+    "step:check",
+    "loop:loop: String tag : order.getTags()",
+    "condition:tag.isEmpty()",
+    "step:tag",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.isBroken() > loop:loop: part : order.getParts() [yes] ~back",
+    "condition:item.isBroken() > step:check [no]",
+    "condition:line.isEmpty() > loop:loop: line : order.getLines() [yes] ~back",
+    "condition:line.isEmpty() > step:handle [no]",
+    "condition:order.isUrgent() > step:archive [no]",
+    "condition:order.isUrgent() > step:escalate [yes]",
+    "condition:tag.isEmpty() > end:End [yes]",
+    "condition:tag.isEmpty() > step:tag [no]",
+    "loop:loop: String item : part.getItems() > condition:item.isBroken()",
+    "loop:loop: String item : part.getItems() > loop:loop: part : order.getParts() [done] ~back",
+    "loop:loop: String tag : order.getTags() > condition:tag.isEmpty()",
+    "loop:loop: String tag : order.getTags() > step:finish [done]",
+    "loop:loop: line : order.getLines() > condition:line.isEmpty()",
+    "loop:loop: line : order.getLines() > loop:loop: part : order.getParts() [done]",
+    "loop:loop: part : order.getParts() > loop:loop: String item : part.getItems()",
+    "loop:loop: part : order.getParts() > loop:loop: String tag : order.getTags() [done]",
+    "start:Start > loop:loop: line : order.getLines()",
+    "step:archive > loop:loop: line : order.getLines() [next] ~back",
+    "step:check > loop:loop: String item : part.getItems() [next] ~back",
+    "step:escalate > loop:loop: line : order.getLines() [next] ~back",
+    "step:finish > end:End",
+    "step:handle > condition:order.isUrgent()",
+    "step:tag > loop:loop: String tag : order.getTags() [next] ~back"
    ]
   },
   "JavaGuardBraceless.java": {
@@ -1797,6 +3376,271 @@
     "start:Start > runInChildContext:pay",
     "step:audit > step:finish",
     "step:finish > end:End"
+   ]
+  },
+  "JavaLabeledBlocks.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String item : order.getItems()",
+    "condition:item == \"a\"",
+    "step:a1",
+    "condition:order.stop()",
+    "step:a-stop",
+    "step:a2",
+    "step:other",
+    "step:each",
+    "step:b1",
+    "condition:order.skip()",
+    "step:b2",
+    "step:c1",
+    "condition:order.flag()",
+    "step:c2",
+    "step:c3",
+    "loop:loop: String part : order.getParts()",
+    "condition:!part.isEmpty()",
+    "step:part",
+    "step:tally",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!part.isEmpty() > step:part [yes]",
+    "condition:!part.isEmpty() > step:tally [no]",
+    "condition:item == \"a\" > step:a1 [yes]",
+    "condition:item == \"a\" > step:other [no]",
+    "condition:order.flag() > step:c2 [yes]",
+    "condition:order.flag() > step:c3 [no]",
+    "condition:order.skip() > step:b2 [no]",
+    "condition:order.skip() > step:c1 [yes]",
+    "condition:order.stop() > step:a-stop [yes]",
+    "condition:order.stop() > step:a2 [no]",
+    "loop:loop: String item : order.getItems() > condition:item == \"a\"",
+    "loop:loop: String item : order.getItems() > step:b1 [done]",
+    "loop:loop: String part : order.getParts() > condition:!part.isEmpty()",
+    "loop:loop: String part : order.getParts() > step:finish [done]",
+    "start:Start > loop:loop: String item : order.getItems()",
+    "step:a-stop > step:each [break]",
+    "step:a1 > condition:order.stop()",
+    "step:a2 > step:each",
+    "step:b1 > condition:order.skip()",
+    "step:b2 > step:c1",
+    "step:c1 > condition:order.flag()",
+    "step:c2 > loop:loop: String part : order.getParts() [break]",
+    "step:c3 > loop:loop: String part : order.getParts()",
+    "step:each > loop:loop: String item : order.getItems() [next] ~back",
+    "step:finish > end:End",
+    "step:other > step:each",
+    "step:part > step:tally",
+    "step:tally > loop:loop: String part : order.getParts() [next] ~back"
+   ]
+  },
+  "JavaLabeledDepth.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String line : order.getLines()",
+    "step:open",
+    "loop:loop: String part : order.getParts()",
+    "loop:loop: String item : order.getItems()",
+    "step:scan",
+    "condition:order.isSkippable()",
+    "condition:order.isBlocked()",
+    "condition:order.isDuplicate()",
+    "step:merge",
+    "try:try",
+    "step:seal",
+    "step:close-part",
+    "step:close-line",
+    {
+     "node": "runInChildContext:nested",
+     "children": [
+      "loop:loop: String row : order.getRows()",
+      "step:read-row",
+      "loop:loop: String cell : order.getCells()",
+      "condition:order.isEmptyCell()",
+      "step:read-cell"
+     ]
+    },
+    {
+     "node": "parallel:checks",
+     "branches": [
+      {
+       "branch": "scan",
+       "nodes": [
+        "loop:loop: String page : order.getPages()",
+        "step:fetch-page",
+        "loop:loop: String link : order.getLinks()",
+        "condition:order.isDeadLink()",
+        "step:follow"
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isBlocked() > condition:order.isDuplicate() [no]",
+    "condition:order.isBlocked() > step:close-line [yes]",
+    "condition:order.isDeadLink() > step:follow [no]",
+    "condition:order.isDeadLink() > step:ship [yes]",
+    "condition:order.isDuplicate() > runInChildContext:nested [no]",
+    "condition:order.isDuplicate() > step:merge [yes]",
+    "condition:order.isSkippable() > condition:order.isBlocked() [no]",
+    "condition:order.isSkippable() > loop:loop: String line : order.getLines() [yes] ~back",
+    "loop:loop: String item : order.getItems() > step:scan",
+    "loop:loop: String item : order.getItems() > try:try [done]",
+    "loop:loop: String line : order.getLines() > runInChildContext:nested [done]",
+    "loop:loop: String line : order.getLines() > step:open",
+    "loop:loop: String link : order.getLinks() > condition:order.isDeadLink()",
+    "loop:loop: String link : order.getLinks() > loop:loop: String page : order.getPages() [done] ~back",
+    "loop:loop: String page : order.getPages() > step:fetch-page",
+    "loop:loop: String page : order.getPages() > step:ship [done]",
+    "loop:loop: String part : order.getParts() > loop:loop: String item : order.getItems()",
+    "loop:loop: String part : order.getParts() > step:close-line [done]",
+    "parallel:checks > loop:loop: String page : order.getPages() [scan]",
+    "runInChildContext:nested > parallel:checks",
+    "start:Start > loop:loop: String line : order.getLines()",
+    "step:close-line > loop:loop: String line : order.getLines() [next] ~back",
+    "step:close-part > loop:loop: String part : order.getParts() [next] ~back",
+    "step:fetch-page > loop:loop: String link : order.getLinks()",
+    "step:follow > loop:loop: String link : order.getLinks() [next] ~back",
+    "step:merge > loop:loop: String part : order.getParts() [next] ~back",
+    "step:open > loop:loop: String part : order.getParts()",
+    "step:scan > condition:order.isSkippable()",
+    "step:seal > step:close-part",
+    "step:ship > end:End",
+    "try:try > loop:loop: String line : order.getLines() [IllegalStateException] ~back",
+    "try:try > step:seal"
+   ]
+  },
+  "JavaLabeledLoops.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String line : order.getLines()",
+    "step:open",
+    "loop:loop: String part : order.getParts()",
+    "step:inspect",
+    "condition:order.isSkippable()",
+    "condition:order.isBlocked()",
+    "condition:order.isDuplicate()",
+    "step:merge",
+    "step:pick",
+    "step:close",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isBlocked() > condition:order.isDuplicate() [no]",
+    "condition:order.isBlocked() > step:ship [yes]",
+    "condition:order.isDuplicate() > step:merge [yes]",
+    "condition:order.isDuplicate() > step:pick [no]",
+    "condition:order.isSkippable() > condition:order.isBlocked() [no]",
+    "condition:order.isSkippable() > loop:loop: String line : order.getLines() [yes] ~back",
+    "loop:loop: String line : order.getLines() > step:open",
+    "loop:loop: String line : order.getLines() > step:ship [done]",
+    "loop:loop: String part : order.getParts() > step:close [done]",
+    "loop:loop: String part : order.getParts() > step:inspect",
+    "start:Start > loop:loop: String line : order.getLines()",
+    "step:close > loop:loop: String line : order.getLines() [next] ~back",
+    "step:inspect > condition:order.isSkippable()",
+    "step:merge > loop:loop: String part : order.getParts() [next] ~back",
+    "step:open > loop:loop: String part : order.getParts()",
+    "step:pick > loop:loop: String part : order.getParts() [next] ~back",
+    "step:ship > end:End"
+   ]
+  },
+  "JavaLoopBodies.java": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: String line : order.getLines()",
+    "step:one",
+    "loop:loop: String line : order.getLines()",
+    "step:two",
+    "loop:loop: order.hasMore()",
+    "condition:order.isOpen()",
+    "step:three",
+    "loop:loop: String line : order.getLines()",
+    "step:four",
+    "loop:loop: line : order.getLines()",
+    "step:five",
+    "loop:loop: part : order.getParts()",
+    "step:six",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isOpen() > loop:loop: order.hasMore() [no] ~back",
+    "condition:order.isOpen() > step:three [yes]",
+    "loop:loop: String line : order.getLines() > loop:loop: String line : order.getLines() [done]",
+    "loop:loop: String line : order.getLines() > loop:loop: line : order.getLines() [done]",
+    "loop:loop: String line : order.getLines() > loop:loop: order.hasMore() [done]",
+    "loop:loop: String line : order.getLines() > step:four",
+    "loop:loop: String line : order.getLines() > step:one",
+    "loop:loop: String line : order.getLines() > step:two",
+    "loop:loop: line : order.getLines() > loop:loop: part : order.getParts() [done]",
+    "loop:loop: line : order.getLines() > step:five",
+    "loop:loop: order.hasMore() > condition:order.isOpen()",
+    "loop:loop: order.hasMore() > loop:loop: String line : order.getLines() [done]",
+    "loop:loop: part : order.getParts() > end:End [done]",
+    "loop:loop: part : order.getParts() > step:six",
+    "start:Start > loop:loop: String line : order.getLines()",
+    "step:five > loop:loop: line : order.getLines() [next] ~back",
+    "step:four > loop:loop: String line : order.getLines() [next] ~back",
+    "step:one > loop:loop: String line : order.getLines() [next] ~back",
+    "step:six > loop:loop: part : order.getParts() [next] ~back",
+    "step:three > loop:loop: order.hasMore() [next] ~back",
+    "step:two > loop:loop: String line : order.getLines() [next] ~back"
+   ]
+  },
+  "JavaLoopCombinators.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:regions",
+     "branches": [
+      {
+       "branch": "region-?",
+       "nodes": [
+        "step:sync"
+       ]
+      }
+     ]
+    },
+    "step:between",
+    {
+     "node": "parallel:zones",
+     "branches": [
+      {
+       "branch": "zone-?",
+       "nodes": [
+        "step:scan"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "fetch-?",
+       "nodes": [
+        "step:fetch-?"
+       ]
+      }
+     ]
+    },
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:regions > step:sync [region-?]",
+    "parallel:zones > step:scan [zone-?]",
+    "promiseAll:allOf > step:fetch-?",
+    "start:Start > parallel:regions",
+    "step:between > parallel:zones",
+    "step:fetch-? > step:finish",
+    "step:finish > end:End",
+    "step:scan > promiseAll:allOf",
+    "step:sync > step:between"
    ]
   },
   "JavaLoopJumps.java": {
@@ -1939,6 +3783,109 @@
     "step:score-fraud > map:enrich-lines"
    ]
   },
+  "JavaPauses.java": {
+   "nodes": [
+    "start:Start",
+    "step:decision",
+    "step:every",
+    "step:constant",
+    "step:plain-helper",
+    "step:zero",
+    "step:never",
+    "step:one-argument",
+    "step:preset",
+    "step:no-config",
+    "waitForCallback:approval",
+    "waitForCallback:plain-approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:decision",
+    "step:constant > step:plain-helper",
+    "step:decision > step:every",
+    "step:every > step:constant",
+    "step:never > step:one-argument",
+    "step:no-config > waitForCallback:approval",
+    "step:one-argument > step:preset",
+    "step:plain-helper > step:zero",
+    "step:preset > step:no-config",
+    "step:zero > step:never",
+    "waitForCallback:approval > waitForCallback:plain-approval",
+    "waitForCallback:plain-approval > end:End"
+   ]
+  },
+  "JavaPausingDefault.java": {
+   "nodes": [
+    "start:Start",
+    "step:inherits",
+    "step:own-strategy",
+    {
+     "node": "runInChildContext:child",
+     "children": [
+      "step:nested"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child > end:End",
+    "start:Start > step:inherits",
+    "step:inherits > step:own-strategy",
+    "step:own-strategy > runInChildContext:child"
+   ]
+  },
+  "JavaSecondConfig.java": {
+   "nodes": [
+    "start:Start",
+    "step:quiet-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:quiet-step",
+    "step:quiet-step > end:End"
+   ]
+  },
+  "JavaShortCircuit.java": {
+   "nodes": [
+    "start:Start",
+    "condition:ok",
+    "step:audit",
+    "condition:not (ok)",
+    "step:recheck",
+    "condition:ok and order.isPaid()",
+    "step:both",
+    "step:approve",
+    "condition:ctx.step(\"approve\")",
+    "step:approved",
+    "condition:ok",
+    "step:score",
+    "condition:ok && ctx.step(\"score\")",
+    "step:scored",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ctx.step(\"approve\") > condition:ok [no]",
+    "condition:ctx.step(\"approve\") > step:approved [yes]",
+    "condition:not (ok) > condition:ok and order.isPaid() [no]",
+    "condition:not (ok) > step:recheck [yes]",
+    "condition:ok && ctx.step(\"score\") > end:End [no]",
+    "condition:ok && ctx.step(\"score\") > step:scored [yes]",
+    "condition:ok > condition:not (ok) [no]",
+    "condition:ok > condition:ok && ctx.step(\"score\") [no]",
+    "condition:ok > step:audit [yes]",
+    "condition:ok > step:score [yes]",
+    "condition:ok and order.isPaid() > step:approve [no]",
+    "condition:ok and order.isPaid() > step:both [yes]",
+    "start:Start > condition:ok",
+    "step:approve > condition:ctx.step(\"approve\")",
+    "step:approved > condition:ok",
+    "step:audit > condition:not (ok)",
+    "step:both > step:approve",
+    "step:recheck > condition:ok and order.isPaid()",
+    "step:score > condition:ok && ctx.step(\"score\")",
+    "step:scored > end:End"
+   ]
+  },
   "JavaStartedGuard.java": {
    "nodes": [
     "start:Start",
@@ -1972,6 +3919,132 @@
     "step:audit > condition:order.skip()",
     "step:charge > end:End",
     "step:reserve > end:End"
+   ]
+  },
+  "JavaStartedOverlap.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    "step:after-overlap",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "x",
+       "nodes": [
+        "step:x"
+       ]
+      },
+      {
+       "branch": "y",
+       "nodes": [
+        "step:y"
+       ]
+      },
+      {
+       "branch": "mid-one",
+       "nodes": [
+        "step:mid-one",
+        "condition:order.isRush()",
+        "step:mid-rush",
+        "step:mid-two"
+       ]
+      }
+     ]
+    },
+    "step:d",
+    "step:e",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isRush() > step:mid-rush [yes]",
+    "condition:order.isRush() > step:mid-two [no]",
+    "promiseAll:started together > step:a",
+    "promiseAll:started together > step:b",
+    "promiseAll:started together > step:c",
+    "promiseAll:started together > step:mid-one",
+    "promiseAll:started together > step:x",
+    "promiseAll:started together > step:y",
+    "start:Start > promiseAll:started together",
+    "step:a > step:after-overlap",
+    "step:after-overlap > promiseAll:started together",
+    "step:b > step:after-overlap",
+    "step:c > step:after-overlap",
+    "step:d > step:e",
+    "step:e > end:End",
+    "step:mid-one > condition:order.isRush()",
+    "step:mid-rush > step:mid-two",
+    "step:mid-two > step:d",
+    "step:x > step:d",
+    "step:y > step:d"
+   ]
+  },
+  "JavaStartedSingle.java": {
+   "nodes": [
+    "start:Start",
+    "step:only",
+    "step:early",
+    "condition:order.isRush()",
+    "step:in-if",
+    "step:late",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "slow",
+       "nodes": [
+        "step:slow"
+       ]
+      },
+      {
+       "branch": "before",
+       "nodes": [
+        "step:before"
+       ]
+      }
+     ]
+    },
+    "condition:order.isRush()",
+    "step:after-if",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.isRush() > end:End [no]",
+    "condition:order.isRush() > step:after-if [yes]",
+    "condition:order.isRush() > step:in-if [yes]",
+    "condition:order.isRush() > step:late [no]",
+    "promiseAll:started together > step:before",
+    "promiseAll:started together > step:slow",
+    "start:Start > step:only",
+    "step:after-if > end:End",
+    "step:before > condition:order.isRush()",
+    "step:early > condition:order.isRush()",
+    "step:in-if > step:late",
+    "step:late > promiseAll:started together",
+    "step:only > step:early",
+    "step:slow > condition:order.isRush()"
    ]
   },
   "JavaStartedTogether.java": {
@@ -2034,22 +4107,52 @@
       }
      ]
     },
-    "step:slow",
-    "step:prepare",
-    "step:extra",
     {
-     "node": "promiseAll:allOf",
+     "node": "promiseAll:started together",
      "branches": [
       {
-       "branch": "left",
+       "branch": "slow",
        "nodes": [
-        "step:left"
+        "step:slow"
        ]
       },
       {
-       "branch": "right",
+       "branch": "prepare",
        "nodes": [
-        "step:right"
+        "step:prepare"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "extra",
+       "nodes": [
+        "step:extra"
+       ]
+      },
+      {
+       "branch": "allOf",
+       "nodes": [
+        {
+         "node": "promiseAll:allOf",
+         "branches": [
+          {
+           "branch": "left",
+           "nodes": [
+            "step:left"
+           ]
+          },
+          {
+           "branch": "right",
+           "nodes": [
+            "step:right"
+           ]
+          }
+         ]
+        }
        ]
       }
      ]
@@ -2068,10 +4171,15 @@
        "nodes": [
         "step:second"
        ]
+      },
+      {
+       "branch": "between",
+       "nodes": [
+        "step:between"
+       ]
       }
      ]
     },
-    "step:between",
     {
      "node": "runInChildContext:inner",
      "children": [
@@ -2119,21 +4227,26 @@
     "end:End"
    ],
    "edges": [
-    "createCallback:approval > step:slow",
-    "invoke:score > step:slow",
+    "createCallback:approval > promiseAll:started together",
+    "invoke:score > promiseAll:started together",
     "loop:loop: var line : order.getLines() > promiseAll:started together",
     "loop:loop: var line : order.getLines() > step:audit [done]",
     "promiseAll:allOf > step:left",
     "promiseAll:allOf > step:right",
     "promiseAll:started together > createCallback:approval",
     "promiseAll:started together > invoke:score",
+    "promiseAll:started together > promiseAll:allOf",
     "promiseAll:started together > runInChildContext:inventory",
     "promiseAll:started together > runInChildContext:payment",
+    "promiseAll:started together > step:between",
     "promiseAll:started together > step:charge",
+    "promiseAll:started together > step:extra",
     "promiseAll:started together > step:first",
     "promiseAll:started together > step:pack",
     "promiseAll:started together > step:pick",
+    "promiseAll:started together > step:prepare",
     "promiseAll:started together > step:second",
+    "promiseAll:started together > step:slow",
     "promiseAll:started together > wait:cool-down",
     "runInChildContext:inner > loop:loop: var line : order.getLines()",
     "runInChildContext:inventory > step:ship",
@@ -2141,21 +4254,21 @@
     "start:Start > promiseAll:started together",
     "step:audit > step:notify",
     "step:between > runInChildContext:inner",
-    "step:charge > step:slow",
-    "step:extra > promiseAll:allOf",
+    "step:charge > promiseAll:started together",
+    "step:extra > promiseAll:started together",
     "step:fire > step:forget",
-    "step:first > step:between",
+    "step:first > runInChildContext:inner",
     "step:forget > end:End",
     "step:left > promiseAll:started together",
     "step:notify > step:fire",
     "step:pack > loop:loop: var line : order.getLines() [next] ~back",
     "step:pick > loop:loop: var line : order.getLines() [next] ~back",
-    "step:prepare > step:extra",
+    "step:prepare > promiseAll:started together",
     "step:right > promiseAll:started together",
-    "step:second > step:between",
+    "step:second > runInChildContext:inner",
     "step:ship > promiseAll:started together",
-    "step:slow > step:prepare",
-    "wait:cool-down > step:slow"
+    "step:slow > promiseAll:started together",
+    "wait:cool-down > promiseAll:started together"
    ]
   },
   "JavaStepChecks.java": {
@@ -2165,15 +4278,18 @@
     "waitForCondition:poll",
     "condition:input.containsKey(\"notify\")",
     "step:notify",
+    "loop:loop: item : items",
     "step:each",
     "end:End"
    ],
    "edges": [
-    "condition:input.containsKey(\"notify\") > step:each [no]",
+    "condition:input.containsKey(\"notify\") > loop:loop: item : items [no]",
     "condition:input.containsKey(\"notify\") > step:notify [yes]",
+    "loop:loop: item : items > end:End [done]",
+    "loop:loop: item : items > step:each",
     "start:Start > step:validate",
-    "step:each > end:End",
-    "step:notify > step:each",
+    "step:each > loop:loop: item : items [next] ~back",
+    "step:notify > loop:loop: item : items",
     "step:validate > waitForCondition:poll",
     "waitForCondition:poll > condition:input.containsKey(\"notify\")"
    ]
@@ -2206,6 +4322,198 @@
     "step:least-old > end:End"
    ]
   },
+  "JavaSwitch.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.getKind() == \"card\"",
+    "step:charge-card",
+    "condition:order.getKind() == \"invoice\" or order.getKind() == \"transfer\"",
+    "step:send-invoice",
+    "step:reject",
+    "condition:order.getSize() == 1",
+    "step:small",
+    "condition:order.getSize() == 2 or order.getSize() == 3",
+    "step:medium",
+    "loop:loop: String line : order.getLines()",
+    "step:read",
+    "condition:line == \"skip\"",
+    "condition:line == \"stop\"",
+    "condition:line == \"pack\"",
+    "step:pack",
+    "step:mark",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line == \"pack\" > step:mark [no]",
+    "condition:line == \"pack\" > step:pack [yes]",
+    "condition:line == \"skip\" > condition:line == \"stop\" [no]",
+    "condition:line == \"skip\" > loop:loop: String line : order.getLines() [yes] ~back",
+    "condition:line == \"stop\" > condition:line == \"pack\" [no]",
+    "condition:line == \"stop\" > end:End [yes]",
+    "condition:order.getKind() == \"card\" > condition:order.getKind() == \"invoice\" or order.getKind() == \"transfer\" [no]",
+    "condition:order.getKind() == \"card\" > step:charge-card [yes]",
+    "condition:order.getKind() == \"invoice\" or order.getKind() == \"transfer\" > step:reject [no]",
+    "condition:order.getKind() == \"invoice\" or order.getKind() == \"transfer\" > step:send-invoice [yes]",
+    "condition:order.getSize() == 1 > condition:order.getSize() == 2 or order.getSize() == 3 [no]",
+    "condition:order.getSize() == 1 > step:small [yes]",
+    "condition:order.getSize() == 2 or order.getSize() == 3 > loop:loop: String line : order.getLines() [no]",
+    "condition:order.getSize() == 2 or order.getSize() == 3 > step:medium [yes]",
+    "loop:loop: String line : order.getLines() > end:End [done]",
+    "loop:loop: String line : order.getLines() > step:read",
+    "start:Start > condition:order.getKind() == \"card\"",
+    "step:charge-card > condition:order.getSize() == 1",
+    "step:mark > loop:loop: String line : order.getLines() [next] ~back",
+    "step:medium > loop:loop: String line : order.getLines()",
+    "step:pack > step:mark",
+    "step:read > condition:line == \"skip\"",
+    "step:reject > condition:order.getSize() == 1",
+    "step:send-invoice > condition:order.getSize() == 1",
+    "step:small > loop:loop: String line : order.getLines()"
+   ]
+  },
+  "JavaSwitchFlow.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.getLevel() == \"gold\"",
+    "step:gold-perk",
+    "condition:order.getLevel() == \"silver\"",
+    "step:silver-perk",
+    "condition:order.getLevel() == \"bronze\"",
+    "step:bronze-perk",
+    "step:basic",
+    "condition:order.getKind() == \"a\"",
+    "step:a",
+    "condition:not (order.getKind() == \"a\" or order.getKind() == \"b\")",
+    "step:rest",
+    "condition:order.getMode() == \"fast\"",
+    "step:first",
+    "condition:order.skipRest()",
+    "step:second",
+    "condition:order.getMode() == \"slow\"",
+    "condition:order.isQuiet()",
+    "step:work",
+    "condition:order.getMode() == \"full\"",
+    "condition:order.isPartial()",
+    "step:partial",
+    "step:whole",
+    "condition:order.isRetired()",
+    "step:archive",
+    "step:other",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (order.getKind() == \"a\" or order.getKind() == \"b\") > condition:order.getMode() == \"fast\" [no]",
+    "condition:not (order.getKind() == \"a\" or order.getKind() == \"b\") > step:rest [yes]",
+    "condition:order.getKind() == \"a\" > condition:not (order.getKind() == \"a\" or order.getKind() == \"b\") [no]",
+    "condition:order.getKind() == \"a\" > step:a [yes]",
+    "condition:order.getLevel() == \"bronze\" > step:basic [no]",
+    "condition:order.getLevel() == \"bronze\" > step:bronze-perk [yes]",
+    "condition:order.getLevel() == \"gold\" > condition:order.getLevel() == \"silver\" [no]",
+    "condition:order.getLevel() == \"gold\" > step:gold-perk [yes]",
+    "condition:order.getLevel() == \"silver\" > condition:order.getLevel() == \"bronze\" [no]",
+    "condition:order.getLevel() == \"silver\" > step:silver-perk [yes]",
+    "condition:order.getMode() == \"fast\" > condition:order.getMode() == \"slow\" [no]",
+    "condition:order.getMode() == \"fast\" > step:first [yes]",
+    "condition:order.getMode() == \"full\" > condition:order.isPartial() [yes]",
+    "condition:order.getMode() == \"full\" > step:other [no]",
+    "condition:order.getMode() == \"slow\" > condition:order.getMode() == \"full\" [no]",
+    "condition:order.getMode() == \"slow\" > condition:order.isQuiet() [yes]",
+    "condition:order.isPartial() > step:partial [yes]",
+    "condition:order.isPartial() > step:whole [no]",
+    "condition:order.isQuiet() > step:finish [yes]",
+    "condition:order.isQuiet() > step:work [no]",
+    "condition:order.isRetired() > step:archive [no]",
+    "condition:order.isRetired() > step:finish [yes]",
+    "condition:order.skipRest() > step:finish [yes]",
+    "condition:order.skipRest() > step:second [no]",
+    "start:Start > condition:order.getLevel() == \"gold\"",
+    "step:a > step:rest",
+    "step:archive > end:End",
+    "step:basic > condition:order.getKind() == \"a\"",
+    "step:bronze-perk > condition:order.getKind() == \"a\"",
+    "step:finish > end:End",
+    "step:first > condition:order.skipRest()",
+    "step:gold-perk > step:silver-perk",
+    "step:other > step:finish",
+    "step:partial > step:finish [break]",
+    "step:rest > condition:order.getMode() == \"fast\"",
+    "step:second > step:finish",
+    "step:silver-perk > condition:order.getKind() == \"a\"",
+    "step:whole > condition:order.isRetired()",
+    "step:work > step:finish"
+   ]
+  },
+  "JavaSwitchGuards.java": {
+   "nodes": [
+    "start:Start",
+    "condition:order.getMode() == \"same\"",
+    "step:s1",
+    "condition:order.stop()",
+    "step:s2",
+    "condition:order.getMode() == \"nested\"",
+    "step:n1",
+    "condition:order.flag()",
+    "step:n2",
+    "condition:order.stop()",
+    "step:n3",
+    "step:n4",
+    "condition:order.quit()",
+    "step:n5",
+    "step:n6",
+    "condition:order.getMode() == \"block\"",
+    "step:k1",
+    "condition:order.stop()",
+    "step:k2",
+    "condition:order.getMode() == \"after\"",
+    "condition:order.flag()",
+    "condition:order.stop()",
+    "step:f1",
+    "step:f2",
+    "step:other",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.flag() > condition:order.stop() [yes]",
+    "condition:order.flag() > step:f2 [no]",
+    "condition:order.flag() > step:n2 [yes]",
+    "condition:order.flag() > step:n4 [no]",
+    "condition:order.getMode() == \"after\" > condition:order.flag() [yes]",
+    "condition:order.getMode() == \"after\" > step:other [no]",
+    "condition:order.getMode() == \"block\" > condition:order.getMode() == \"after\" [no]",
+    "condition:order.getMode() == \"block\" > step:k1 [yes]",
+    "condition:order.getMode() == \"nested\" > condition:order.getMode() == \"block\" [no]",
+    "condition:order.getMode() == \"nested\" > step:n1 [yes]",
+    "condition:order.getMode() == \"same\" > condition:order.getMode() == \"nested\" [no]",
+    "condition:order.getMode() == \"same\" > step:s1 [yes]",
+    "condition:order.quit() > step:n5 [yes]",
+    "condition:order.quit() > step:n6 [no]",
+    "condition:order.stop() > step:f1 [no]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:finish [yes]",
+    "condition:order.stop() > step:k2 [no]",
+    "condition:order.stop() > step:n3 [no]",
+    "condition:order.stop() > step:s2 [no]",
+    "start:Start > condition:order.getMode() == \"same\"",
+    "step:f1 > step:f2",
+    "step:f2 > step:finish",
+    "step:finish > end:End",
+    "step:k1 > condition:order.stop()",
+    "step:k2 > step:finish",
+    "step:n1 > condition:order.flag()",
+    "step:n2 > condition:order.stop()",
+    "step:n3 > step:finish",
+    "step:n4 > condition:order.quit()",
+    "step:n5 > step:finish [break]",
+    "step:n6 > step:finish",
+    "step:other > step:finish",
+    "step:s1 > condition:order.stop()",
+    "step:s2 > step:finish"
+   ]
+  },
   "JavaTernary.java": {
    "nodes": [
     "start:Start",
@@ -2232,6 +4540,54 @@
     "step:generate-id > condition:input.isEmpty()",
     "step:last > end:End",
     "step:us-region > step:last"
+   ]
+  },
+  "JavaThrowInTry.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:order.isBad()",
+    "step:reserve",
+    "condition:order.isRisky()",
+    "step:review",
+    "condition:not (order.isOk())",
+    "step:charge",
+    "step:ship",
+    "step:compensate",
+    "try:try",
+    "try:try",
+    "step:inner",
+    "step:middle",
+    "step:outer-recover",
+    "condition:order.isBroken()",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (order.isOk()) > step:charge [no]",
+    "condition:not (order.isOk()) > try:try [yes]",
+    "condition:order.isBad() > step:reserve [no]",
+    "condition:order.isBad() > try:try [yes]",
+    "condition:order.isBroken() > end:End [yes]",
+    "condition:order.isBroken() > step:finish [no]",
+    "condition:order.isRisky() > condition:not (order.isOk()) [no]",
+    "condition:order.isRisky() > step:review [yes]",
+    "start:Start > try:try",
+    "step:charge > step:ship",
+    "step:compensate > try:try",
+    "step:finish > end:End",
+    "step:inner > step:middle",
+    "step:middle > condition:order.isBroken()",
+    "step:outer-recover > condition:order.isBroken()",
+    "step:reserve > condition:order.isRisky()",
+    "step:review > try:try",
+    "step:ship > try:try",
+    "try:try > condition:order.isBad()",
+    "try:try > step:compensate [IllegalStateException]",
+    "try:try > step:inner",
+    "try:try > step:outer-recover [RuntimeException]",
+    "try:try > try:try",
+    "try:try > try:try [IllegalStateException]"
    ]
   },
   "JavaTryBlocks.java": {
@@ -2414,6 +4770,17 @@
     "step:run-sentiment > step:finish",
     "try:try > parallel:analyze",
     "try:try > step:recover [Exception]"
+   ]
+  },
+  "JavaTwoConfigs.java": {
+   "nodes": [
+    "start:Start",
+    "step:first-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:first-step",
+    "step:first-step > end:End"
    ]
   },
   "Loops.cs": {
@@ -2944,9 +5311,17 @@
       }
      ]
     },
-    "loop:loop: _, item := range order.Items",
-    "step:audit-item",
-    "promiseAll:audit-all",
+    {
+     "node": "promiseAll:audit-all",
+     "branches": [
+      {
+       "branch": "audit-item",
+       "nodes": [
+        "step:audit-item"
+       ]
+      }
+     ]
+    },
     {
      "node": "promiseAll:totals",
      "branches": [
@@ -2962,9 +5337,7 @@
    ],
    "edges": [
     "invoke:create-invoice > promiseAny:first-notification",
-    "loop:loop: _, item := range order.Items > promiseAll:audit-all [done]",
-    "loop:loop: _, item := range order.Items > step:audit-item",
-    "promiseAll:audit-all > promiseAll:totals",
+    "promiseAll:audit-all > step:audit-item",
     "promiseAll:pre-checks > step:check-inventory",
     "promiseAll:pre-checks > step:fraud-screen",
     "promiseAll:settle-payment > runInChildContext:reserve-stock",
@@ -2980,15 +5353,15 @@
     "promiseRace:shipping-quote > step:primary-quote [primary]",
     "runInChildContext:reserve-stock > step:reserve-dock",
     "start:Start > promiseAll:pre-checks",
-    "step:audit-item > loop:loop: _, item := range order.Items [next] ~back",
+    "step:audit-item > promiseAll:totals",
     "step:charge-card > step:reserve-dock",
     "step:check-inventory > promiseAll:settle-payment",
     "step:compute-tax > end:End",
-    "step:fallback-quote > loop:loop: _, item := range order.Items",
+    "step:fallback-quote > promiseAll:audit-all",
     "step:fraud-screen > promiseAll:settle-payment",
     "step:notify-email > promiseRace:carrier-timeout",
     "step:notify-sms > promiseRace:carrier-timeout",
-    "step:primary-quote > loop:loop: _, item := range order.Items",
+    "step:primary-quote > promiseAll:audit-all",
     "step:print-label > promiseAny:first-notification",
     "step:reserve-dock > promiseAllSettled:paperwork",
     "wait:carrier-wait-long > promiseRace:shipping-quote",
@@ -3141,9 +5514,17 @@
       }
      ]
     },
-    "loop:loop: warehouse in &event.warehouses",
-    "step:restock",
-    "promiseAll:restock-all",
+    {
+     "node": "promiseAll:restock-all",
+     "branches": [
+      {
+       "branch": "restock",
+       "nodes": [
+        "step:restock"
+       ]
+      }
+     ]
+    },
     {
      "node": "promiseAllSettled:wrap-up",
      "branches": [
@@ -3176,13 +5557,11 @@
     "end:End"
    ],
    "edges": [
-    "loop:loop: warehouse in &event.warehouses > promiseAll:restock-all [done]",
-    "loop:loop: warehouse in &event.warehouses > step:restock",
     "promiseAll:gather-fulfillments > runInChildContext:fulfill-item",
     "promiseAll:join! > step:reconcile-ledger",
     "promiseAll:join! > wait:settle-timer",
     "promiseAll:reserve-all > step:reserve-item",
-    "promiseAll:restock-all > promiseAllSettled:wrap-up",
+    "promiseAll:restock-all > step:restock",
     "promiseAll:run-checks > step:check-inventory",
     "promiseAll:run-checks > step:fraud-screen",
     "promiseAll:started together > step:tally-a",
@@ -3211,9 +5590,9 @@
     "step:log-checks > promiseAll:run-checks",
     "step:quote-air > promiseAllSettled:notify-customer",
     "step:quote-ground > promiseAllSettled:notify-customer",
-    "step:reconcile-ledger > loop:loop: warehouse in &event.warehouses",
+    "step:reconcile-ledger > promiseAll:restock-all",
     "step:reserve-item > promiseAll:gather-fulfillments",
-    "step:restock > loop:loop: warehouse in &event.warehouses [next] ~back",
+    "step:restock > promiseAllSettled:wrap-up",
     "step:send-email > promiseAny:first-carrier",
     "step:send-push > promiseAny:first-carrier",
     "step:send-sms > promiseAny:first-carrier",
@@ -3221,7 +5600,7 @@
     "step:tally-b > step:finish",
     "step:validate-order > step:log-checks",
     "wait:payment-deadline > promiseAll:reserve-all",
-    "wait:settle-timer > loop:loop: warehouse in &event.warehouses"
+    "wait:settle-timer > promiseAll:restock-all"
    ]
   },
   "combinators.ts": {
@@ -3386,25 +5765,31 @@
       }
      ]
     },
-    "loop:loop: const itemId of event.itemIds",
-    "invoke:label-?",
-    "promiseAll:print-labels",
+    {
+     "node": "promiseAll:print-labels",
+     "branches": [
+      {
+       "branch": "label-?",
+       "nodes": [
+        "invoke:label-?"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
     "invoke:backup-warehouse > promiseAll:pack-items",
-    "invoke:label-? > loop:loop: const itemId of event.itemIds [next] ~back",
+    "invoke:label-? > end:End",
     "invoke:primary-warehouse > promiseAll:pack-items",
     "invoke:send-email > promiseAny:cheapest-carrier",
     "invoke:send-sms > promiseAny:cheapest-carrier",
-    "invoke:ship-from-? > loop:loop: const itemId of event.itemIds",
-    "loop:loop: const itemId of event.itemIds > invoke:label-?",
-    "loop:loop: const itemId of event.itemIds > promiseAll:print-labels [done]",
+    "invoke:ship-from-? > promiseAll:print-labels",
     "promiseAll:Promise.all > wait:wait: wait-1-second",
     "promiseAll:Promise.all > wait:wait: wait-2-seconds",
     "promiseAll:dispatch > invoke:ship-from-?",
     "promiseAll:pack-items > step:pack-?",
-    "promiseAll:print-labels > end:End",
+    "promiseAll:print-labels > invoke:label-?",
     "promiseAll:validate-order > step:check-inventory",
     "promiseAll:validate-order > step:fraud-screening",
     "promiseAllSettled:Promise.allSettled > step:hold-payment",
@@ -3490,6 +5875,38 @@
     "step:varName > step:obj.name"
    ]
   },
+  "go_appended_in_loop.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fan-out",
+     "branches": [
+      {
+       "branch": "prepare",
+       "nodes": [
+        "step:prepare-step"
+       ]
+      },
+      {
+       "branch": "handle-?",
+       "nodes": [
+        "step:handle"
+       ]
+      }
+     ]
+    },
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fan-out > step:handle [handle-?]",
+    "parallel:fan-out > step:prepare-step [prepare]",
+    "start:Start > parallel:fan-out",
+    "step:finish > end:End",
+    "step:handle > step:finish",
+    "step:prepare-step > step:finish"
+   ]
+  },
   "go_brace_params.go": {
    "nodes": [
     "start:Start",
@@ -3499,6 +5916,25 @@
    "edges": [
     "start:Start > step:a",
     "step:a > end:End"
+   ]
+  },
+  "go_branch_end.go": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Bulk",
+    "loop:loop: _, item := range order.Items",
+    "step:item",
+    "step:single",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Bulk > loop:loop: _, item := range order.Items [yes]",
+    "condition:order.Bulk > step:single [no]",
+    "loop:loop: _, item := range order.Items > end:End [done]",
+    "loop:loop: _, item := range order.Items > step:item",
+    "start:Start > condition:order.Bulk",
+    "step:item > loop:loop: _, item := range order.Items [next] ~back",
+    "step:single > end:End"
    ]
   },
   "go_branch_factory.go": {
@@ -3561,6 +5997,67 @@
     "step:charge > step:compensate",
     "step:compensate > end:End",
     "step:notify > step:compensate"
+   ]
+  },
+  "go_condition_nesting.go": {
+   "nodes": [
+    "start:Start",
+    "condition:not (order.A && order.B)",
+    "step:or-after-and",
+    "condition:not (order.A) && order.B",
+    "step:and-after-or",
+    "condition:order.A && not (order.B)",
+    "step:in-group",
+    "condition:(order.A || order.B)",
+    "step:after-group",
+    "condition:x || y || z || w",
+    "end:End"
+   ],
+   "edges": [
+    "condition:(order.A || order.B) > condition:x || y || z || w [no]",
+    "condition:(order.A || order.B) > step:after-group [yes]",
+    "condition:not (order.A && order.B) > condition:not (order.A) && order.B [no]",
+    "condition:not (order.A && order.B) > step:or-after-and [yes]",
+    "condition:not (order.A) && order.B > condition:order.A && not (order.B) [no]",
+    "condition:not (order.A) && order.B > step:and-after-or [yes]",
+    "condition:order.A && not (order.B) > condition:(order.A || order.B) [no]",
+    "condition:order.A && not (order.B) > step:in-group [yes]",
+    "condition:x || y || z || w > end:End [no]",
+    "condition:x || y || z || w > end:End [yes]",
+    "start:Start > condition:not (order.A && order.B)",
+    "step:after-group > condition:x || y || z || w",
+    "step:and-after-or > condition:order.A && not (order.B)",
+    "step:in-group > condition:(order.A || order.B)",
+    "step:or-after-and > condition:not (order.A) && order.B"
+   ]
+  },
+  "go_condition_operand.go": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Enabled",
+    "step:check",
+    "condition:order.Enabled && must(check)",
+    "step:act",
+    "condition:not (order.Paid)",
+    "step:lookup",
+    "condition:paid",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (order.Paid) > condition:paid [no]",
+    "condition:not (order.Paid) > step:lookup [yes]",
+    "condition:order.Enabled && must(check) > condition:not (order.Paid) [no]",
+    "condition:order.Enabled && must(check) > step:act [yes]",
+    "condition:order.Enabled > condition:order.Enabled && must(check) [no]",
+    "condition:order.Enabled > step:check [yes]",
+    "condition:paid > end:End [no]",
+    "condition:paid > step:ship [yes]",
+    "start:Start > condition:order.Enabled",
+    "step:act > condition:not (order.Paid)",
+    "step:check > condition:order.Enabled && must(check)",
+    "step:lookup > condition:paid",
+    "step:ship > end:End"
    ]
   },
   "go_custom_entry_point.go": {
@@ -3662,6 +6159,52 @@
     "step:vip-perk > condition:not (event.Region == \"eu\")"
    ]
   },
+  "go_else_if_calls.go": {
+   "nodes": [
+    "start:Start",
+    "step:check-stock",
+    "condition:check-stock",
+    "step:ship",
+    "step:check-supplier",
+    "condition:check-supplier",
+    "step:backorder",
+    "step:refund",
+    "step:done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:check-stock > step:check-supplier [no]",
+    "condition:check-stock > step:ship [yes]",
+    "condition:check-supplier > step:backorder [yes]",
+    "condition:check-supplier > step:refund [no]",
+    "start:Start > step:check-stock",
+    "step:backorder > step:done",
+    "step:check-stock > condition:check-stock",
+    "step:check-supplier > condition:check-supplier",
+    "step:done > end:End",
+    "step:refund > step:done",
+    "step:ship > step:done"
+   ]
+  },
+  "go_else_jump.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: _, item := range job.Items",
+    "condition:item.Ready",
+    "step:run",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.Ready > loop:loop: _, item := range job.Items [no] ~back",
+    "condition:item.Ready > step:run [yes]",
+    "loop:loop: _, item := range job.Items > condition:item.Ready",
+    "loop:loop: _, item := range job.Items > end:End [done]",
+    "start:Start > loop:loop: _, item := range job.Items",
+    "step:after > loop:loop: _, item := range job.Items [next] ~back",
+    "step:run > step:after"
+   ]
+  },
   "go_else_returns.go": {
    "nodes": [
     "start:Start",
@@ -3724,6 +6267,40 @@
     "step:review > step:close",
     "step:ship > step:close",
     "waitForCallback:await-approval > condition:errors.Is(err, durable.ErrCallbackTimeout)"
+   ]
+  },
+  "go_foreach_returns.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: ForEach job.Items",
+    "condition:item.Skip",
+    "step:check",
+    "condition:item.Bad",
+    "step:report",
+    "condition:item.Kind == \"free\"",
+    "condition:item.Kind == \"paid\"",
+    "step:charge",
+    "step:ship",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.Bad > condition:item.Kind == \"free\" [no]",
+    "condition:item.Bad > step:report [yes]",
+    "condition:item.Kind == \"free\" > condition:item.Kind == \"paid\" [no]",
+    "condition:item.Kind == \"free\" > loop:loop: ForEach job.Items [yes] ~back",
+    "condition:item.Kind == \"paid\" > step:charge [yes]",
+    "condition:item.Kind == \"paid\" > step:ship [no]",
+    "condition:item.Skip > loop:loop: ForEach job.Items [yes] ~back",
+    "condition:item.Skip > step:check [no]",
+    "loop:loop: ForEach job.Items > condition:item.Skip",
+    "loop:loop: ForEach job.Items > step:finish [done]",
+    "start:Start > loop:loop: ForEach job.Items",
+    "step:charge > step:ship",
+    "step:check > condition:item.Bad",
+    "step:finish > end:End",
+    "step:report > loop:loop: ForEach job.Items [next] ~back",
+    "step:ship > loop:loop: ForEach job.Items [next] ~back"
    ]
   },
   "go_formatting.go": {
@@ -3792,6 +6369,20 @@
     "step:validate > step:dynamic-step"
    ]
   },
+  "go_if_header.go": {
+   "nodes": [
+    "start:Start",
+    "condition:ok",
+    "step:known",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ok > end:End [no]",
+    "condition:ok > step:known [yes]",
+    "start:Start > condition:ok",
+    "step:known > end:End"
+   ]
+  },
   "go_if_then_step.go": {
    "nodes": [
     "start:Start",
@@ -3846,6 +6437,101 @@
    "edges": [
     "start:Start > step:only",
     "step:only > end:End"
+   ]
+  },
+  "go_labeled_depth.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: _, region := range regions",
+    "loop:loop: _, site := range region.Sites",
+    "loop:loop: _, rack := range site.Racks",
+    "condition:rack.Hot",
+    "condition:rack.Broken",
+    "step:probe",
+    "step:site-done",
+    "step:region-done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:rack.Broken > step:probe [no]",
+    "condition:rack.Broken > step:region-done [yes]",
+    "condition:rack.Hot > condition:rack.Broken [no]",
+    "condition:rack.Hot > loop:loop: _, region := range regions [yes] ~back",
+    "loop:loop: _, rack := range site.Racks > condition:rack.Hot",
+    "loop:loop: _, rack := range site.Racks > step:site-done [done]",
+    "loop:loop: _, region := range regions > end:End [done]",
+    "loop:loop: _, region := range regions > loop:loop: _, site := range region.Sites",
+    "loop:loop: _, site := range region.Sites > loop:loop: _, rack := range site.Racks",
+    "loop:loop: _, site := range region.Sites > step:region-done [done]",
+    "start:Start > loop:loop: _, region := range regions",
+    "step:probe > loop:loop: _, rack := range site.Racks [next] ~back",
+    "step:region-done > loop:loop: _, region := range regions [next] ~back",
+    "step:site-done > loop:loop: _, site := range region.Sites [next] ~back"
+   ]
+  },
+  "go_labeled_jump.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: _, group := range batch.Groups",
+    "loop:loop: _, part := range group.Parts",
+    "condition:part.Skip",
+    "condition:part.Stop",
+    "step:part",
+    "step:group-tail",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:part.Skip > condition:part.Stop [no]",
+    "condition:part.Skip > loop:loop: _, group := range batch.Groups [yes] ~back",
+    "condition:part.Stop > step:finish [yes]",
+    "condition:part.Stop > step:part [no]",
+    "loop:loop: _, group := range batch.Groups > loop:loop: _, part := range group.Parts",
+    "loop:loop: _, group := range batch.Groups > step:finish [done]",
+    "loop:loop: _, part := range group.Parts > condition:part.Skip",
+    "loop:loop: _, part := range group.Parts > step:group-tail [done]",
+    "start:Start > loop:loop: _, group := range batch.Groups",
+    "step:finish > end:End",
+    "step:group-tail > loop:loop: _, group := range batch.Groups [next] ~back",
+    "step:part > loop:loop: _, part := range group.Parts [next] ~back"
+   ]
+  },
+  "go_labeled_switch_out.go": {
+   "nodes": [
+    "start:Start",
+    "condition:mode == \"scan\"",
+    "loop:loop: _, rack := range racks",
+    "condition:rack.Hot",
+    "step:probe",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:mode == \"scan\" > loop:loop: _, rack := range racks [yes]",
+    "condition:mode == \"scan\" > step:after [no]",
+    "condition:rack.Hot > step:after [yes]",
+    "condition:rack.Hot > step:probe [no]",
+    "loop:loop: _, rack := range racks > condition:rack.Hot",
+    "loop:loop: _, rack := range racks > step:after [done]",
+    "start:Start > condition:mode == \"scan\"",
+    "step:after > end:End",
+    "step:probe > loop:loop: _, rack := range racks [next] ~back"
+   ]
+  },
+  "go_loop_forms.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: _, item := range job.Items",
+    "step:each",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: _, item := range job.Items > step:each",
+    "loop:loop: _, item := range job.Items > step:finish [done]",
+    "start:Start > loop:loop: _, item := range job.Items",
+    "step:each > loop:loop: _, item := range job.Items [next] ~back",
+    "step:finish > end:End"
    ]
   },
   "go_loop_jump_branch.go": {
@@ -4092,6 +6778,69 @@
   "go_no_entry.go": {
    "error": "No durable.Start() entry point found in <file>"
   },
+  "go_pause_default.go": {
+   "nodes": [
+    "start:Start",
+    "step:inherits",
+    "step:own-no-pause",
+    "step:own-named",
+    "waitForCallback:approval",
+    "waitForCallback:approval-own",
+    {
+     "node": "runInChildContext:child",
+     "children": [
+      "step:inner"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child > end:End",
+    "start:Start > step:inherits",
+    "step:inherits > step:own-no-pause",
+    "step:own-named > waitForCallback:approval",
+    "step:own-no-pause > step:own-named",
+    "waitForCallback:approval > waitForCallback:approval-own",
+    "waitForCallback:approval-own > runInChildContext:child"
+   ]
+  },
+  "go_pause_named.go": {
+   "nodes": [
+    "start:Start",
+    "step:pauses",
+    "step:steady",
+    "step:inline-decision",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:pauses",
+    "step:inline-decision > end:End",
+    "step:pauses > step:steady",
+    "step:steady > step:inline-decision"
+   ]
+  },
+  "go_shadowed_slices.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:first-fan",
+     "branches": [
+      {
+       "branch": "one",
+       "nodes": [
+        "step:one-step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:first-fan > step:one-step [one]",
+    "start:Start > parallel:first-fan",
+    "step:one-step > end:End"
+   ]
+  },
   "go_started_guard.go": {
    "nodes": [
     "start:Start",
@@ -4229,6 +6978,34 @@
    "edges": [
     "start:Start > waitForCallback:approval",
     "waitForCallback:approval > end:End"
+   ]
+  },
+  "go_switch_breaks.go": {
+   "nodes": [
+    "start:Start",
+    "condition:order.Kind == \"rush\"",
+    "step:pick",
+    "condition:order.Fragile",
+    "step:wrap",
+    "step:label",
+    "condition:order.Kind == \"slow\"",
+    "step:queue",
+    "step:done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Fragile > step:label [no]",
+    "condition:order.Fragile > step:wrap [yes]",
+    "condition:order.Kind == \"rush\" > condition:order.Kind == \"slow\" [no]",
+    "condition:order.Kind == \"rush\" > step:pick [yes]",
+    "condition:order.Kind == \"slow\" > step:done [no]",
+    "condition:order.Kind == \"slow\" > step:queue [yes]",
+    "start:Start > condition:order.Kind == \"rush\"",
+    "step:done > end:End",
+    "step:label > step:done",
+    "step:pick > condition:order.Fragile",
+    "step:queue > step:done",
+    "step:wrap > step:done [break]"
    ]
   },
   "loops-nested.ts": {
@@ -4742,7 +7519,7 @@
    ],
    "edges": [
     "condition:!paymentResult.paymentApproved > end:End [no]",
-    "condition:!paymentResult.paymentApproved > end:End [yes]",
+    "condition:!paymentResult.paymentApproved > try:try [yes]",
     "condition:!validationResult.isValid > end:End [yes]",
     "condition:!validationResult.isValid > wait:wait: processing-delay [no]",
     "condition:cancellationCheck.isCancelled > end:End [yes]",
@@ -4888,10 +7665,10 @@
     "end:End"
    ],
    "edges": [
-    "condition:exit_code == 0 > end:End [no]",
     "condition:exit_code == 0 > end:End [yes]",
+    "condition:exit_code == 0 > try:try [no]",
     "condition:stop_code == 'EssentialContainerExited' > condition:exit_code == 0 [yes]",
-    "condition:stop_code == 'EssentialContainerExited' > end:End [no]",
+    "condition:stop_code == 'EssentialContainerExited' > try:try [no]",
     "start:Start > try:try",
     "step:start_ecs_task > waitForCondition:wait for condition",
     "try:try > end:End [Exception]",
@@ -5081,7 +7858,7 @@
    ],
    "edges": [
     "condition:results.failure_count != 0 > end:End [no]",
-    "condition:results.failure_count != 0 > end:End [yes]",
+    "condition:results.failure_count != 0 > try:try [yes]",
     "parallel:parallel > step:addition",
     "parallel:parallel > step:division",
     "parallel:parallel > step:multiplication",
@@ -5582,6 +8359,19 @@
     "wait:pause > condition:status[\"failed\"]"
    ]
   },
+  "python_call_after_close.py": {
+   "nodes": [
+    "start:Start",
+    "step:p",
+    "step:q",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:p",
+    "step:p > step:q",
+    "step:q > end:End"
+   ]
+  },
   "python_completion_config.py": {
    "nodes": [
     "start:Start",
@@ -5663,6 +8453,25 @@
     "step:prepare > waitForCallback:review",
     "wait:cool-off > step:audit",
     "waitForCallback:review > wait:cool-off"
+   ]
+  },
+  "python_context_helpers.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "step:charge",
+    "step:audit",
+    "step:reserve",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate",
+    "step:audit > step:reserve",
+    "step:charge > step:audit",
+    "step:reserve > step:ship",
+    "step:ship > end:End",
+    "step:validate > step:charge"
    ]
   },
   "python_continue_break.py": {
@@ -5762,6 +8571,36 @@
     "step:only > end:End"
    ]
   },
+  "python_default_pause.py": {
+   "nodes": [
+    "start:Start",
+    "step:load",
+    "step:quick",
+    "waitForCallback:approval",
+    "waitForCallback:own-approval",
+    "wait:pause",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load",
+    "step:load > step:quick",
+    "step:quick > waitForCallback:approval",
+    "wait:pause > end:End",
+    "waitForCallback:approval > waitForCallback:own-approval",
+    "waitForCallback:own-approval > wait:pause"
+   ]
+  },
+  "python_default_retry_plain.py": {
+   "nodes": [
+    "start:Start",
+    "step:load",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load",
+    "step:load > end:End"
+   ]
+  },
   "python_elif_try.py": {
    "nodes": [
     "start:Start",
@@ -5802,6 +8641,30 @@
     "try:try > step:log-other [QueueError, TimeoutError]",
     "try:try > step:notify",
     "try:try > step:refund [PaymentError]"
+   ]
+  },
+  "python_else_raise.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:event[\"known\"]",
+    "step:process",
+    "step:report",
+    "condition:event[\"ready\"]",
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"known\"] > step:process [yes]",
+    "condition:event[\"known\"] > try:try [no]",
+    "condition:event[\"ready\"] > end:End [no]",
+    "condition:event[\"ready\"] > step:ship [yes]",
+    "start:Start > try:try",
+    "step:process > condition:event[\"ready\"]",
+    "step:report > condition:event[\"ready\"]",
+    "step:ship > end:End",
+    "try:try > condition:event[\"known\"]",
+    "try:try > step:report [ValueError]"
    ]
   },
   "python_else_returns.py": {
@@ -5846,6 +8709,148 @@
     "step:work > end:End",
     "try:try > loop:loop: item in event[\"items\"] [Exception]",
     "try:try > step:work"
+   ]
+  },
+  "python_expression_order.py": {
+   "nodes": [
+    "start:Start",
+    "step:first",
+    "step:audit",
+    "condition:event[\"ok\"]",
+    "step:third",
+    "step:audit",
+    "condition:not (event[\"late\"])",
+    "step:fourth",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"ok\"] > step:audit [no]",
+    "condition:event[\"ok\"] > step:third [yes]",
+    "condition:not (event[\"late\"]) > end:End [no]",
+    "condition:not (event[\"late\"]) > step:fourth [yes]",
+    "start:Start > step:first",
+    "step:audit > condition:event[\"ok\"]",
+    "step:audit > condition:not (event[\"late\"])",
+    "step:first > step:audit",
+    "step:fourth > end:End",
+    "step:third > step:audit"
+   ]
+  },
+  "python_finally_loop_jump.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: item in event[\"items\"]",
+    "try:try",
+    "step:fetch",
+    "condition:item[\"skip\"]",
+    "condition:item[\"stop\"]",
+    "step:store",
+    "step:note",
+    "step:close",
+    "step:done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item[\"skip\"] > condition:item[\"stop\"] [no]",
+    "condition:item[\"skip\"] > step:close [yes]",
+    "condition:item[\"stop\"] > step:close [yes]",
+    "condition:item[\"stop\"] > step:store [no]",
+    "loop:loop: item in event[\"items\"] > step:done [done]",
+    "loop:loop: item in event[\"items\"] > try:try",
+    "start:Start > loop:loop: item in event[\"items\"]",
+    "step:close > loop:loop: item in event[\"items\"] [next] ~back",
+    "step:close > step:done [break]",
+    "step:done > end:End",
+    "step:fetch > condition:item[\"skip\"]",
+    "step:note > step:close",
+    "step:store > step:close",
+    "try:try > step:fetch",
+    "try:try > step:note [FetchError]"
+   ]
+  },
+  "python_finally_override.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:charge",
+    "step:void",
+    "step:release",
+    "step:never",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:charge > step:release",
+    "step:never > end:End",
+    "step:release > end:End",
+    "step:void > step:release",
+    "try:try > step:charge",
+    "try:try > step:void [ChargeError]"
+   ]
+  },
+  "python_finally_override_flat.py": {
+   "nodes": [
+    "start:Start",
+    "step:hold",
+    "step:unlock",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:hold",
+    "step:hold > step:unlock",
+    "step:unlock > end:End"
+   ]
+  },
+  "python_finally_paths.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:charge",
+    "condition:event[\"free\"]",
+    "step:capture",
+    "step:void",
+    "step:release",
+    "try:try",
+    "condition:event[\"locked\"]",
+    "step:audit",
+    "step:flush",
+    "try:try",
+    "step:scan",
+    "step:rescan",
+    "step:close",
+    "step:hold",
+    "step:unlock",
+    "try:try",
+    "step:load",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"free\"] > step:capture [no]",
+    "condition:event[\"free\"] > step:release [yes]",
+    "condition:event[\"locked\"] > step:audit [no]",
+    "condition:event[\"locked\"] > step:flush [yes]",
+    "start:Start > try:try",
+    "step:audit > step:flush",
+    "step:capture > step:release",
+    "step:charge > condition:event[\"free\"]",
+    "step:close > step:hold",
+    "step:flush > end:End",
+    "step:flush > try:try",
+    "step:hold > step:unlock",
+    "step:load > end:End",
+    "step:release > end:End",
+    "step:release > try:try",
+    "step:rescan > step:close",
+    "step:scan > step:close",
+    "step:unlock > try:try",
+    "step:void > step:release",
+    "try:try > condition:event[\"locked\"]",
+    "try:try > end:End [LoadError]",
+    "try:try > step:charge",
+    "try:try > step:load",
+    "try:try > step:rescan [ScanError]",
+    "try:try > step:scan",
+    "try:try > step:void [ChargeError]"
    ]
   },
   "python_functional_entry.py": {
@@ -5981,6 +8986,70 @@
     "step:own-retry > step:config-variable"
    ]
   },
+  "python_header_operations.py": {
+   "nodes": [
+    "start:Start",
+    "step:check-stock",
+    "condition:check-stock",
+    "step:reserve",
+    "step:check-backorder",
+    "condition:check-backorder",
+    "step:backorder",
+    "step:reject",
+    "step:is-member",
+    "condition:is-member",
+    "step:has-credit",
+    "condition:is-member and has-credit",
+    "step:discount",
+    "condition:event[\"notify\"]",
+    "step:notify",
+    "condition:not (event[\"address\"])",
+    "step:look-up",
+    "condition:event[\"rush\"]",
+    "step:express",
+    "step:standard",
+    "condition:not (event[\"known\"])",
+    "step:compute-tax",
+    "condition:event[\"paid\"]",
+    "step:receipt",
+    "end:End"
+   ],
+   "edges": [
+    "condition:check-backorder > step:backorder [yes]",
+    "condition:check-backorder > step:reject [no]",
+    "condition:check-stock > step:check-backorder [no]",
+    "condition:check-stock > step:reserve [yes]",
+    "condition:event[\"notify\"] > condition:not (event[\"address\"]) [no]",
+    "condition:event[\"notify\"] > step:notify [yes]",
+    "condition:event[\"paid\"] > end:End [no]",
+    "condition:event[\"paid\"] > step:receipt [yes]",
+    "condition:event[\"rush\"] > step:express [yes]",
+    "condition:event[\"rush\"] > step:standard [no]",
+    "condition:is-member > condition:is-member and has-credit [no]",
+    "condition:is-member > step:has-credit [yes]",
+    "condition:is-member and has-credit > condition:event[\"notify\"] [no]",
+    "condition:is-member and has-credit > step:discount [yes]",
+    "condition:not (event[\"address\"]) > condition:event[\"rush\"] [no]",
+    "condition:not (event[\"address\"]) > step:look-up [yes]",
+    "condition:not (event[\"known\"]) > condition:event[\"paid\"] [no]",
+    "condition:not (event[\"known\"]) > step:compute-tax [yes]",
+    "start:Start > step:check-stock",
+    "step:backorder > step:is-member",
+    "step:check-backorder > condition:check-backorder",
+    "step:check-stock > condition:check-stock",
+    "step:compute-tax > condition:event[\"paid\"]",
+    "step:discount > condition:event[\"notify\"]",
+    "step:express > condition:not (event[\"known\"])",
+    "step:has-credit > condition:is-member and has-credit",
+    "step:is-member > condition:is-member",
+    "step:look-up > condition:event[\"rush\"]",
+    "step:notify > condition:not (event[\"address\"])",
+    "step:receipt > end:End",
+    "step:reject > step:is-member",
+    "step:reserve > step:is-member",
+    "step:standard > condition:not (event[\"known\"])"
+   ]
+  },
   "python_helper_step.py": {
    "nodes": [
     "start:Start",
@@ -6005,6 +9074,89 @@
     "step:load > step:snapshot_?",
     "step:snapshot_? > end:End",
     "step:snapshot_? > step:load"
+   ]
+  },
+  "python_helper_try.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:lock",
+    "step:back-off",
+    "step:pay",
+    "try:try",
+    "step:lock",
+    "step:back-off",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:back-off > end:End",
+    "step:back-off > step:pay",
+    "step:lock > end:End",
+    "step:lock > step:pay",
+    "step:pay > try:try",
+    "try:try > step:back-off [LockError]",
+    "try:try > step:back-off [LockError]",
+    "try:try > step:lock",
+    "try:try > step:lock"
+   ]
+  },
+  "python_loop_forms.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: item in event[\"items\"]",
+    "step:pack",
+    "loop:loop: event[\"pending\"]",
+    "wait:poll",
+    "loop:loop: item in event[\"items\"]",
+    "step:label",
+    {
+     "node": "parallel:deploy-all",
+     "branches": [
+      {
+       "branch": "deploy-?",
+       "nodes": [
+        "step:deploy-?"
+       ]
+      },
+      {
+       "branch": "audit",
+       "nodes": [
+        "step:audit"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:check-all",
+     "branches": [
+      {
+       "branch": "check",
+       "nodes": [
+        "step:check"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: event[\"pending\"] > loop:loop: item in event[\"items\"] [done]",
+    "loop:loop: event[\"pending\"] > wait:poll",
+    "loop:loop: item in event[\"items\"] > loop:loop: event[\"pending\"] [done]",
+    "loop:loop: item in event[\"items\"] > parallel:deploy-all [done]",
+    "loop:loop: item in event[\"items\"] > step:label",
+    "loop:loop: item in event[\"items\"] > step:pack",
+    "parallel:check-all > step:check",
+    "parallel:deploy-all > step:audit",
+    "parallel:deploy-all > step:deploy-?",
+    "start:Start > loop:loop: item in event[\"items\"]",
+    "step:audit > parallel:check-all",
+    "step:check > end:End",
+    "step:deploy-? > parallel:check-all",
+    "step:label > loop:loop: item in event[\"items\"] [next] ~back",
+    "step:pack > loop:loop: item in event[\"items\"] [next] ~back",
+    "wait:poll > loop:loop: event[\"pending\"] [next] ~back"
    ]
   },
   "python_loop_return.py": {
@@ -6087,6 +9239,97 @@
     "start:Start > map:batch-process",
     "step:process-? > map:ship-all",
     "step:ship-? > invoke:invoke_fulfillment"
+   ]
+  },
+  "python_match.py": {
+   "nodes": [
+    "start:Start",
+    "condition:event[\"kind\"] == \"refund\"",
+    "step:refund",
+    "condition:event[\"kind\"] == \"exchange\" or event[\"kind\"] == \"replace\"",
+    "step:exchange",
+    "condition:event[\"kind\"] matches {\"kind\": \"gift\", \"wrap\": True}",
+    "step:gift",
+    "condition:event[\"kind\"] == \"void\" and event[\"admin\"]",
+    "step:reject",
+    "step:close",
+    "loop:loop: item in event[\"items\"]",
+    "condition:item[\"type\"] == \"skip\"",
+    "condition:item[\"type\"] == \"stop\"",
+    "condition:item[\"type\"] == \"pack\"",
+    "step:pack",
+    "step:label",
+    "loop:loop: item in event[\"items\"]",
+    "condition:item[\"ready\"]",
+    "step:ship",
+    "step:notify",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"kind\"] == \"exchange\" or event[\"kind\"] == \"replace\" > condition:event[\"kind\"] matches {\"kind\": \"gift\", \"wrap\": True} [no]",
+    "condition:event[\"kind\"] == \"exchange\" or event[\"kind\"] == \"replace\" > step:exchange [yes]",
+    "condition:event[\"kind\"] == \"refund\" > condition:event[\"kind\"] == \"exchange\" or event[\"kind\"] == \"replace\" [no]",
+    "condition:event[\"kind\"] == \"refund\" > step:refund [yes]",
+    "condition:event[\"kind\"] == \"void\" and event[\"admin\"] > end:End [yes]",
+    "condition:event[\"kind\"] == \"void\" and event[\"admin\"] > step:reject [no]",
+    "condition:event[\"kind\"] matches {\"kind\": \"gift\", \"wrap\": True} > condition:event[\"kind\"] == \"void\" and event[\"admin\"] [no]",
+    "condition:event[\"kind\"] matches {\"kind\": \"gift\", \"wrap\": True} > step:gift [yes]",
+    "condition:item[\"ready\"] > loop:loop: item in event[\"items\"] [no] ~back",
+    "condition:item[\"ready\"] > step:ship [yes]",
+    "condition:item[\"type\"] == \"pack\" > step:label [no]",
+    "condition:item[\"type\"] == \"pack\" > step:pack [yes]",
+    "condition:item[\"type\"] == \"skip\" > condition:item[\"type\"] == \"stop\" [no]",
+    "condition:item[\"type\"] == \"skip\" > loop:loop: item in event[\"items\"] [yes] ~back",
+    "condition:item[\"type\"] == \"stop\" > condition:item[\"type\"] == \"pack\" [no]",
+    "condition:item[\"type\"] == \"stop\" > loop:loop: item in event[\"items\"] [yes]",
+    "loop:loop: item in event[\"items\"] > condition:item[\"ready\"]",
+    "loop:loop: item in event[\"items\"] > condition:item[\"type\"] == \"skip\"",
+    "loop:loop: item in event[\"items\"] > end:End [done]",
+    "loop:loop: item in event[\"items\"] > loop:loop: item in event[\"items\"] [done]",
+    "start:Start > condition:event[\"kind\"] == \"refund\"",
+    "step:close > loop:loop: item in event[\"items\"]",
+    "step:exchange > end:End",
+    "step:gift > step:close",
+    "step:label > loop:loop: item in event[\"items\"] [next] ~back",
+    "step:notify > loop:loop: item in event[\"items\"] [next] ~back",
+    "step:pack > step:label",
+    "step:refund > step:close",
+    "step:reject > step:close",
+    "step:ship > step:notify"
+   ]
+  },
+  "python_match_break.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: item in event[\"items\"]",
+    "condition:item[\"type\"] == \"box\"",
+    "condition:item[\"size\"] == \"huge\"",
+    "condition:item[\"size\"] == \"small\"",
+    "step:small",
+    "step:boxed",
+    "condition:item[\"type\"] == \"stop\"",
+    "step:stop",
+    "step:label",
+    "step:close",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item[\"size\"] == \"huge\" > condition:item[\"size\"] == \"small\" [no]",
+    "condition:item[\"size\"] == \"huge\" > step:close [yes]",
+    "condition:item[\"size\"] == \"small\" > loop:loop: item in event[\"items\"] [no] ~back",
+    "condition:item[\"size\"] == \"small\" > step:small [yes]",
+    "condition:item[\"type\"] == \"box\" > condition:item[\"size\"] == \"huge\" [yes]",
+    "condition:item[\"type\"] == \"box\" > condition:item[\"type\"] == \"stop\" [no]",
+    "condition:item[\"type\"] == \"stop\" > step:label [no]",
+    "condition:item[\"type\"] == \"stop\" > step:stop [yes]",
+    "loop:loop: item in event[\"items\"] > condition:item[\"type\"] == \"box\"",
+    "loop:loop: item in event[\"items\"] > step:close [done]",
+    "start:Start > loop:loop: item in event[\"items\"]",
+    "step:boxed > step:label",
+    "step:close > end:End",
+    "step:label > loop:loop: item in event[\"items\"] [next] ~back",
+    "step:small > step:boxed",
+    "step:stop > step:close [break]"
    ]
   },
   "python_multiline_strings.py": {
@@ -6186,6 +9429,45 @@
     "step:x > step:lit"
    ]
   },
+  "python_operand_brackets.py": {
+   "nodes": [
+    "start:Start",
+    "condition:event[\"a\"] and event[\"b\"]",
+    "step:first",
+    "condition:event[\"notify\"]",
+    "step:second",
+    "condition:event[\"batch\"]",
+    "step:third",
+    "condition:not (event[\"x\"])",
+    "step:fourth",
+    "condition:not (event[\"y\"])",
+    "step:fifth",
+    "condition:event[\"lazy\"]",
+    "step:sixth",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"a\"] and event[\"b\"] > condition:event[\"notify\"] [no]",
+    "condition:event[\"a\"] and event[\"b\"] > step:first [yes]",
+    "condition:event[\"batch\"] > condition:not (event[\"x\"]) [no]",
+    "condition:event[\"batch\"] > step:third [yes]",
+    "condition:event[\"lazy\"] > end:End [no]",
+    "condition:event[\"lazy\"] > step:sixth [yes]",
+    "condition:event[\"notify\"] > condition:event[\"batch\"] [no]",
+    "condition:event[\"notify\"] > step:second [yes]",
+    "condition:not (event[\"x\"]) > condition:not (event[\"y\"]) [no]",
+    "condition:not (event[\"x\"]) > step:fourth [yes]",
+    "condition:not (event[\"y\"]) > condition:event[\"lazy\"] [no]",
+    "condition:not (event[\"y\"]) > step:fifth [yes]",
+    "start:Start > condition:event[\"a\"] and event[\"b\"]",
+    "step:fifth > condition:event[\"lazy\"]",
+    "step:first > condition:event[\"notify\"]",
+    "step:fourth > condition:not (event[\"y\"])",
+    "step:second > condition:event[\"batch\"]",
+    "step:sixth > end:End",
+    "step:third > condition:not (event[\"x\"])"
+   ]
+  },
   "python_pauses.py": {
    "nodes": [
     "start:Start",
@@ -6262,6 +9544,38 @@
     "wait:wait > map:map items",
     "waitForCallback:await human > createCallback:callback-name",
     "waitForCondition:poll job > step:keyword wins"
+   ]
+  },
+  "python_same_line_calls.py": {
+   "nodes": [
+    "start:Start",
+    "step:a",
+    "step:b",
+    "step:c",
+    "step:d",
+    "step:e",
+    "step:f",
+    "step:g",
+    "wait:h",
+    "loop:loop: item in event[\"items\"]",
+    "step:i",
+    "step:j",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: item in event[\"items\"] > end:End [done]",
+    "loop:loop: item in event[\"items\"] > step:i",
+    "start:Start > step:a",
+    "step:a > step:b",
+    "step:b > step:c",
+    "step:c > step:d",
+    "step:d > step:e",
+    "step:e > step:f",
+    "step:f > step:g",
+    "step:g > wait:h",
+    "step:i > step:j",
+    "step:j > loop:loop: item in event[\"items\"] [next] ~back",
+    "wait:h > loop:loop: item in event[\"items\"]"
    ]
   },
   "python_step_config_bleed.py": {
@@ -6347,6 +9661,61 @@
     "step:most-old > step:most-new"
    ]
   },
+  "python_throw_in_try.py": {
+   "nodes": [
+    "start:Start",
+    "condition:not event.get(\"id\")",
+    "try:try",
+    "step:load",
+    "condition:order[\"blocked\"]",
+    "step:charge",
+    "step:reject",
+    "try:try",
+    "condition:event[\"strict\"]",
+    "step:audit",
+    "step:ship",
+    "step:alert",
+    "try:try",
+    "try:try",
+    "step:reserve",
+    "step:confirm",
+    "step:cancel",
+    "try:try",
+    "step:sync",
+    "step:log-timeout",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"strict\"] > step:audit [yes]",
+    "condition:event[\"strict\"] > step:ship [no]",
+    "condition:not event.get(\"id\") > end:End [yes]",
+    "condition:not event.get(\"id\") > try:try [no]",
+    "condition:order[\"blocked\"] > step:charge [no]",
+    "condition:order[\"blocked\"] > try:try [yes]",
+    "start:Start > condition:not event.get(\"id\")",
+    "step:alert > try:try",
+    "step:audit > try:try",
+    "step:cancel > try:try",
+    "step:charge > try:try",
+    "step:confirm > try:try",
+    "step:load > condition:order[\"blocked\"]",
+    "step:log-timeout > end:End",
+    "step:reject > try:try",
+    "step:reserve > step:confirm",
+    "step:ship > try:try",
+    "step:sync > end:End",
+    "try:try > condition:event[\"strict\"]",
+    "try:try > step:alert [RuntimeError]",
+    "try:try > step:cancel [Exception]",
+    "try:try > step:load",
+    "try:try > step:log-timeout [TimeoutError]",
+    "try:try > step:reject [ValueError]",
+    "try:try > step:reserve",
+    "try:try > step:sync",
+    "try:try > try:try",
+    "try:try > try:try [KeyError]"
+   ]
+  },
   "python_try_all_paths_end.py": {
    "nodes": [
     "start:Start",
@@ -6358,9 +9727,9 @@
    ],
    "edges": [
     "condition:task[\"code\"] == \"ok\" > condition:task[\"exit\"] == 0 [yes]",
-    "condition:task[\"code\"] == \"ok\" > end:End [no]",
-    "condition:task[\"exit\"] == 0 > end:End [no]",
+    "condition:task[\"code\"] == \"ok\" > try:try [no]",
     "condition:task[\"exit\"] == 0 > end:End [yes]",
+    "condition:task[\"exit\"] == 0 > try:try [no]",
     "start:Start > try:try",
     "step:start > condition:task[\"code\"] == \"ok\"",
     "try:try > end:End [Exception]",
@@ -6496,6 +9865,51 @@
     "step:terminate > end:End"
    ]
   },
+  "python_try_else.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:lock",
+    "step:confirm",
+    "condition:event[\"strict\"]",
+    "step:back-off",
+    "try:try",
+    "step:reserve",
+    "step:ship",
+    "step:release",
+    "try:try",
+    "step:pack",
+    "condition:event[\"gift\"]",
+    "step:wrap",
+    "condition:event[\"retry\"]",
+    "step:repack",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"gift\"] > end:End [no]",
+    "condition:event[\"gift\"] > step:wrap [yes]",
+    "condition:event[\"retry\"] > end:End [no]",
+    "condition:event[\"retry\"] > step:repack [yes]",
+    "condition:event[\"strict\"] > end:End [yes]",
+    "condition:event[\"strict\"] > try:try [no]",
+    "start:Start > try:try",
+    "step:back-off > try:try",
+    "step:confirm > condition:event[\"strict\"]",
+    "step:lock > step:confirm",
+    "step:pack > condition:event[\"gift\"]",
+    "step:release > try:try",
+    "step:repack > end:End",
+    "step:reserve > step:ship",
+    "step:ship > end:End",
+    "step:wrap > end:End",
+    "try:try > condition:event[\"retry\"] [PackError]",
+    "try:try > step:back-off [LockError]",
+    "try:try > step:lock",
+    "try:try > step:pack",
+    "try:try > step:release [StockError]",
+    "try:try > step:reserve"
+   ]
+  },
   "python_try_no_durable_work.py": {
    "nodes": [
     "start:Start",
@@ -6608,6 +10022,51 @@
     "start:Start > step:export_ready",
     "step:export_ready > condition:observed['status'] != 'READY'",
     "withRetry:drain > runInChildContext:announce"
+   ]
+  },
+  "rust_branch_ends.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in &batch.records",
+    "condition:record.kind == \"skip\"",
+    "condition:record.audited",
+    "step:audit-skipped",
+    "condition:record.ready",
+    "step:process",
+    "step:index",
+    "condition:batch.dry_run",
+    "loop:loop: row in &batch.rows",
+    "step:preview",
+    "condition:batch.partial",
+    "condition:batch.notify",
+    "step:notify",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:batch.dry_run > condition:batch.partial [no]",
+    "condition:batch.dry_run > loop:loop: row in &batch.rows [yes]",
+    "condition:batch.notify > end:End [no]",
+    "condition:batch.notify > step:notify [yes]",
+    "condition:batch.partial > condition:batch.notify [yes]",
+    "condition:batch.partial > step:finish [no]",
+    "condition:record.audited > loop:loop: record in &batch.records [no] ~back",
+    "condition:record.audited > step:audit-skipped [yes]",
+    "condition:record.kind == \"skip\" > condition:record.audited [yes]",
+    "condition:record.kind == \"skip\" > condition:record.ready [no]",
+    "condition:record.ready > loop:loop: record in &batch.records [no] ~back",
+    "condition:record.ready > step:process [yes]",
+    "loop:loop: record in &batch.records > condition:batch.dry_run [done]",
+    "loop:loop: record in &batch.records > condition:record.kind == \"skip\"",
+    "loop:loop: row in &batch.rows > end:End [done]",
+    "loop:loop: row in &batch.rows > step:preview",
+    "start:Start > loop:loop: record in &batch.records",
+    "step:audit-skipped > loop:loop: record in &batch.records [next] ~back",
+    "step:finish > end:End",
+    "step:index > loop:loop: record in &batch.records [next] ~back",
+    "step:notify > end:End",
+    "step:preview > loop:loop: row in &batch.rows [next] ~back",
+    "step:process > step:index"
    ]
   },
   "rust_combinator_blocks.rs": {
@@ -6765,6 +10224,43 @@
    "edges": [
     "start:Start > step:hello-world",
     "step:hello-world > end:End"
+   ]
+  },
+  "rust_default_retry_calm.rs": {
+   "nodes": [
+    "start:Start",
+    "step:inherits",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:inherits",
+    "step:inherits > end:End"
+   ]
+  },
+  "rust_default_retry_pauses.rs": {
+   "nodes": [
+    "start:Start",
+    "step:inherits",
+    "step:own-calm",
+    "step:own-pausing",
+    "waitForCallback:approval",
+    "waitForCallback:own-submitter",
+    {
+     "node": "withRetry:block",
+     "children": [
+      "step:in-block"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:inherits",
+    "step:inherits > step:own-calm",
+    "step:own-calm > step:own-pausing",
+    "step:own-pausing > waitForCallback:approval",
+    "waitForCallback:approval > waitForCallback:own-submitter",
+    "waitForCallback:own-submitter > withRetry:block",
+    "withRetry:block > end:End"
    ]
   },
   "rust_default_retry_strategy.rs": {
@@ -6978,6 +10474,193 @@
     "wait:pause > end:End"
    ]
   },
+  "rust_helper_functions.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "step:reserve",
+    "condition:not (order.prepaid)",
+    "step:capture",
+    "condition:order.kind is Kind::Physical",
+    "step:pack",
+    "wait:pickup-window",
+    "condition:order.kind is Kind::Digital",
+    "step:send-link",
+    "condition:order.kind is Kind::Gift",
+    "step:wrap",
+    "step:pack",
+    "wait:pickup-window",
+    "step:record",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (order.prepaid) > condition:order.kind is Kind::Physical [no]",
+    "condition:not (order.prepaid) > step:capture [yes]",
+    "condition:order.kind is Kind::Digital > condition:order.kind is Kind::Gift [no]",
+    "condition:order.kind is Kind::Digital > step:send-link [yes]",
+    "condition:order.kind is Kind::Gift > step:record [no]",
+    "condition:order.kind is Kind::Gift > step:wrap [yes]",
+    "condition:order.kind is Kind::Physical > condition:order.kind is Kind::Digital [no]",
+    "condition:order.kind is Kind::Physical > step:pack [yes]",
+    "start:Start > step:validate",
+    "step:capture > condition:order.kind is Kind::Physical",
+    "step:finish > end:End",
+    "step:pack > wait:pickup-window",
+    "step:pack > wait:pickup-window",
+    "step:record > step:finish",
+    "step:reserve > condition:not (order.prepaid)",
+    "step:send-link > step:record",
+    "step:validate > step:reserve",
+    "step:wrap > step:pack",
+    "wait:pickup-window > step:record",
+    "wait:pickup-window > step:record"
+   ]
+  },
+  "rust_helper_leaves.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "step:reserve",
+    "condition:order.express",
+    "step:rush",
+    "condition:order.blocked",
+    "step:release",
+    "condition:order.cancelled",
+    "step:dispatch",
+    "condition:order.invalid",
+    "step:capture",
+    "step:log",
+    "condition:order.flagged",
+    "step:escalate",
+    "condition:order.frozen",
+    "step:review",
+    "step:close",
+    "condition:order.kind is Kind::Gift",
+    "step:wrap",
+    "condition:order.kind is Kind::Bulk",
+    "step:ship",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.blocked > condition:order.cancelled [no]",
+    "condition:order.blocked > step:release [yes]",
+    "condition:order.cancelled > step:dispatch [no]",
+    "condition:order.cancelled > step:log [yes]",
+    "condition:order.express > condition:order.invalid [no]",
+    "condition:order.express > step:rush [yes]",
+    "condition:order.flagged > step:close [no]",
+    "condition:order.flagged > step:escalate [yes]",
+    "condition:order.frozen > condition:order.kind is Kind::Gift [yes]",
+    "condition:order.frozen > step:review [no]",
+    "condition:order.invalid > end:End [yes]",
+    "condition:order.invalid > step:capture [no]",
+    "condition:order.kind is Kind::Bulk > step:finish [yes]",
+    "condition:order.kind is Kind::Bulk > step:ship [no]",
+    "condition:order.kind is Kind::Gift > condition:order.kind is Kind::Bulk [no]",
+    "condition:order.kind is Kind::Gift > step:wrap [yes]",
+    "start:Start > step:validate",
+    "step:capture > step:log",
+    "step:close > condition:order.kind is Kind::Gift",
+    "step:dispatch > condition:order.invalid",
+    "step:escalate > condition:order.frozen",
+    "step:finish > end:End",
+    "step:log > condition:order.flagged",
+    "step:release > step:log",
+    "step:reserve > condition:order.express",
+    "step:review > step:close",
+    "step:rush > condition:order.blocked",
+    "step:ship > step:finish",
+    "step:validate > step:reserve",
+    "step:wrap > step:finish"
+   ]
+  },
+  "rust_helper_leaves_loops.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: order in &orders",
+    "step:load",
+    "loop:loop: line in &order.lines",
+    "step:check",
+    "condition:line.missing",
+    "step:backorder",
+    "step:tally",
+    "step:pack",
+    "step:mark",
+    "step:begin",
+    "condition:QUIET",
+    "step:note",
+    "condition:SKIP",
+    "step:flush",
+    "step:seal",
+    "step:commit",
+    "step:done",
+    "end:End"
+   ],
+   "edges": [
+    "condition:QUIET > step:note [yes]",
+    "condition:QUIET > step:seal [no]",
+    "condition:SKIP > step:commit [yes]",
+    "condition:SKIP > step:flush [no]",
+    "condition:line.missing > step:backorder [yes]",
+    "condition:line.missing > step:tally [no]",
+    "loop:loop: line in &order.lines > step:check",
+    "loop:loop: line in &order.lines > step:pack [done]",
+    "loop:loop: order in &orders > step:begin [done]",
+    "loop:loop: order in &orders > step:load",
+    "start:Start > loop:loop: order in &orders",
+    "step:backorder > step:mark",
+    "step:begin > condition:QUIET",
+    "step:check > condition:line.missing",
+    "step:commit > step:done",
+    "step:done > end:End",
+    "step:flush > step:seal",
+    "step:load > loop:loop: line in &order.lines",
+    "step:mark > loop:loop: order in &orders [next] ~back",
+    "step:note > condition:SKIP",
+    "step:pack > step:mark",
+    "step:seal > step:commit",
+    "step:tally > loop:loop: line in &order.lines [next] ~back"
+   ]
+  },
+  "rust_helper_returns.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "step:reserve",
+    "condition:not (order.prepaid)",
+    "condition:order.on_account",
+    "step:invoice",
+    "step:capture",
+    "step:receipt",
+    "condition:order.express",
+    "step:email",
+    "condition:let Some(address) = order.address.as_ref()",
+    "step:store",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:let Some(address) = order.address.as_ref() > step:finish [no]",
+    "condition:let Some(address) = order.address.as_ref() > step:store [yes]",
+    "condition:not (order.prepaid) > condition:order.express [no]",
+    "condition:not (order.prepaid) > condition:order.on_account [yes]",
+    "condition:order.express > condition:let Some(address) = order.address.as_ref() [no]",
+    "condition:order.express > step:email [yes]",
+    "condition:order.on_account > step:capture [no]",
+    "condition:order.on_account > step:invoice [yes]",
+    "start:Start > step:validate",
+    "step:capture > step:receipt",
+    "step:email > condition:let Some(address) = order.address.as_ref()",
+    "step:finish > end:End",
+    "step:invoice > condition:order.express",
+    "step:receipt > condition:order.express",
+    "step:reserve > condition:not (order.prepaid)",
+    "step:store > step:finish",
+    "step:validate > step:reserve"
+   ]
+  },
   "rust_if_expression.rs": {
    "nodes": [
     "start:Start",
@@ -7009,6 +10692,252 @@
     "step:ship > end:End"
    ]
   },
+  "rust_labeled_combinator.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in &batch.records",
+    "loop:loop: part in &record.parts",
+    "condition:part.fast",
+    {
+     "node": "promiseAll:scan-both",
+     "branches": [
+      {
+       "branch": "scan-left",
+       "nodes": [
+        "step:scan-left"
+       ]
+      },
+      {
+       "branch": "scan-right",
+       "nodes": [
+        "step:scan-right"
+       ]
+      }
+     ]
+    },
+    "condition:part.slow",
+    {
+     "node": "parallel:scan-slow",
+     "branches": [
+      {
+       "branch": "deep",
+       "nodes": [
+        "step:scan-deep"
+       ]
+      },
+      {
+       "branch": "wide",
+       "nodes": [
+        "step:scan-wide"
+       ]
+      }
+     ]
+    },
+    "step:store-part",
+    "step:close-record",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:part.fast > condition:part.slow [no]",
+    "condition:part.fast > promiseAll:scan-both [yes]",
+    "condition:part.slow > parallel:scan-slow [yes]",
+    "condition:part.slow > step:store-part [no]",
+    "loop:loop: part in &record.parts > condition:part.fast",
+    "loop:loop: part in &record.parts > step:close-record [done]",
+    "loop:loop: record in &batch.records > loop:loop: part in &record.parts",
+    "loop:loop: record in &batch.records > step:finish [done]",
+    "parallel:scan-slow > step:scan-deep [deep]",
+    "parallel:scan-slow > step:scan-wide [wide]",
+    "promiseAll:scan-both > step:scan-left",
+    "promiseAll:scan-both > step:scan-right",
+    "start:Start > loop:loop: record in &batch.records",
+    "step:close-record > loop:loop: record in &batch.records [next] ~back",
+    "step:finish > end:End",
+    "step:scan-deep > step:finish [break]",
+    "step:scan-left > loop:loop: record in &batch.records [next] ~back",
+    "step:scan-right > loop:loop: record in &batch.records [next] ~back",
+    "step:scan-wide > step:finish [break]",
+    "step:store-part > loop:loop: part in &record.parts [next] ~back"
+   ]
+  },
+  "rust_labeled_jumps.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in &batch.records",
+    "step:open-record",
+    "loop:loop: part in &record.parts",
+    "condition:part.corrupt",
+    "condition:part.last",
+    "condition:part.flagged",
+    "step:report-part",
+    "step:upload-part",
+    "step:close-record",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:part.corrupt > condition:part.last [no]",
+    "condition:part.corrupt > loop:loop: record in &batch.records [yes] ~back",
+    "condition:part.flagged > step:report-part [yes]",
+    "condition:part.flagged > step:upload-part [no]",
+    "condition:part.last > condition:part.flagged [no]",
+    "condition:part.last > step:finish [yes]",
+    "loop:loop: part in &record.parts > condition:part.corrupt",
+    "loop:loop: part in &record.parts > step:close-record [done]",
+    "loop:loop: record in &batch.records > step:finish [done]",
+    "loop:loop: record in &batch.records > step:open-record",
+    "start:Start > loop:loop: record in &batch.records",
+    "step:close-record > loop:loop: record in &batch.records [next] ~back",
+    "step:finish > end:End",
+    "step:open-record > loop:loop: part in &record.parts",
+    "step:report-part > loop:loop: record in &batch.records [next] ~back",
+    "step:upload-part > loop:loop: part in &record.parts [next] ~back"
+   ]
+  },
+  "rust_labeled_round2.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: page in &batch.pages",
+    "step:open-page",
+    "loop:loop: item in &page.items",
+    "condition:item.stop",
+    "condition:item.fan_out",
+    {
+     "node": "parallel:fan-out",
+     "branches": [
+      {
+       "branch": "left",
+       "nodes": [
+        "step:left-step"
+       ]
+      },
+      {
+       "branch": "right",
+       "nodes": [
+        "step:right-step"
+       ]
+      }
+     ]
+    },
+    "condition:item.race",
+    {
+     "node": "promiseRace:fastest",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second"
+       ]
+      }
+     ]
+    },
+    "step:store-item",
+    {
+     "node": "runInChildContext:clean-up",
+     "children": [
+      "loop:loop: row in &batch.rows",
+      "loop:loop: cell in &row.cells",
+      "condition:cell.bad",
+      "step:clean-cell"
+     ]
+    },
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.fan_out > condition:item.race [no]",
+    "condition:item.fan_out > parallel:fan-out [yes]",
+    "condition:item.race > promiseRace:fastest [yes]",
+    "condition:item.race > step:store-item [no]",
+    "condition:item.stop > condition:item.fan_out [no]",
+    "condition:item.stop > runInChildContext:clean-up [yes]",
+    "loop:loop: item in &page.items > condition:item.stop",
+    "loop:loop: item in &page.items > loop:loop: page in &batch.pages [done] ~back",
+    "loop:loop: page in &batch.pages > runInChildContext:clean-up [done]",
+    "loop:loop: page in &batch.pages > step:open-page",
+    "parallel:fan-out > step:left-step [left]",
+    "parallel:fan-out > step:right-step [right]",
+    "promiseRace:fastest > step:first",
+    "promiseRace:fastest > step:second",
+    "runInChildContext:clean-up > step:finish",
+    "start:Start > loop:loop: page in &batch.pages",
+    "step:finish > end:End",
+    "step:first > runInChildContext:clean-up [break]",
+    "step:left-step > loop:loop: page in &batch.pages [next] ~back",
+    "step:open-page > loop:loop: item in &page.items",
+    "step:right-step > loop:loop: page in &batch.pages [next] ~back",
+    "step:second > runInChildContext:clean-up [break]",
+    "step:store-item > loop:loop: item in &page.items [next] ~back"
+   ]
+  },
+  "rust_let_else.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: record in &batch.records",
+    "condition:not (let Some(payload) = record.payload.as_ref())",
+    "condition:not (let Ok(id) = payload.parse::<u64>())",
+    "step:process",
+    "condition:not (let Some(first) = batch.records.first())",
+    "condition:not (let Some(last) = batch.records.last())",
+    "step:report-empty",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (let Ok(id) = payload.parse::<u64>()) > condition:not (let Some(first) = batch.records.first()) [yes]",
+    "condition:not (let Ok(id) = payload.parse::<u64>()) > step:process [no]",
+    "condition:not (let Some(first) = batch.records.first()) > condition:not (let Some(last) = batch.records.last()) [no]",
+    "condition:not (let Some(first) = batch.records.first()) > end:End [yes]",
+    "condition:not (let Some(last) = batch.records.last()) > step:finish [no]",
+    "condition:not (let Some(last) = batch.records.last()) > step:report-empty [yes]",
+    "condition:not (let Some(payload) = record.payload.as_ref()) > condition:not (let Ok(id) = payload.parse::<u64>()) [no]",
+    "condition:not (let Some(payload) = record.payload.as_ref()) > loop:loop: record in &batch.records [yes] ~back",
+    "loop:loop: record in &batch.records > condition:not (let Some(first) = batch.records.first()) [done]",
+    "loop:loop: record in &batch.records > condition:not (let Some(payload) = record.payload.as_ref())",
+    "start:Start > loop:loop: record in &batch.records",
+    "step:finish > end:End",
+    "step:process > loop:loop: record in &batch.records [next] ~back",
+    "step:report-empty > end:End"
+   ]
+  },
+  "rust_loop_forms.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: item in &event.items",
+    "step:one-line",
+    "loop:loop: item in event.items.iter().filter(|item| item.active)",
+    "step:filtered",
+    "loop:loop: entry in &event.items",
+    "step:each",
+    "loop:loop: job in event.jobs.iter()",
+    "step:each-concurrent",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: entry in &event.items > loop:loop: job in event.jobs.iter() [done]",
+    "loop:loop: entry in &event.items > step:each",
+    "loop:loop: item in &event.items > loop:loop: item in event.items.iter().filter(|item| item.active) [done]",
+    "loop:loop: item in &event.items > step:one-line",
+    "loop:loop: item in event.items.iter().filter(|item| item.active) > loop:loop: entry in &event.items [done]",
+    "loop:loop: item in event.items.iter().filter(|item| item.active) > step:filtered",
+    "loop:loop: job in event.jobs.iter() > step:each-concurrent",
+    "loop:loop: job in event.jobs.iter() > step:finish [done]",
+    "start:Start > loop:loop: item in &event.items",
+    "step:each > loop:loop: entry in &event.items [next] ~back",
+    "step:each-concurrent > loop:loop: job in event.jobs.iter() [next] ~back",
+    "step:filtered > loop:loop: item in event.items.iter().filter(|item| item.active) [next] ~back",
+    "step:finish > end:End",
+    "step:one-line > loop:loop: item in &event.items [next] ~back"
+   ]
+  },
   "rust_loop_jump_branch.rs": {
    "nodes": [
     "start:Start",
@@ -7036,6 +10965,140 @@
     "step:finish > end:End",
     "step:index > loop:loop: record in &batch.records [next] ~back",
     "step:upload-part > loop:loop: part in &record.parts [next] ~back"
+   ]
+  },
+  "rust_loop_lists.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:restock-all",
+     "branches": [
+      {
+       "branch": "restock",
+       "nodes": [
+        "step:restock"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:first-hold",
+     "branches": [
+      {
+       "branch": "hold",
+       "nodes": [
+        "wait:hold"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:regions",
+     "branches": [
+      {
+       "branch": "per-region",
+       "nodes": [
+        "step:sync-region"
+       ]
+      },
+      {
+       "branch": "summary",
+       "nodes": [
+        "step:summarize"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:shards",
+     "branches": [
+      {
+       "branch": "per-shard",
+       "nodes": [
+        "step:compact"
+       ]
+      }
+     ]
+    },
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:regions > step:summarize [summary]",
+    "parallel:regions > step:sync-region [per-region]",
+    "parallel:shards > step:compact [per-shard]",
+    "promiseAll:restock-all > step:restock",
+    "promiseRace:first-hold > wait:hold",
+    "start:Start > promiseAll:restock-all",
+    "step:compact > step:finish",
+    "step:finish > end:End",
+    "step:restock > promiseRace:first-hold",
+    "step:summarize > parallel:shards",
+    "step:sync-region > parallel:shards",
+    "wait:hold > parallel:regions"
+   ]
+  },
+  "rust_loop_lists_nested.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: warehouse in &event.warehouses",
+    "step:check-stock",
+    {
+     "node": "promiseAll:restock-all",
+     "branches": [
+      {
+       "branch": "restock",
+       "nodes": [
+        "step:restock"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:first-hold",
+     "branches": [
+      {
+       "branch": "hold",
+       "nodes": [
+        "wait:hold"
+       ]
+      }
+     ]
+    },
+    "loop:loop: shard in &event.shards",
+    "condition:not (shard.active)",
+    "step:skip-shard",
+    {
+     "node": "parallel:shards",
+     "branches": [
+      {
+       "branch": "per-shard",
+       "nodes": [
+        "step:compact"
+       ]
+      }
+     ]
+    },
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not (shard.active) > loop:loop: shard in &event.shards [no] ~back",
+    "condition:not (shard.active) > step:skip-shard [yes]",
+    "loop:loop: shard in &event.shards > condition:not (shard.active)",
+    "loop:loop: shard in &event.shards > parallel:shards [done]",
+    "loop:loop: warehouse in &event.warehouses > promiseAll:restock-all [done]",
+    "loop:loop: warehouse in &event.warehouses > step:check-stock",
+    "parallel:shards > step:compact [per-shard]",
+    "promiseAll:restock-all > step:restock",
+    "promiseRace:first-hold > wait:hold",
+    "start:Start > loop:loop: warehouse in &event.warehouses",
+    "step:check-stock > loop:loop: warehouse in &event.warehouses [next] ~back",
+    "step:compact > step:finish",
+    "step:finish > end:End",
+    "step:restock > promiseRace:first-hold",
+    "step:skip-shard > loop:loop: shard in &event.shards [next] ~back",
+    "wait:hold > loop:loop: shard in &event.shards"
    ]
   },
   "rust_loop_skip.rs": {
@@ -7180,6 +11243,46 @@
     "step:try-charge > condition:try-charge is Err(_)"
    ]
   },
+  "rust_match_labeled.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop",
+    "loop:loop: row in &ev.rows",
+    "loop:loop: cell in &row.cells",
+    "condition:cell.kind is Kind::Skip",
+    "condition:cell.kind is Kind::Stop",
+    "condition:cell.kind is Kind::Retry",
+    "step:requeue",
+    "step:store-cell",
+    "step:store-row",
+    "condition:ev.done",
+    "step:next-page",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:cell.kind is Kind::Retry > step:requeue [yes]",
+    "condition:cell.kind is Kind::Retry > step:store-cell [no]",
+    "condition:cell.kind is Kind::Skip > condition:cell.kind is Kind::Stop [no]",
+    "condition:cell.kind is Kind::Skip > loop:loop: row in &ev.rows [yes] ~back",
+    "condition:cell.kind is Kind::Stop > condition:cell.kind is Kind::Retry [no]",
+    "condition:cell.kind is Kind::Stop > step:finish [yes]",
+    "condition:ev.done > step:finish [yes]",
+    "condition:ev.done > step:next-page [no]",
+    "loop:loop > loop:loop: row in &ev.rows",
+    "loop:loop > step:finish [done]",
+    "loop:loop: cell in &row.cells > condition:cell.kind is Kind::Skip",
+    "loop:loop: cell in &row.cells > step:store-row [done]",
+    "loop:loop: row in &ev.rows > condition:ev.done [done]",
+    "loop:loop: row in &ev.rows > loop:loop: cell in &row.cells",
+    "start:Start > loop:loop",
+    "step:finish > end:End",
+    "step:next-page > loop:loop [next] ~back",
+    "step:requeue > loop:loop [next] ~back",
+    "step:store-cell > loop:loop: cell in &row.cells [next] ~back",
+    "step:store-row > loop:loop: row in &ev.rows [next] ~back"
+   ]
+  },
   "rust_named_branches.rs": {
    "nodes": [
     "start:Start",
@@ -7286,6 +11389,41 @@
     "waitForCallback:approval > step:calm"
    ]
   },
+  "rust_short_circuit.rs": {
+   "nodes": [
+    "start:Start",
+    "step:start",
+    "condition:event.auto_approve",
+    "step:check-policy",
+    "condition:not (event.cached.is_some())",
+    "step:fetch-fresh",
+    "condition:event.vip",
+    "step:check-vip",
+    "condition:event.vip && check-vip",
+    "step:perk",
+    "step:total",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.auto_approve > condition:not (event.cached.is_some()) [no]",
+    "condition:event.auto_approve > step:check-policy [yes]",
+    "condition:event.vip && check-vip > step:perk [yes]",
+    "condition:event.vip && check-vip > step:total [no]",
+    "condition:event.vip > condition:event.vip && check-vip [no]",
+    "condition:event.vip > step:check-vip [yes]",
+    "condition:not (event.cached.is_some()) > condition:event.vip [no]",
+    "condition:not (event.cached.is_some()) > step:fetch-fresh [yes]",
+    "start:Start > step:start",
+    "step:check-policy > condition:not (event.cached.is_some())",
+    "step:check-vip > condition:event.vip && check-vip",
+    "step:fetch-fresh > condition:event.vip",
+    "step:finish > end:End",
+    "step:perk > step:total",
+    "step:start > condition:event.auto_approve",
+    "step:total > step:finish"
+   ]
+  },
   "rust_started_guard.rs": {
    "nodes": [
     "start:Start",
@@ -7319,6 +11457,153 @@
     "step:audit > condition:event.skip",
     "step:charge > end:End",
     "step:reserve > end:End"
+   ]
+  },
+  "rust_started_overlap.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    "step:d",
+    "step:e",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "f",
+       "nodes": [
+        "step:f"
+       ]
+      },
+      {
+       "branch": "g",
+       "nodes": [
+        "step:g"
+       ]
+      },
+      {
+       "branch": "between-1",
+       "nodes": [
+        "step:between-1",
+        "step:between-2"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "h",
+       "nodes": [
+        "step:h"
+       ]
+      },
+      {
+       "branch": "i",
+       "nodes": [
+        "step:i"
+       ]
+      }
+     ]
+    },
+    "condition:h_ready()",
+    "step:optional",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:h_ready() > step:finish [no]",
+    "condition:h_ready() > step:optional [yes]",
+    "promiseAll:started together > step:a",
+    "promiseAll:started together > step:b",
+    "promiseAll:started together > step:between-1",
+    "promiseAll:started together > step:c",
+    "promiseAll:started together > step:f",
+    "promiseAll:started together > step:g",
+    "promiseAll:started together > step:h",
+    "promiseAll:started together > step:i",
+    "start:Start > promiseAll:started together",
+    "step:a > step:d",
+    "step:b > step:d",
+    "step:between-1 > step:between-2",
+    "step:between-2 > promiseAll:started together",
+    "step:c > step:d",
+    "step:d > step:e",
+    "step:e > promiseAll:started together",
+    "step:f > promiseAll:started together",
+    "step:finish > end:End",
+    "step:g > promiseAll:started together",
+    "step:h > condition:h_ready()",
+    "step:i > condition:h_ready()",
+    "step:optional > step:finish"
+   ]
+  },
+  "rust_started_single.rs": {
+   "nodes": [
+    "start:Start",
+    "step:only",
+    "step:early",
+    "condition:event.rush",
+    "step:in-if",
+    "step:late",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "slow",
+       "nodes": [
+        "step:slow"
+       ]
+      },
+      {
+       "branch": "before",
+       "nodes": [
+        "step:before"
+       ]
+      }
+     ]
+    },
+    "condition:event.rush",
+    "step:after-if",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.rush > end:End [no]",
+    "condition:event.rush > step:after-if [yes]",
+    "condition:event.rush > step:in-if [yes]",
+    "condition:event.rush > step:late [no]",
+    "promiseAll:started together > step:before",
+    "promiseAll:started together > step:slow",
+    "start:Start > step:only",
+    "step:after-if > end:End",
+    "step:before > condition:event.rush",
+    "step:early > condition:event.rush",
+    "step:in-if > step:late",
+    "step:late > promiseAll:started together",
+    "step:only > step:early",
+    "step:slow > condition:event.rush"
    ]
   },
   "rust_started_together.rs": {
@@ -7375,22 +11660,52 @@
       }
      ]
     },
-    "step:audit",
-    "step:record",
-    "step:extra",
     {
-     "node": "promiseAll:join!",
+     "node": "promiseAll:started together",
      "branches": [
       {
-       "branch": "left",
+       "branch": "audit",
        "nodes": [
-        "step:left"
+        "step:audit"
        ]
       },
       {
-       "branch": "right",
+       "branch": "record",
        "nodes": [
-        "step:right"
+        "step:record"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "extra",
+       "nodes": [
+        "step:extra"
+       ]
+      },
+      {
+       "branch": "join!",
+       "nodes": [
+        {
+         "node": "promiseAll:join!",
+         "branches": [
+          {
+           "branch": "left",
+           "nodes": [
+            "step:left"
+           ]
+          },
+          {
+           "branch": "right",
+           "nodes": [
+            "step:right"
+           ]
+          }
+         ]
+        }
        ]
       }
      ]
@@ -7409,10 +11724,15 @@
        "nodes": [
         "step:notify"
        ]
+      },
+      {
+       "branch": "meanwhile",
+       "nodes": [
+        "step:meanwhile"
+       ]
       }
      ]
     },
-    "step:meanwhile",
     {
      "node": "runInChildContext:fulfil",
      "children": [
@@ -7441,34 +11761,39 @@
     "end:End"
    ],
    "edges": [
-    "invoke:score-risk > step:audit",
+    "invoke:score-risk > promiseAll:started together",
     "promiseAll:join! > step:left",
     "promiseAll:join! > step:right",
     "promiseAll:started together > invoke:score-risk",
+    "promiseAll:started together > promiseAll:join!",
     "promiseAll:started together > runInChildContext:inventory-workflow",
     "promiseAll:started together > runInChildContext:payment-workflow",
+    "promiseAll:started together > step:audit",
+    "promiseAll:started together > step:extra",
     "promiseAll:started together > step:fetch-quote",
+    "promiseAll:started together > step:meanwhile",
     "promiseAll:started together > step:notify",
+    "promiseAll:started together > step:record",
     "promiseAll:started together > step:ship",
     "promiseAll:started together > wait:cool-down",
     "runInChildContext:fulfil > step:maybe-a",
     "runInChildContext:inventory-workflow > promiseAll:started together",
     "runInChildContext:payment-workflow > promiseAll:started together",
     "start:Start > step:prepare",
-    "step:audit > step:record",
-    "step:extra > promiseAll:join!",
-    "step:fetch-quote > step:audit",
+    "step:audit > promiseAll:started together",
+    "step:extra > promiseAll:started together",
+    "step:fetch-quote > promiseAll:started together",
     "step:finish > end:End",
     "step:left > promiseAll:started together",
     "step:maybe-a > step:maybe-b",
     "step:maybe-b > step:finish",
     "step:meanwhile > runInChildContext:fulfil",
-    "step:notify > step:meanwhile",
+    "step:notify > runInChildContext:fulfil",
     "step:prepare > promiseAll:started together",
-    "step:record > step:extra",
+    "step:record > promiseAll:started together",
     "step:right > promiseAll:started together",
-    "step:ship > step:meanwhile",
-    "wait:cool-down > step:audit"
+    "step:ship > runInChildContext:fulfil",
+    "wait:cool-down > promiseAll:started together"
    ]
   },
   "rust_step_checks.rs": {
@@ -7715,6 +12040,25 @@
     "step:llm.ask > end:End"
    ]
   },
+  "typescript_branch_ends.ts": {
+   "nodes": [
+    "start:Start",
+    "condition:event.a",
+    "condition:event.b",
+    "step:b",
+    "step:tail",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.a > condition:event.b [yes]",
+    "condition:event.a > step:tail [no]",
+    "condition:event.b > end:End [no]",
+    "condition:event.b > step:b [yes]",
+    "start:Start > condition:event.a",
+    "step:b > end:End",
+    "step:tail > end:End"
+   ]
+  },
   "typescript_child_expression.ts": {
    "nodes": [
     "start:Start",
@@ -7743,6 +12087,33 @@
     "runInChildContext:block-child > runInChildContext:await-child",
     "runInChildContext:expr-child > runInChildContext:block-child",
     "start:Start > runInChildContext:expr-child"
+   ]
+  },
+  "typescript_condition_calls.ts": {
+   "nodes": [
+    "start:Start",
+    "step:first-check",
+    "condition:await context.step('first-check', async () => event.a)",
+    "step:first-body",
+    "step:second-check",
+    "condition:await context.step('second-check', async () => event.b)",
+    "step:second-body",
+    "step:else-body",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:await context.step('first-check', async () => event.a) > step:first-body [yes]",
+    "condition:await context.step('first-check', async () => event.a) > step:second-check [no]",
+    "condition:await context.step('second-check', async () => event.b) > step:else-body [no]",
+    "condition:await context.step('second-check', async () => event.b) > step:second-body [yes]",
+    "start:Start > step:first-check",
+    "step:else-body > step:finish",
+    "step:finish > end:End",
+    "step:first-body > step:finish",
+    "step:first-check > condition:await context.step('first-check', async () => event.a)",
+    "step:second-body > step:finish",
+    "step:second-check > condition:await context.step('second-check', async () => event.b)"
    ]
   },
   "typescript_control_flow.ts": {
@@ -7858,6 +12229,25 @@
     "try:try > step:refund [error]"
    ]
   },
+  "typescript_else_jumps.ts": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: const item of event.items",
+    "condition:item.ok",
+    "step:ok",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.ok > loop:loop: const item of event.items [no] ~back",
+    "condition:item.ok > step:ok [yes]",
+    "loop:loop: const item of event.items > condition:item.ok",
+    "loop:loop: const item of event.items > end:End [done]",
+    "start:Start > loop:loop: const item of event.items",
+    "step:after > loop:loop: const item of event.items [next] ~back",
+    "step:ok > step:after"
+   ]
+  },
   "typescript_else_returns.ts": {
    "nodes": [
     "start:Start",
@@ -7881,6 +12271,67 @@
     "step:reject > end:End",
     "step:rush > step:finish",
     "step:vip > condition:event.urgent"
+   ]
+  },
+  "typescript_else_throws.ts": {
+   "nodes": [
+    "start:Start",
+    "condition:event.a",
+    "step:x",
+    "condition:event.b",
+    "step:y",
+    "step:tail",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.a > condition:event.b [no]",
+    "condition:event.a > step:x [yes]",
+    "condition:event.b > step:tail [no]",
+    "condition:event.b > step:y [yes]",
+    "start:Start > condition:event.a",
+    "step:tail > end:End",
+    "step:x > step:tail",
+    "step:y > end:End"
+   ]
+  },
+  "typescript_finally_once.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:on error",
+    "step:report",
+    "step:cleanup",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on error > step:cleanup [no]",
+    "condition:on error > step:report [yes]",
+    "start:Start > try:try",
+    "step:after > end:End",
+    "step:cleanup > end:End",
+    "step:cleanup > step:after",
+    "step:report > step:cleanup",
+    "try:try > condition:on error"
+   ]
+  },
+  "typescript_finally_return.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:work",
+    "step:cleanup",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:after > end:End",
+    "step:cleanup > end:End",
+    "step:cleanup > step:after",
+    "step:work > step:cleanup",
+    "try:try > step:cleanup [error]",
+    "try:try > step:work"
    ]
   },
   "typescript_guard_clause.ts": {
@@ -8011,6 +12462,56 @@
     "step:reference-step > createCallback:reference-callback"
    ]
   },
+  "typescript_labeled_blocks.ts": {
+   "nodes": [
+    "start:Start",
+    "condition:event.kind === 'a'",
+    "step:prepare-a",
+    "condition:event.skip",
+    "step:finish-a",
+    "condition:event.kind === 'b'",
+    "step:run-b",
+    "step:run-default",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.kind === 'a' > condition:event.kind === 'b' [no]",
+    "condition:event.kind === 'a' > step:prepare-a [yes]",
+    "condition:event.kind === 'b' > step:run-b [yes]",
+    "condition:event.kind === 'b' > step:run-default [no]",
+    "condition:event.skip > step:after [yes]",
+    "condition:event.skip > step:finish-a [no]",
+    "start:Start > condition:event.kind === 'a'",
+    "step:after > end:End",
+    "step:finish-a > step:after",
+    "step:prepare-a > condition:event.skip",
+    "step:run-b > step:after",
+    "step:run-default > step:after"
+   ]
+  },
+  "typescript_labeled_loops.ts": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: const item of event.items",
+    "condition:item.skip",
+    "step:work",
+    "condition:item.stop",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.skip > loop:loop: const item of event.items [yes] ~back",
+    "condition:item.skip > step:work [no]",
+    "condition:item.stop > loop:loop: const item of event.items [no] ~back",
+    "condition:item.stop > step:after [yes]",
+    "loop:loop: const item of event.items > condition:item.skip",
+    "loop:loop: const item of event.items > step:after [done]",
+    "start:Start > loop:loop: const item of event.items",
+    "step:after > end:End",
+    "step:work > condition:item.stop"
+   ]
+  },
   "typescript_llm_custom_transport.ts": {
    "nodes": [
     "start:Start",
@@ -8020,6 +12521,33 @@
    "edges": [
     "start:Start > step:llm.ask",
     "step:llm.ask > end:End"
+   ]
+  },
+  "typescript_loop_bodies.ts": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: const item of event.items",
+    "step:each-item",
+    "loop:loop: event.more",
+    "step:while-step",
+    "loop:loop: const item of event.items",
+    "condition:item.ready",
+    "step:ready-item",
+    "end:End"
+   ],
+   "edges": [
+    "condition:item.ready > loop:loop: const item of event.items [no] ~back",
+    "condition:item.ready > step:ready-item [yes]",
+    "loop:loop: const item of event.items > condition:item.ready",
+    "loop:loop: const item of event.items > end:End [done]",
+    "loop:loop: const item of event.items > loop:loop: event.more [done]",
+    "loop:loop: const item of event.items > step:each-item",
+    "loop:loop: event.more > loop:loop: const item of event.items [done]",
+    "loop:loop: event.more > step:while-step",
+    "start:Start > loop:loop: const item of event.items",
+    "step:each-item > loop:loop: const item of event.items [next] ~back",
+    "step:ready-item > loop:loop: const item of event.items [next] ~back",
+    "step:while-step > loop:loop: event.more [next] ~back"
    ]
   },
   "typescript_map_guard.ts": {
@@ -8168,6 +12696,30 @@
     "step:own > end:End"
    ]
   },
+  "typescript_pushed_branches.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:Promise.all",
+     "branches": [
+      {
+       "branch": "load-?",
+       "nodes": [
+        "step:load-?"
+       ]
+      }
+     ]
+    },
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:Promise.all > step:load-?",
+    "start:Start > promiseAll:Promise.all",
+    "step:after > end:End",
+    "step:load-? > step:after"
+   ]
+  },
   "typescript_sdk3_config.ts": {
    "nodes": [
     "start:Start",
@@ -8208,6 +12760,22 @@
     "step:a-step > map:each",
     "step:do-? > withRetry:retry-it",
     "withRetry:retry-it > end:End"
+   ]
+  },
+  "typescript_short_circuit.ts": {
+   "nodes": [
+    "start:Start",
+    "condition:event.notify",
+    "step:notify",
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.notify > step:after [no]",
+    "condition:event.notify > step:notify [yes]",
+    "start:Start > condition:event.notify",
+    "step:after > end:End",
+    "step:notify > step:after"
    ]
   },
   "typescript_started_guard.ts": {
@@ -8302,6 +12870,50 @@
     "step:least > end:End",
     "step:most-new > step:async",
     "step:most-old > step:most-new"
+   ]
+  },
+  "typescript_switch.ts": {
+   "nodes": [
+    "start:Start",
+    "condition:event.kind === 'card'",
+    "step:charge-card",
+    "condition:event.kind === 'invoice'",
+    "step:send-invoice",
+    "step:reject",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.kind === 'card' > condition:event.kind === 'invoice' [no]",
+    "condition:event.kind === 'card' > step:charge-card [yes]",
+    "condition:event.kind === 'invoice' > step:reject [no]",
+    "condition:event.kind === 'invoice' > step:send-invoice [yes]",
+    "start:Start > condition:event.kind === 'card'",
+    "step:charge-card > step:finish",
+    "step:finish > end:End",
+    "step:reject > step:finish",
+    "step:send-invoice > step:finish"
+   ]
+  },
+  "typescript_throws_in_try.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:!event.id",
+    "step:load",
+    "step:recover",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!event.id > step:load [no]",
+    "condition:!event.id > try:try [yes]",
+    "start:Start > try:try",
+    "step:finish > end:End",
+    "step:load > step:finish",
+    "step:recover > step:finish",
+    "try:try > condition:!event.id",
+    "try:try > step:recover [error]"
    ]
   },
   "typescript_try_blocks.ts": {

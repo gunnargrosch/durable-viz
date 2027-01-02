@@ -5400,15 +5400,23 @@
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/checkpoint-size-limit/run-in-child-context-checkpoint-size-limit.ts": {
    "nodes": [
     "start:Start",
-    "loop:loop: let i = 0; i < ITERATIONS; i++",
-    "runInChildContext:boundary-test-?",
+    {
+     "node": "promiseAll:Promise.all",
+     "branches": [
+      {
+       "branch": "boundary-test-?",
+       "nodes": [
+        "runInChildContext:boundary-test-?"
+       ]
+      }
+     ]
+    },
     "end:End"
    ],
    "edges": [
-    "loop:loop: let i = 0; i < ITERATIONS; i++ > end:End [done]",
-    "loop:loop: let i = 0; i < ITERATIONS; i++ > runInChildContext:boundary-test-?",
-    "runInChildContext:boundary-test-? > loop:loop: let i = 0; i < ITERATIONS; i++ [next] ~back",
-    "start:Start > loop:loop: let i = 0; i < ITERATIONS; i++"
+    "promiseAll:Promise.all > runInChildContext:boundary-test-?",
+    "runInChildContext:boundary-test-? > end:End",
+    "start:Start > promiseAll:Promise.all"
    ]
   },
   "packages/aws-durable-execution-sdk-js-examples/src/examples/run-in-child-context/error-data-propagation/run-in-child-context-error-data-propagation.ts": {
@@ -5435,7 +5443,7 @@
     "condition:node instanceof DurableOperationError && typeof node.errorData === \"string\" > loop:loop: let i = 0; i < 10 && node; i++ [no] ~back",
     "loop:loop: let i = 0; i < 10 && node; i++ > condition:node instanceof DurableOperationError && typeof node.errorData === \"string\"",
     "loop:loop: let i = 0; i < 10 && node; i++ > end:End [done]",
-    "runInChildContext:outer-child > loop:loop: let i = 0; i < 10 && node; i++ [next] ~back",
+    "runInChildContext:outer-child > end:End",
     "start:Start > try:try",
     "try:try > loop:loop: let i = 0; i < 10 && node; i++ [error]",
     "try:try > runInChildContext:outer-child"
@@ -7008,11 +7016,23 @@
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/explicit-id-replay.integration.test.ts": {
    "nodes": [
     "start:Start",
+    "condition:kind === \"step\"",
+    "condition:not (explicitContext)",
     "step:op",
+    "condition:kind === \"wait\"",
+    "condition:not (explicitContext)",
     "wait:wait: op",
+    "condition:kind === \"invoke\"",
+    "condition:not (explicitContext)",
     "invoke:op",
+    "condition:kind === \"waitForCondition\"",
+    "condition:not (explicitContext)",
     "waitForCondition:op",
+    "condition:kind === \"child\"",
+    "condition:not (explicitContext)",
     "runInChildContext:op",
+    "condition:kind === \"map\"",
+    "condition:not (explicitContext)",
     {
      "node": "map:op",
      "branches": [
@@ -7024,26 +7044,59 @@
       }
      ]
     },
+    "condition:kind === \"parallel\"",
+    "condition:not (explicitContext)",
     "parallel:op",
+    "condition:kind === \"callback\"",
     "condition:not (explicitContext)",
     "createCallback:op",
     "wait:wait: pause",
     "end:End"
    ],
    "edges": [
+    "condition:kind === \"callback\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"callback\" > wait:wait: pause [no]",
+    "condition:kind === \"child\" > condition:kind === \"map\" [no]",
+    "condition:kind === \"child\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"invoke\" > condition:kind === \"waitForCondition\" [no]",
+    "condition:kind === \"invoke\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"map\" > condition:kind === \"parallel\" [no]",
+    "condition:kind === \"map\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"parallel\" > condition:kind === \"callback\" [no]",
+    "condition:kind === \"parallel\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"step\" > condition:kind === \"wait\" [no]",
+    "condition:kind === \"step\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"wait\" > condition:kind === \"invoke\" [no]",
+    "condition:kind === \"wait\" > condition:not (explicitContext) [yes]",
+    "condition:kind === \"waitForCondition\" > condition:kind === \"child\" [no]",
+    "condition:kind === \"waitForCondition\" > condition:not (explicitContext) [yes]",
     "condition:not (explicitContext) > createCallback:op [yes]",
+    "condition:not (explicitContext) > invoke:op [yes]",
+    "condition:not (explicitContext) > map:op [yes]",
+    "condition:not (explicitContext) > parallel:op [yes]",
+    "condition:not (explicitContext) > runInChildContext:op [yes]",
+    "condition:not (explicitContext) > step:op [yes]",
+    "condition:not (explicitContext) > wait:wait: op [yes]",
     "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > wait:wait: pause [no]",
+    "condition:not (explicitContext) > waitForCondition:op [yes]",
     "createCallback:op > wait:wait: pause",
-    "invoke:op > waitForCondition:op",
+    "invoke:op > wait:wait: pause",
     "map:op > wait:wait: item-wait [mapFn]",
-    "parallel:op > condition:not (explicitContext)",
-    "runInChildContext:op > map:op",
-    "start:Start > step:op",
-    "step:op > wait:wait: op",
-    "wait:wait: item-wait > parallel:op",
-    "wait:wait: op > invoke:op",
+    "parallel:op > wait:wait: pause",
+    "runInChildContext:op > wait:wait: pause",
+    "start:Start > condition:kind === \"step\"",
+    "step:op > wait:wait: pause",
+    "wait:wait: item-wait > wait:wait: pause",
+    "wait:wait: op > wait:wait: pause",
     "wait:wait: pause > end:End",
-    "waitForCondition:op > runInChildContext:op"
+    "waitForCondition:op > wait:wait: pause"
    ]
   },
   "packages/aws-durable-execution-sdk-js-testing/src/test-runner/local/__tests__/integration/invoke.integration.test.ts": {
