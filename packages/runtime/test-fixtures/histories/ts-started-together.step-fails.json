@@ -1,0 +1,164 @@
+{
+  "example": "started-together.ts",
+  "runtime": "typescript",
+  "case": "step-fails",
+  "input": {
+    "fail": true
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-started-together:1/durable-execution/step-fails-1798848545157/b49d822f-5711-3e12-90ad-6a7284341ddb",
+    "DurableExecutionName": "step-fails-1798848545157",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.542Z",
+    "EndTimestamp": "2027-01-02T00:09:09.509Z",
+    "Error": {
+      "ErrorMessage": "Card declined",
+      "ErrorType": "StepError"
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "b49d822f-5711-3e12-90ad-6a7284341ddb",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:05.542Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 3,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "WaitStartedDetails": {
+        "Duration": 3,
+        "ScheduledEndTimestamp": "2027-01-02T00:09:09.432Z"
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 4,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "c4ca4238a0b92382",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "c9e6e7b69f98f516",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:06.432Z",
+      "ParentId": "eccbc87e4b5ce2fe",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 8,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:06.486Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-02T00:09:06.506Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.590Z",
+        "EndTimestamp": "2027-01-02T00:09:06.502Z",
+        "RequestId": "028bded5-b700-4a24-904f-1dbbdf926c94"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 10,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:09.432Z",
+      "WaitSucceededDetails": {
+        "Duration": 3
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 11,
+      "EventTimestamp": "2027-01-02T00:09:09.509Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:09.484Z",
+        "EndTimestamp": "2027-01-02T00:09:09.505Z",
+        "RequestId": "23ac4e2d-ec3c-4455-968d-035e3b38e064"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 12,
+      "Id": "b49d822f-5711-3e12-90ad-6a7284341ddb",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:09.509Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

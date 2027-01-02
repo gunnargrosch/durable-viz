@@ -198,6 +198,7 @@ ${icons}
   rx: 10px; ry: 10px;
 }
 .mermaid .edgePaths path, .mermaid path.flowchart-link { stroke: var(--dv-edge) !important; stroke-width: 1.2px !important; }
+.mermaid .edgePaths path.edge-thickness-invisible { stroke: none !important; }
 .mermaid .marker, .mermaid .arrowheadPath, .mermaid marker path { fill: var(--dv-edge) !important; stroke: var(--dv-edge) !important; }
 .mermaid .edgeLabel, .mermaid .edgeLabel p, .mermaid .edgeLabel span { color: var(--dv-fg) !important; font-size: 11px; }
 .mermaid .edgeLabel rect { fill: var(--dv-card) !important; }

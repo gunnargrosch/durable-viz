@@ -1,0 +1,157 @@
+{
+  "example": "TryBlocks.cs",
+  "runtime": "csharp",
+  "case": "rethrow",
+  "input": {
+    "mode": "rethrow"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-cs-try-blocks:1/durable-execution/rethrow-1798848545157/0bba799c-9bff-3074-a202-a2466a3b214e",
+    "DurableExecutionName": "rethrow-1798848545157",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.519Z",
+    "EndTimestamp": "2027-01-02T00:09:08.516Z",
+    "Error": {
+      "ErrorMessage": "Mail service down",
+      "ErrorType": "System.InvalidOperationException"
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "0bba799c-9bff-3074-a202-a2466a3b214e",
+      "Name": "rethrow-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:05.519Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:07.967Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:08.142Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:08.183Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:08.183Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:08.207Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:08.235Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:08.259Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 9,
+      "Id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:08.392Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 10,
+      "EventTimestamp": "2027-01-02T00:09:08.516Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.593Z",
+        "EndTimestamp": "2027-01-02T00:09:08.511Z",
+        "RequestId": "7c610a12-9fb5-47af-8cfc-a27328c2a5f3"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 11,
+      "Id": "0bba799c-9bff-3074-a202-a2466a3b214e",
+      "Name": "rethrow-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:08.516Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

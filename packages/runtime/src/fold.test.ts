@@ -59,7 +59,7 @@ describe('foldHistory on recorded histories', () => {
         if (tree.status !== 'RUNNING') {
           assert.ok(!['running', 'retrying', 'waiting', 'callback'].includes(node.status), `${node.kind} ${node.name ?? node.id} is ${node.status} in a ${tree.status} execution`)
         }
-        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails')) {
+        if (tree.status === 'SUCCEEDED' && !file.includes('member-fails') && !file.includes('fail-second')) {
           assert.equal(node.status, 'succeeded', `${node.kind} ${node.name ?? node.id} should have succeeded`)
         }
         if (node.kind === 'branch') assert.equal(walkRun(tree.root).find((n) => n.id === node.parentId)?.kind, 'parallel')
@@ -207,5 +207,22 @@ describe('foldHistory edge cases', () => {
   it('should attach operations whose parent is missing to the root', () => {
     const tree = foldHistory([{ EventId: 1, EventType: 'StepStarted', Id: 'a', ParentId: 'gone' }])
     assert.equal(tree.root.children[0].id, 'a')
+  })
+})
+
+describe('foldHistory marks operations left open in a finished run', () => {
+  it('should mark a context that was still running when the execution failed as cancelled', () => {
+    const tree = foldHistory([
+      { EventId: 1, EventType: 'StepStarted', Id: 's', Name: 'charge', SubType: 'Step' },
+      { EventId: 2, EventType: 'ContextStarted', Id: 'c', Name: 'inventory', SubType: 'RunInChildContext' },
+      { EventId: 3, EventType: 'StepFailed', Id: 's', Name: 'charge', SubType: 'Step' },
+    ], { Status: 'FAILED' })
+    assert.deepEqual(tree.root.children.map((node) => [node.name, node.status]), [['charge', 'failed'], ['inventory', 'cancelled']])
+  })
+
+  it('should mark it stopped when the execution was stopped, and leave it running while the execution runs', () => {
+    const events = [{ EventId: 1, EventType: 'ContextStarted', Id: 'c', Name: 'inventory', SubType: 'RunInChildContext' }]
+    assert.equal(foldHistory(events, { Status: 'STOPPED' }).root.children[0].status, 'stopped')
+    assert.equal(foldHistory(events, { Status: 'RUNNING' }).root.children[0].status, 'running')
   })
 })

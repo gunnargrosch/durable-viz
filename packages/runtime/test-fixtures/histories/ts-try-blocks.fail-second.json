@@ -1,0 +1,203 @@
+{
+  "example": "try-blocks.ts",
+  "runtime": "typescript",
+  "case": "fail-second",
+  "input": {
+    "mode": "fail-second"
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-ts-try-blocks:1/durable-execution/fail-second-1798848545154/b4559b74-995a-3a64-8f7e-c87805ecb5f9",
+    "DurableExecutionName": "fail-second-1798848545154",
+    "Status": "SUCCEEDED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.411Z",
+    "EndTimestamp": "2027-01-02T00:09:06.531Z"
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "b4559b74-995a-3a64-8f7e-c87805ecb5f9",
+      "Name": "fail-second-1798848545154",
+      "EventTimestamp": "2027-01-02T00:09:05.411Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "c4ca4238a0b92382",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.315Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 3,
+      "Id": "c4ca4238a0b92382",
+      "Name": "reserve-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.315Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.351Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 5,
+      "Id": "c81e728d9d4c2f63",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:06.351Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "release-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.403Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "eccbc87e4b5ce2fe",
+      "Name": "release-stock",
+      "EventTimestamp": "2027-01-02T00:09:06.403Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 8,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:06.446Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 9,
+      "Id": "a87ff679a2f3e71d",
+      "Name": "record-order",
+      "EventTimestamp": "2027-01-02T00:09:06.446Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 10,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:06.478Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 11,
+      "Id": "e4da3b7fbbce2345",
+      "Name": "notify-customer",
+      "EventTimestamp": "2027-01-02T00:09:06.478Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 12,
+      "Id": "1679091c5a880faf",
+      "Name": "finish",
+      "EventTimestamp": "2027-01-02T00:09:06.509Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 13,
+      "Id": "1679091c5a880faf",
+      "Name": "finish",
+      "EventTimestamp": "2027-01-02T00:09:06.509Z",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 14,
+      "EventTimestamp": "2027-01-02T00:09:06.531Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.489Z",
+        "EndTimestamp": "2027-01-02T00:09:06.526Z",
+        "RequestId": "4516826e-b84f-449c-b711-e0ff7e2fcfd6"
+      }
+    },
+    {
+      "EventType": "ExecutionSucceeded",
+      "EventId": 15,
+      "Id": "b4559b74-995a-3a64-8f7e-c87805ecb5f9",
+      "Name": "fail-second-1798848545154",
+      "EventTimestamp": "2027-01-02T00:09:06.531Z",
+      "ExecutionSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}

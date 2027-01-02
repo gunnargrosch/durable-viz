@@ -452,31 +452,32 @@ describe('renderMermaid try blocks (DV-38)', () => {
   const output = renderMermaid(graph, { clicks: false })
   const lines = output.split('\n').map((line) => line.trim())
 
-  it('should draw the block in a group labelled try, with no node for the try itself', () => {
+  it('should draw the block in a group labelled try, with an on error node at its foot and no node for the try itself', () => {
     const open = lines.indexOf('subgraph sub_try_1["try"]')
     assert.ok(open >= 0)
-    assert.deepEqual(lines.slice(open + 1, open + 4), ['a[a]', 'b[b]', 'end'])
+    assert.deepEqual(lines.slice(open + 1, open + 6), ['a[a]', 'b[b]', 'try_1_error(on error)', 'b ~~~ try_1_error', 'end'])
     assert.ok(!lines.some((line) => line.startsWith('try_1[')))
   })
 
-  it('should send the edge into the try to its first operation and draw the error edges from the group', () => {
+  it('should send the edge into the try to its first operation and draw the error edges from the on error node', () => {
     assert.ok(lines.includes('node_start --> a'))
-    assert.ok(lines.includes('sub_try_1 -->|&nbsp;&nbsp;CallbackError&nbsp;&nbsp;| c'))
-    assert.ok(lines.includes('sub_try_1 -->|&nbsp;&nbsp;error&nbsp;&nbsp;| node_end'))
+    assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;CallbackError&nbsp;&nbsp;| c'))
+    assert.ok(lines.includes('try_1_error -->|&nbsp;&nbsp;error&nbsp;&nbsp;| node_end'))
     assert.ok(lines.includes('b --> after'))
     assert.ok(lines.includes('c --> after'))
     assert.ok(!lines.some((line) => line.includes('try_1 --> a')))
   })
 
-  it('should dim an error edge the run did not take, by its place among the links', () => {
+  it('should dim the error edges the run did not take, and the on error node when none was taken, counting the invisible link', () => {
     const overlay: RunOverlay = {
       executionArn: 'arn', executionStatus: 'SUCCEEDED', unmatched: [],
       nodes: { a: { runIds: ['a'], status: 'succeeded', attempts: 1 }, b: { runIds: ['b'], status: 'succeeded', attempts: 1 }, c: { runIds: [], status: 'notRun', attempts: 0 }, after: { runIds: ['after'], status: 'succeeded', attempts: 1 } },
       takenEdges: ['node_start->try_1', 'try_1->a', 'a->b', 'b->after', 'after->node_end'],
     }
     const card = renderMermaid(graph, { style: 'card', overlay, clicks: false }).split('\n').map((line) => line.trim())
-    const links = card.filter((line) => line.includes('-->') || line.includes('-.->'))
+    const links = card.filter((line) => line.includes('-->') || line.includes('-.->') || line.includes('~~~'))
     const dimmed = card.find((line) => line.startsWith('linkStyle'))?.replace(/^linkStyle (\S+).*/, '$1').split(',').map(Number) ?? []
-    assert.deepEqual(dimmed.map((index) => links[index]).map((line) => line.split(' ')[0]).sort(), ['c', 'sub_try_1', 'sub_try_1'])
+    assert.deepEqual(dimmed.map((index) => links[index]).map((line) => line.split(' ')[0]).sort(), ['c', 'try_1_error', 'try_1_error'])
+    assert.ok(card.includes('class try_1_error dv-run-notrun'))
   })
 })

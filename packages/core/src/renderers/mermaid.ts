@@ -158,6 +158,8 @@ function cardShape(node: WorkflowNode, run?: OverlayNode): string {
   if (node.kind === 'start' || node.kind === 'end') {
     return `(("<span class='dv-terminal-label'>${escQuoted(node.label)}</span>"))`
   }
+  // The "on error" node at the foot of a try group is a small label, not a card.
+  if (node.kind === 'try') return `(["<span class='dv-kind'>${escQuoted(node.label)}</span>"])`
   const icon = cardIconForKind(node.kind)
   const iconHtml = icon ? `<span class='dv-icon dv-i-${icon}'></span>` : ''
   const name = escQuoted(node.label)
@@ -203,6 +205,7 @@ function shapeForKind(node: WorkflowNode): string {
     case 'condition':
       return `{${label}}`
     case 'loop':
+    case 'try':
       return `(${label})`
     default:
       return `[${label}]`
@@ -312,7 +315,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
 
   // Loop bodies are the flat nodes that follow a loop node. Track where each
   // open loop subgraph ends so nested loops close in the right order.
-  const openLoops: { subId: string; endIndex: number }[] = []
+  const openLoops: { subId: string; endIndex: number; errorNode?: WorkflowNode }[] = []
 
   // A top-level try block is a group labelled "try" with no node of its own (DV-38). Edges into the
   // try go to its first operation, and its error edges leave from the group.
@@ -386,7 +389,11 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     } else if (node.kind === 'try' && tryEntry.has(node.id)) {
       const subId = `sub_${node.id}`
       lines.push(`  subgraph ${subId}["try"]`)
-      openLoops.push({ subId, endIndex: Math.min(index + Math.max(node.bodyCount ?? 1, 1), graph.nodes.length - 1) })
+      // The error edges leave from an "on error" node at the foot of the group. Mermaid attaches an
+      // edge from a group to one of the nodes inside it, so an edge from the group itself can read as
+      // coming from that node.
+      const errorNode: WorkflowNode = { id: `${node.id}_error`, kind: 'try', label: 'on error', sourceLine: node.sourceLine }
+      openLoops.push({ subId, endIndex: Math.min(index + Math.max(node.bodyCount ?? 1, 1), graph.nodes.length - 1), errorNode })
     } else if (node.kind === 'loop') {
       // The loop header sits outside the subgraph, like a parallel hub
       lines.push(`  ${node.id}${shape(node)}`)
@@ -401,6 +408,13 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     // Close every loop subgraph whose body ends at this node
     while (openLoops.length > 0 && openLoops[openLoops.length - 1].endIndex <= index) {
       const closed = openLoops.pop()!
+      if (closed.errorNode) {
+        allNodes.push(closed.errorNode)
+        lines.push(`  ${closed.errorNode.id}${shape(closed.errorNode)}`)
+        // An invisible link keeps the node below the block's last operation.
+        lines.push(`  ${graph.nodes[closed.endIndex].id} ~~~ ${closed.errorNode.id}`)
+        linkIndex++
+      }
       lines.push('  end')
       if (!card) lines.push(subgraphStyle(closed.subId))
     }
@@ -415,7 +429,7 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
     if (topLevelTries.has(edge.from)) {
       // The way into the block is drawn by the edges into the try. An error edge leaves the group.
       if (edge.to === graph.nodes[graph.nodes.findIndex((node) => node.id === edge.from) + 1]?.id && !edge.label) continue
-      pushEdge('', { ...edge, from: `sub_${edge.from}`, to }, edgeKey(edge))
+      pushEdge('', { ...edge, from: `${edge.from}_error`, to }, edgeKey(edge))
       continue
     }
     for (const from of topLevelExits.get(edge.from) ?? [edge.from]) {
@@ -458,7 +472,11 @@ export function renderMermaid(graph: WorkflowGraph, options?: MermaidOptions): s
       lines.push(`  class ${node.id} dv-${cardGroupForKind(node.kind)}`)
       const run = overlay?.nodes[node.id] ?? unmatchedRuns.get(node.id)
       if (run) lines.push(`  class ${node.id} ${runClass(run.status)}`)
-      else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
+      else if (finishedRun && node.kind === 'try' && node.id.endsWith('_error')) {
+        const tryId = node.id.slice(0, -'_error'.length)
+        const errorTaken = graph.edges.some((edge) => edge.from === tryId && edge.label !== undefined && takenEdges.has(edgeKey(edge)))
+        if (!errorTaken) lines.push(`  class ${node.id} ${runClass('notRun')}`)
+      } else if (finishedRun && (node.kind === 'condition' || node.kind === 'loop') && !enteredIds.has(node.id)) {
         lines.push(`  class ${node.id} ${runClass('notRun')}`)
       }
       continue

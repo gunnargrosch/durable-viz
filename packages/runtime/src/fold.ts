@@ -242,6 +242,13 @@ export function foldHistory(events: HistoryEvent[], execution: ExecutionSummary 
 
   const status = (execution.Status as ExecutionStatus | undefined) ?? executionStatus
   root.status = executionRunStatus(status)
+  // An operation still open when the execution ended never finished: the run failed, timed out or
+  // was stopped while it ran, such as a child context started together with a step that failed first.
+  if (!isExecutionActive(status)) {
+    for (const node of walkRun(root)) {
+      if (['running', 'retrying', 'waiting', 'callback'].includes(node.status)) node.status = status === 'STOPPED' ? 'stopped' : 'cancelled'
+    }
+  }
   return {
     executionArn,
     name: root.name,

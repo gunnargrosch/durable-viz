@@ -154,6 +154,102 @@ export const EXAMPLES: Example[] = [
     cases: [{ name: 'member-fails', input: {} }],
   },
   {
+    file: 'try-blocks.ts',
+    extra: true,
+    runtime: 'typescript',
+    resource: 'TsTryBlocks',
+    cases: [
+      { name: 'fail-second', input: { mode: 'fail-second' } },
+      { name: 'ok', input: { mode: 'ok' } },
+      { name: 'rethrow', input: { mode: 'rethrow' } },
+    ],
+  },
+  {
+    file: 'try_blocks.py',
+    extra: true,
+    runtime: 'python',
+    resource: 'PyTryBlocks',
+    cases: [
+      { name: 'fail-second', input: { mode: 'fail-second' } },
+      { name: 'ok', input: { mode: 'ok' } },
+      { name: 'rethrow', input: { mode: 'rethrow' } },
+    ],
+  },
+  {
+    file: 'TryBlocks.java',
+    extra: true,
+    runtime: 'java',
+    resource: 'JavaTryBlocks',
+    handler: 'com.example.orders.TryBlocks',
+    cases: [
+      { name: 'fail-second', input: { mode: 'fail-second' } },
+      { name: 'ok', input: { mode: 'ok' } },
+      { name: 'rethrow', input: { mode: 'rethrow' } },
+    ],
+  },
+  {
+    file: 'TryBlocks.cs',
+    extra: true,
+    runtime: 'csharp',
+    resource: 'CsTryBlocks',
+    cases: [
+      { name: 'fail-second', input: { mode: 'fail-second' } },
+      { name: 'ok', input: { mode: 'ok' } },
+      { name: 'rethrow', input: { mode: 'rethrow' } },
+    ],
+  },
+  {
+    file: 'started-together.ts',
+    extra: true,
+    runtime: 'typescript',
+    resource: 'TsStartedTogether',
+    cases: [
+      { name: 'standard', input: {} },
+      { name: 'step-fails', input: { fail: true } },
+    ],
+  },
+  {
+    file: 'StartedTogether.java',
+    extra: true,
+    runtime: 'java',
+    resource: 'JavaStartedTogether',
+    handler: 'com.example.orders.StartedTogether',
+    cases: [
+      { name: 'standard', input: {} },
+      { name: 'step-fails', input: { fail: true } },
+    ],
+  },
+  {
+    file: 'started_together.go',
+    extra: true,
+    runtime: 'go',
+    resource: 'GoStartedTogether',
+    cases: [
+      { name: 'standard', input: {} },
+      { name: 'step-fails', input: { fail: true } },
+    ],
+  },
+  {
+    file: 'StartedTogether.cs',
+    extra: true,
+    runtime: 'csharp',
+    resource: 'CsStartedTogether',
+    cases: [
+      { name: 'standard', input: {} },
+      { name: 'step-fails', input: { fail: true } },
+    ],
+  },
+  {
+    file: 'started_together.rs',
+    extra: true,
+    runtime: 'rust',
+    resource: 'RsStartedTogether',
+    cases: [
+      { name: 'standard', input: {} },
+      { name: 'step-fails', input: { fail: true } },
+    ],
+  },
+  {
     file: 'order_batch_loop.py',
     runtime: 'python',
     resource: 'PyOrderBatchLoop',

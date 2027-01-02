@@ -1,0 +1,184 @@
+{
+  "example": "StartedTogether.java",
+  "runtime": "java",
+  "case": "step-fails",
+  "input": {
+    "fail": true
+  },
+  "execution": {
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:dviz-java-started-together:1/durable-execution/step-fails-1798848545157/dcf742ad-4a10-3f3e-80e8-81fa90fd4054",
+    "DurableExecutionName": "step-fails-1798848545157",
+    "Status": "FAILED",
+    "Version": "1",
+    "StartTimestamp": "2027-01-02T00:09:05.526Z",
+    "EndTimestamp": "2027-01-02T00:09:12.756Z",
+    "Error": {
+      "ErrorMessage": "Card declined",
+      "ErrorType": "java.lang.IllegalStateException",
+      "ErrorData": "{\"cause\":null,\"stackTrace\":[{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$handleRequest$0\",\"fileName\":\"StartedTogether.java\",\"lineNumber\":24,\"className\":\"com.example.orders.StartedTogether\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$executeStepLogic$3\",\"fileName\":\"StepOperation.java\",\"lineNumber\":126,\"className\":\"software.amazon.lambda.durable.operation.StepOperation\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"runUserFunction\",\"fileName\":\"BaseDurableOperation.java\",\"lineNumber\":418,\"className\":\"software.amazon.lambda.durable.operation.BaseDurableOperation\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$executeStepLogic$4\",\"fileName\":\"StepOperation.java\",\"lineNumber\":126,\"className\":\"software.amazon.lambda.durable.operation.StepOperation\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$runUserHandler$0\",\"fileName\":\"BaseDurableOperation.java\",\"lineNumber\":291,\"className\":\"software.amazon.lambda.durable.operation.BaseDurableOperation\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$runUserHandler$1\",\"fileName\":\"BaseDurableOperation.java\",\"lineNumber\":350,\"className\":\"software.amazon.lambda.durable.operation.BaseDurableOperation\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$executeOperationTask$2\",\"fileName\":\"ExecutionManager.java\",\"lineNumber\":362,\"className\":\"software.amazon.lambda.durable.execution.ExecutionManager\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$dispatchExecutorTask$8\",\"fileName\":\"ExecutionManager.java\",\"lineNumber\":458,\"className\":\"software.amazon.lambda.durable.execution.ExecutionManager\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"run\",\"fileName\":\"ExecutorTaskHandle.java\",\"lineNumber\":99,\"className\":\"software.amazon.lambda.durable.execution.ExecutorTaskHandle\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"runExecutorTask\",\"fileName\":\"ExecutionManager.java\",\"lineNumber\":480,\"className\":\"software.amazon.lambda.durable.execution.ExecutionManager\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$dispatchExecutorTask$9\",\"fileName\":\"ExecutionManager.java\",\"lineNumber\":456,\"className\":\"software.amazon.lambda.durable.execution.ExecutionManager\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"call\",\"fileName\":\"null\",\"lineNumber\":-1,\"className\":\"java.util.concurrent.Executors$RunnableAdapter\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"run\",\"fileName\":\"null\",\"lineNumber\":-1,\"className\":\"java.util.concurrent.FutureTask\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"lambda$dispatchExecutorTask$10\",\"fileName\":\"ExecutionManager.java\",\"lineNumber\":468,\"className\":\"software.amazon.lambda.durable.execution.ExecutionManager\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"runWorker\",\"fileName\":\"null\",\"lineNumber\":-1,\"className\":\"java.util.concurrent.ThreadPoolExecutor\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"run\",\"fileName\":\"null\",\"lineNumber\":-1,\"className\":\"java.util.concurrent.ThreadPoolExecutor$Worker\",\"nativeMethod\":false},{\"classLoaderName\":null,\"moduleName\":null,\"moduleVersion\":null,\"methodName\":\"run\",\"fileName\":\"null\",\"lineNumber\":-1,\"className\":\"java.lang.Thread\",\"nativeMethod\":false}],\"message\":\"Card declined\",\"suppressed\":[],\"localizedMessage\":\"Card declined\"}",
+      "StackTrace": [
+        "com.example.orders.StartedTogether|lambda$handleRequest$0|StartedTogether.java|24",
+        "software.amazon.lambda.durable.operation.StepOperation|lambda$executeStepLogic$3|StepOperation.java|126",
+        "software.amazon.lambda.durable.operation.BaseDurableOperation|runUserFunction|BaseDurableOperation.java|418",
+        "software.amazon.lambda.durable.operation.StepOperation|lambda$executeStepLogic$4|StepOperation.java|126",
+        "software.amazon.lambda.durable.operation.BaseDurableOperation|lambda$runUserHandler$0|BaseDurableOperation.java|291",
+        "software.amazon.lambda.durable.operation.BaseDurableOperation|lambda$runUserHandler$1|BaseDurableOperation.java|350",
+        "software.amazon.lambda.durable.execution.ExecutionManager|lambda$executeOperationTask$2|ExecutionManager.java|362",
+        "software.amazon.lambda.durable.execution.ExecutionManager|lambda$dispatchExecutorTask$8|ExecutionManager.java|458",
+        "software.amazon.lambda.durable.execution.ExecutorTaskHandle|run|ExecutorTaskHandle.java|99",
+        "software.amazon.lambda.durable.execution.ExecutionManager|runExecutorTask|ExecutionManager.java|480",
+        "software.amazon.lambda.durable.execution.ExecutionManager|lambda$dispatchExecutorTask$9|ExecutionManager.java|456",
+        "java.util.concurrent.Executors$RunnableAdapter|call|null|-1",
+        "java.util.concurrent.FutureTask|run|null|-1",
+        "software.amazon.lambda.durable.execution.ExecutionManager|lambda$dispatchExecutorTask$10|ExecutionManager.java|468",
+        "java.util.concurrent.ThreadPoolExecutor|runWorker|null|-1",
+        "java.util.concurrent.ThreadPoolExecutor$Worker|run|null|-1",
+        "java.lang.Thread|run|null|-1"
+      ]
+    }
+  },
+  "events": [
+    {
+      "EventType": "ExecutionStarted",
+      "EventId": 1,
+      "Id": "dcf742ad-4a10-3f3e-80e8-81fa90fd4054",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:05.526Z",
+      "ExecutionStartedDetails": {
+        "Input": {
+          "Truncated": true
+        },
+        "ExecutionTimeout": 3600
+      }
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 2,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:09.645Z",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "WaitStarted",
+      "SubType": "Wait",
+      "EventId": 3,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:09.645Z",
+      "WaitStartedDetails": {
+        "Duration": 3,
+        "ScheduledEndTimestamp": "2027-01-02T00:09:12.645Z"
+      }
+    },
+    {
+      "EventType": "StepFailed",
+      "SubType": "Step",
+      "EventId": 4,
+      "Id": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "Name": "charge-card",
+      "EventTimestamp": "2027-01-02T00:09:09.913Z",
+      "StepFailedDetails": {
+        "Error": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextStarted",
+      "SubType": "RunInChildContext",
+      "EventId": 5,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:10.001Z",
+      "ContextStartedDetails": {}
+    },
+    {
+      "EventType": "StepStarted",
+      "SubType": "Step",
+      "EventId": 6,
+      "Id": "216922f7fb504d2177c32e4f234f8ee8a17acce62cbf43e8db61d4a04b2b9ac2",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:10.001Z",
+      "ParentId": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "StepStartedDetails": {}
+    },
+    {
+      "EventType": "StepSucceeded",
+      "SubType": "Step",
+      "EventId": 7,
+      "Id": "216922f7fb504d2177c32e4f234f8ee8a17acce62cbf43e8db61d4a04b2b9ac2",
+      "Name": "reserve-items",
+      "EventTimestamp": "2027-01-02T00:09:10.062Z",
+      "ParentId": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "StepSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        },
+        "RetryDetails": {
+          "CurrentAttempt": 1
+        }
+      }
+    },
+    {
+      "EventType": "ContextSucceeded",
+      "SubType": "RunInChildContext",
+      "EventId": 8,
+      "Id": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "Name": "inventory",
+      "EventTimestamp": "2027-01-02T00:09:10.101Z",
+      "ContextSucceededDetails": {
+        "Result": {
+          "Truncated": true
+        }
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 9,
+      "EventTimestamp": "2027-01-02T00:09:10.157Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:05.582Z",
+        "EndTimestamp": "2027-01-02T00:09:10.152Z",
+        "RequestId": "ad814458-86ac-49a2-aeee-66ac6251bb11"
+      }
+    },
+    {
+      "EventType": "WaitSucceeded",
+      "SubType": "Wait",
+      "EventId": 10,
+      "Id": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "Name": "cool-down",
+      "EventTimestamp": "2027-01-02T00:09:12.645Z",
+      "WaitSucceededDetails": {
+        "Duration": 3
+      }
+    },
+    {
+      "EventType": "InvocationCompleted",
+      "EventId": 11,
+      "EventTimestamp": "2027-01-02T00:09:12.756Z",
+      "InvocationCompletedDetails": {
+        "StartTimestamp": "2027-01-02T00:09:12.701Z",
+        "EndTimestamp": "2027-01-02T00:09:12.750Z",
+        "RequestId": "65253137-6049-48bc-94f7-97b8a19e100d"
+      }
+    },
+    {
+      "EventType": "ExecutionFailed",
+      "EventId": 12,
+      "Id": "dcf742ad-4a10-3f3e-80e8-81fa90fd4054",
+      "Name": "step-fails-1798848545157",
+      "EventTimestamp": "2027-01-02T00:09:12.756Z",
+      "ExecutionFailedDetails": {
+        "Error": {
+          "Truncated": true
+        }
+      }
+    }
+  ]
+}
