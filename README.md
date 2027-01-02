@@ -423,13 +423,24 @@ The AI extension's `decider()` and `llm()` objects show each call (`check`, `cla
 
 Java also detects `DurableFuture.allOf(futures...)` and `DurableFuture.anyOf(futures...)` as promise combinators, plus the async operation variants (`stepAsync`, `waitAsync`, `invokeAsync`, `runInChildContextAsync`, `mapAsync`, `waitForCallbackAsync`, `waitForConditionAsync`, `withRetryAsync`).
 
-Rust also detects `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, `tokio::join!` over spawned operations, plus the `.future()` and `.spawn()` builder modifiers.
+Rust also detects `ctx.parallel_mixed()` with its `BranchSet` branches, the concurrency combinators `ctx.join_all()`, `ctx.try_join_all()`, `ctx.select_ok()`, and `ctx.race()`, `tokio::join!` and `tokio::try_join!` over spawned operations, plus the `.future()` and `.spawn()` builder modifiers.
 
 Go (GA v1.0) also detects `durable.ParallelMixed()` with its `NewTypedBranch` branches, `durable.All()`, `durable.AllSettled()`, `durable.Any()`, `durable.Race()`, `durable.Join()`, and `durable.Select()`, the concurrent child context `durable.Go()`, and the `StepAsync`/`InvokeAsync`/`WaitAsync`/`RunInChildContextAsync` variants.
 
 C# also detects `Task.WhenAll()` and `Task.WhenAny()` over durable operations.
 
-A combinator is drawn like a parallel: one branch for each operation it waits on, whether the operation is written inside the call or started earlier and passed in a variable, because those operations run at the same time. A list built with `.map()`, `.Select()` or `.stream().map()` is one branch, like a map. Operations added to a list in a loop stay where they are, and the combinator is drawn on its own. A few forms aren't drawn side by side yet: operations started without waiting and then awaited one at a time, with no combinator, members started in a different block from the combinator, such as before an `if`, and a combinator passed to another one, which is drawn before it. Those operations keep their place in the sequence.
+A combinator is drawn like a parallel: one branch for each operation it waits on, whether the operation is written inside the call or started earlier and passed in a variable, because those operations run at the same time. A list built with `.map()`, `.Select()` or `.stream().map()` is one branch, like a map. Operations added to a list in a loop stay where they are, and the combinator is drawn on its own. A combinator passed to another one is drawn before it.
+
+Operations started one after another and awaited later, with no combinator, also run at the same time: in TypeScript, Java, Go and C# an operation starts when it's called, not when it's awaited, and the same is true of a Rust `.spawn()`. Two or more operations started before the first of them is awaited are drawn as a "started together" fan-out, like a combinator with one branch per operation:
+
+```ts
+const payment = context.runInChildContext('payment', chargeCard)
+const inventory = context.runInChildContext('inventory', reserveStock)
+await payment
+await inventory
+```
+
+A group stops at the first await of any of its operations, and at a condition, loop or try between two starts, since the operation after it may not run. Durable work between the starts and the awaits is drawn after the group, though it runs while the group runs. An operation awaited only inside a branch, a loop or a callback, or whose handle is passed somewhere first, keeps its place in the sequence. A Rust `.future()` is lazy and runs when it's awaited, so it stays a chain.
 
 ### Config-Level Features
 
@@ -481,6 +492,12 @@ The telemetry plugin (`durableExecutionTelemetry`, `durable_execution_telemetry`
 ### Nested operations
 
 Operations inside `runInChildContext`, retry blocks, and MicroVM sessions are drawn as a compound dashed subgraph. The container connects to its first body operation with a dashed edge, and the solid workflow flow exits from the last nested operation. The OTel tab shows the same nesting in the expected span tree. Click any nested node to jump to its source line.
+
+### Try and catch
+
+The operations in a `try` block are drawn in a dashed box labelled "try", because any of them can fail into a catch. Each catch clause is an edge out of the box, labelled `error` or with the caught type, such as `CallbackError` or `TimeoutError, CallbackError`, to the catch's first operation. A catch with no durable work goes to End when it rethrows or returns, and past the try when it handles the error. `finally` operations come after the try, on both paths. This is the same in TypeScript, Python, Java and C#; Go and Rust have no try/catch. A run drawn over the source takes the error edge into the catch that ran.
+
+A try whose block has no durable operations has no box. If its catch has durable work, the catch is drawn as an "on error" condition. In Python, a try whose block only waits on a callback created before it (`callback.result()`) is drawn that way too, and the nodes of a try's `else` clause are drawn in the box.
 
 A guard clause (`if (!id) return`, `if not id: raise ...`, or a `catch` that returns) is drawn as a condition whose "yes" edge goes to End and whose "no" edge continues, even when its branch has no durable calls. Go's `if err != nil { return }` is not drawn.
 
@@ -648,11 +665,12 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Same-file only.** Function-reference following resolves functions defined in the same file. Imported helpers from other files are not followed.
 - **Static analysis.** The diagram shows all possible paths. To see the one a run took, [draw a deployed execution](#deployed-executions) over it. Dynamic parallel branches (from `.map()`) show all registered targets, even if a given execution only uses a subset.
 - **Mermaid rendering.** Arrow routing for fan-in (multiple edges converging on one node) is controlled by Mermaid's layout engine. Complex workflows with many parallel branches may have overlapping edges.
-- **Loops show structure, not control flow.** `break`, `continue`, and `else` clauses are not drawn. Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
+- **Loops.** Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
 - **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
 - **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of both are test fixtures, but no MicroVM run was recorded.
 - **Handler defaults are read from the handler file.** durable-viz doesn't see a config built in another file, or kept in a variable defined outside the handler file. A step that sets its own retry strategy, or takes a config the parser can't read (a variable, a spread, a slice of options), gets no default. A Java file with several `DurableConfig.builder()` chains uses the last value of each setting for every step.
+- **A `throw` inside a try goes to End.** A guard such as `if (bad) throw ...` inside a `try` block is drawn as ending the run, not as going to the catch. A catch or try block that ends with a `return`, `throw`, `continue` or `break` after an `if` or loop with durable work isn't marked as ending there.
 - **AI calls need a visible `decider()` or `llm()` object.** Calls on an object that is not assigned from those factories in the same file are not detected.
 
 ## Contributing
