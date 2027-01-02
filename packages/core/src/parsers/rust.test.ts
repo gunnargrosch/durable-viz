@@ -1245,6 +1245,83 @@ describe('RustParser helper functions and match arms (DV-56)', () => {
     assert.ok(!returns.nodes.some((n) => n.label.includes('QUIET')))
   })
 
+  it('draws a return nested in an inner if, a match arm or a guard as leaving the helper (DV-56)', () => {
+    const leaves = parser.parseFile(resolve(fixturesDir, 'rust_helper_leaves.rs'))
+    assert.deepEqual(leaves.nodes.map((n) => n.label), [
+      'Start', 'validate', 'reserve', 'order.express', 'rush', 'order.blocked', 'release', 'order.cancelled', 'dispatch',
+      'order.invalid', 'capture', 'log', 'order.flagged', 'escalate', 'order.frozen', 'review', 'close',
+      'order.kind is Kind::Gift', 'wrap', 'order.kind is Kind::Bulk', 'ship', 'finish', 'End',
+    ])
+    assert.deepEqual(edgeNames(leaves), [
+      'Start -> validate',
+      'validate -> reserve',
+      'reserve -> order.express',
+      'order.express -> rush [yes]',
+      'order.express -> order.invalid [no]',
+      'rush -> order.blocked',
+      // A nested branch with work, and a nested guard: both leave `settle`, and the run goes on with `audit`.
+      'order.blocked -> release [yes]',
+      'order.blocked -> order.cancelled [no]',
+      'release -> log',
+      'order.cancelled -> log [yes]',
+      'order.cancelled -> dispatch [no]',
+      'dispatch -> order.invalid',
+      // `settle(..).await?` passes its error on: an `Err` return ends the run.
+      'order.invalid -> End [yes]',
+      'order.invalid -> capture [no]',
+      'capture -> log',
+      'log -> order.flagged',
+      'order.flagged -> escalate [yes]',
+      'order.flagged -> close [no]',
+      'escalate -> order.frozen',
+      // `let audited = audit(..).await;` keeps its result: `bail!` leaves `audit`, and the run goes on with `pick`.
+      'order.frozen -> order.kind is Kind::Gift [yes]',
+      'order.frozen -> review [no]',
+      'review -> close',
+      'close -> order.kind is Kind::Gift',
+      // Match arms that return leave `pick`.
+      'order.kind is Kind::Gift -> wrap [yes]',
+      'order.kind is Kind::Gift -> order.kind is Kind::Bulk [no]',
+      'wrap -> finish',
+      'order.kind is Kind::Bulk -> finish [yes]',
+      'order.kind is Kind::Bulk -> ship [no]',
+      'ship -> finish',
+      'finish -> End',
+    ])
+    assert.ok(!leaves.nodes.some((n) => n.id.startsWith('helper_end')))
+  })
+
+  it('draws a return in a loop of a helper, a helper in a loop and a helper in a helper (DV-56)', () => {
+    const loops = parser.parseFile(resolve(fixturesDir, 'rust_helper_leaves_loops.rs'))
+    assert.deepEqual(edgeNames(loops), [
+      'Start -> loop: order in &orders',
+      'loop: order in &orders -> load',
+      'loop: order in &orders -> begin [done]',
+      'load -> loop: line in &order.lines',
+      'loop: line in &order.lines -> check',
+      'loop: line in &order.lines -> pack [done]',
+      'check -> line.missing',
+      'line.missing -> backorder [yes]',
+      'line.missing -> tally [no]',
+      // The return leaves `find`: the loop of the caller goes on with `mark`.
+      'backorder -> mark',
+      'tally -> loop: line in &order.lines [next] (back)',
+      'pack -> mark',
+      'mark -> loop: order in &orders [next] (back)',
+      'begin -> QUIET',
+      'QUIET -> note [yes]',
+      'QUIET -> seal [no]',
+      'note -> SKIP',
+      // A return in `inner` leaves `inner` only: `outer` goes on with `commit`.
+      'SKIP -> commit [yes]',
+      'SKIP -> flush [no]',
+      'flush -> seal',
+      'seal -> commit',
+      'commit -> done',
+      'done -> End',
+    ])
+  })
+
   it('follows a helper inside a child context in the SDK example', () => {
     const example = resolve(import.meta.dirname, '../../../..', '.sweep/sources/aws-durable-execution-sdk-rust/examples/coordination/child_fanout/src/main.rs')
     if (!existsSync(example)) return

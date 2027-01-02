@@ -19,7 +19,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowEdge, WorkflowGraph } from '../graph.js'
-import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, hasBranchLayout, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, markRangeEnd, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { applyFlowPatches, markLoopJump } from './flow-patches.js'
 import { basename } from 'node:path'
@@ -900,6 +900,20 @@ interface Clause {
   helperReturn?: boolean
   /** For a `let .. else` clause: the condition that lets the rest run, which a helper's early return wraps (DV-56). */
   positive?: string
+  /** The clause ends with a `return` inside a followed helper: it leaves the helper, and the caller goes on (DV-56). */
+  leave?: boolean
+  /** The helper the clause's `return` belongs to. */
+  frame?: HelperFrame
+}
+
+/** One call of a helper fn that is read where it is called (DV-56). */
+interface HelperFrame {
+  /** The caller passes the helper's result on with `?`, or returns it: an `Err` return of the helper ends the run. */
+  question: boolean
+  /** The call sits in the handler's own flat list, so `buildEdges` of it can be patched. */
+  patch: boolean
+  /** The node after the helper that a `return` inside it goes to. It is taken out of the graph once the edges are built. */
+  sentinel?: WorkflowNode
 }
 
 /** The loop a `continue` or `break` in the block being read refers to. */
@@ -912,6 +926,12 @@ interface JumpContext {
   inHelper?: boolean
   /** The block is the top level of that helper: an early `return` there rejoins after the call (DV-56). */
   helperRoot?: boolean
+  /** The call of the helper this block belongs to. */
+  helper?: HelperFrame
+  /** The handler's own flat list, and the loops and branches read in it: a helper called here can leave early (DV-56). */
+  patchable?: boolean
+  /** The top level of the handler: not a loop, so a `continue` or `break` there names nothing. */
+  plain?: boolean
 }
 
 /**
@@ -922,31 +942,63 @@ interface JumpContext {
 const helperReturnMarks = new WeakMap<WorkflowNode, 'wrap' | 'skip'>()
 
 /**
- * `buildEdges` sends the ends of a parallel or combinator's branches on to what follows it, or to End
- * when the branch returns. When a `continue` or `break` (labeled or not) ends such a node, the branch
- * ends go to the loop instead (DV-52). The target is what `buildEdges` gives the same node without branches.
+ * The nodes inside a branch that ends with a `return` in a followed helper, with the helper when the
+ * return leaves it, or `null` when it ends the run. The innermost branch wins. `buildEdges` sends such
+ * a branch to End; `resolveHelperExits` sends the leaving ones to the node after the helper instead.
  */
-function retargetBranchEnds(nodes: WorkflowNode[], edges: WorkflowEdge[]): void {
-  for (const node of nodes) {
-    if (!hasBranchLayout(node) || node.exits !== true || !node.loopJump) continue
-    const inside = new Set<string>()
-    const visit = (list: WorkflowNode[]): void => {
-      for (const member of list) {
-        inside.add(member.id)
-        for (const branch of member.branches ?? []) visit(branch.nodes)
-      }
+const returnMembers = new Map<WorkflowNode, HelperFrame | null>()
+/** The same for one edge of a condition or guard: its `yes` or `no`. */
+const returnEdges = new Map<WorkflowNode, Map<string, HelperFrame | null>>()
+let helperEndCount = 0
+
+function registerReturn(node: WorkflowNode, label: string | undefined, frame: HelperFrame, leave: boolean): void {
+  if (leave) {
+    frame.sentinel ??= { id: `helper_end_${++helperEndCount}`, kind: 'start', label: 'helper end' }
+  }
+  if (label === undefined) {
+    if (!returnMembers.has(node)) returnMembers.set(node, leave ? frame : null)
+    return
+  }
+  const edges = returnEdges.get(node) ?? new Map<string, HelperFrame | null>()
+  edges.set(label, leave ? frame : null)
+  returnEdges.set(node, edges)
+}
+
+/**
+ * Send the ends of the branches that leave a followed helper to the node after it, and take the
+ * helper's end node out of the graph. `nodes` is the handler's flat list with Start and End.
+ */
+function resolveHelperExits(nodes: WorkflowNode[], edges: WorkflowEdge[]): void {
+  const end = nodes[nodes.length - 1]
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  for (const edge of edges) {
+    if (edge.to !== end.id) continue
+    const from = byId.get(edge.from)
+    if (!from) continue
+    const explicit = returnEdges.get(from)?.get(edge.label ?? '')
+    const frame = explicit !== undefined ? explicit : returnMembers.get(from)
+    if (frame?.sentinel && nodes.includes(frame.sentinel)) edge.to = frame.sentinel.id
+  }
+  for (const sentinel of nodes.filter((node) => node.id.startsWith('helper_end_'))) {
+    const out = edges.filter((edge) => edge.from === sentinel.id)
+    const result: WorkflowEdge[] = []
+    const seen = new Set<string>()
+    const push = (edge: WorkflowEdge): void => {
+      const key = `${edge.from}|${edge.to}|${edge.label ?? ''}`
+      if (seen.has(key)) return
+      seen.add(key)
+      result.push(edge)
     }
-    for (const branch of node.branches ?? []) visit(branch.nodes)
-    const plain = nodes.map((other) => (other === node ? { ...other, branches: undefined } : other))
-    const jump = buildEdges(plain).find((edge) => edge.from === node.id)
-    if (!jump) continue
     for (const edge of edges) {
-      if (!inside.has(edge.from) || inside.has(edge.to) || edge.to === jump.to) continue
-      edge.to = jump.to
-      if (jump.style) edge.style = jump.style
-      else delete edge.style
-      edge.label = edge.label ?? jump.label
+      if (edge.from === sentinel.id) continue
+      if (edge.to !== sentinel.id) {
+        push(edge)
+        continue
+      }
+      for (const next of out) push({ ...next, from: edge.from, label: edge.label ?? next.label })
     }
+    edges.splice(0, edges.length, ...result)
+    nodes.splice(nodes.indexOf(sentinel), 1)
   }
 }
 
@@ -1070,8 +1122,9 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
   const isGuard = (clause: Clause) =>
     clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns && !clause.propagates
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump']; helperReturn?: boolean }[] = []
+  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: Clause['loopJump']; helperReturn?: boolean; leave?: boolean; frame?: HelperFrame }[] = []
   let elseReturns = false
+  let elseClause: Clause | undefined
   let elseJump: Clause['loopJump']
 
   for (const clause of chain) {
@@ -1082,6 +1135,8 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
         nodes: [],
         returns: true,
         loopJump: clause.loopJump,
+        leave: clause.leave,
+        frame: clause.frame,
       })
       continue
     }
@@ -1089,12 +1144,15 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       // An else without durable calls that ends the run sends the "no" path to End, or to the loop for a continue or break.
       if (clause.kind === 'else' && clause.returns) {
         if (clause.loopJump) elseJump = clause.loopJump
-        else elseReturns = true
+        else {
+          elseReturns = true
+          elseClause = clause
+        }
       }
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
-      segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
+      segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump, leave: clause.leave, frame: clause.frame })
       continue
     }
     const label = clause.kind === 'else'
@@ -1114,6 +1172,8 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
       returns: clause.returns,
       loopJump: clause.loopJump,
       helperReturn: clause.helperReturn && clause.kind !== 'else',
+      leave: clause.leave,
+      frame: clause.frame,
     })
   }
 
@@ -1133,13 +1193,21 @@ function emitClauseChain(chain: Clause[]): WorkflowNode[] {
     const end = segment.loopJump?.kind ?? 'exit'
     const depth = segment.loopJump?.depth ?? 0
     if (segment.nodes.length > 0) markRangeEnd(segment.nodes, end, false, depth)
-    else if (segment.cond && segment.loopJump) {
+    // A `return` in a followed helper: a guard's "yes" and the nodes of a branch end the run, or leave the helper.
+    if (segment.frame && !segment.loopJump) {
+      if (segment.nodes.length > 0) for (const node of segment.nodes) registerReturn(node, undefined, segment.frame, segment.leave === true)
+      else if (segment.cond) registerReturn(segment.cond, 'yes', segment.frame, segment.leave === true)
+    }
+    if (segment.nodes.length === 0 && segment.cond && segment.loopJump) {
       markLoopJump(segment.cond, segment.loopJump.kind)
       if (depth > 0) segment.cond.jumpDepth = depth
     }
   })
   const lastCond = [...segments].reverse().find((segment) => segment.cond)?.cond
-  if (lastCond && elseReturns) lastCond.elseReturns = true
+  if (lastCond && elseReturns) {
+    lastCond.elseReturns = true
+    if (elseClause?.frame) registerReturn(lastCond, 'no', elseClause.frame, elseClause.leave === true)
+  }
   if (lastCond && elseJump) {
     lastCond.elseJump = elseJump.kind
     if (elseJump.depth > 0) lastCond.jumpDepth = elseJump.depth
@@ -1215,9 +1283,12 @@ function extractNodes(
 
   /** Read an if / else if / else chain whose `if` keyword is at `ifOffset`. */
   /** How a block or expression ends: by a return, by a continue or break of the loop, or by passing an `Err` on. */
-  const endingOf = (text: string): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean; helperReturn: boolean } => {
+  const endingOf = (
+    text: string,
+    options: { arm?: boolean; skip?: boolean } = {},
+  ): { returns: boolean; loopJump?: Clause['loopJump']; propagates: boolean; helperReturn: boolean; leave: boolean; frame?: HelperFrame } => {
     const last = text.slice(lastStatementStart(text)).trim()
-    const jumpEnd = jump ? /^(continue|break)(?:\s+'(\w+))?\s*;?$/.exec(last) : null
+    const jumpEnd = jump && !jump.plain ? /^(continue|break)(?:\s+'(\w+))?\s*;?$/.exec(last) : null
     const kind = jumpEnd?.[1] as 'continue' | 'break' | undefined
     // `continue 'outer` names a loop around the innermost one: its edge goes there (DV-52).
     let depth = 0
@@ -1230,11 +1301,34 @@ function extractNodes(
         }
       }
     }
+    const returned = /^return\b/.test(last)
+    // `return Err(..)`, `Err(..)?` and `bail!(..)` end with an error.
+    const errEnd = /^return\s+Err\b/.test(last) || /^Err\s*\(.*\)\s*\?\s*;?$/s.test(last) || /^(?:\w+::)*bail\s*!\s*[([{]/.test(last)
+    const okEnd = returned && !/^return\s+Err\b/.test(last)
+    const frame = jump?.helper
+    const loopJump = kind && jump ? { loopJump: { kind, depth } } : {}
+    if (frame) {
+      // In a followed helper a `return` ends the helper. An error ends the run too when the caller passes it on with `?`.
+      const leaves = okEnd || (errEnd && !frame.question)
+      const real = errEnd && frame.question
+      const helperReturn = options.skip === true && jump?.helperRoot === true && leaves
+      const leave = leaves && !helperReturn && frame.patch
+      return {
+        returns: real || kind !== undefined || leave,
+        ...loopJump,
+        propagates: options.arm === true && real,
+        helperReturn,
+        leave,
+        frame,
+      }
+    }
     return {
-      returns: (/^return\b/.test(last) && !jump?.inHelper) || kind !== undefined,
-      ...(kind && jump ? { loopJump: { kind, depth } } : {}),
-      propagates: /^return\s+Err\b/.test(last) || /^Err\s*\(.*\)\s*\?\s*;?$/s.test(last),
-      helperReturn: jump?.helperRoot === true && /^return\b/.test(last) && !/^return\s+Err\b/.test(last),
+      // A `return` in a closure run once per item ends the item, not the run.
+      returns: ((returned || errEnd) && !jump?.inHelper) || kind !== undefined,
+      ...loopJump,
+      propagates: errEnd,
+      helperReturn: false,
+      leave: false,
     }
   }
 
@@ -1268,7 +1362,7 @@ function extractNodes(
       const clauseBody = body.slice(open + 1, close)
       // A durable call in the header (`if let Err(e) = ctx.step(...).await`) runs before the condition is decided.
       if (chain.length === 0) headerNodes = extractNodes(body.slice(cursor + 2, open), contextNames, source, lineAt(cursor), scopeAt(cursor))
-      const ending = endingOf(clauseBody)
+      const ending = endingOf(clauseBody, { skip: true })
       chain.push({
         kind: chain.length === 0 ? 'if' : 'elif',
         condition: chain.length === 0
@@ -1280,6 +1374,8 @@ function extractNodes(
         ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
         ...(ending.propagates ? { propagates: true } : {}),
         ...(ending.helperReturn ? { helperReturn: true } : {}),
+        ...(ending.leave ? { leave: true } : {}),
+        ...(ending.frame && (ending.returns || ending.helperReturn) ? { frame: ending.frame } : {}),
       })
       endOffset = close
 
@@ -1301,11 +1397,24 @@ function extractNodes(
             returns: elseEnding.returns,
             line: lineAt(close + 1 + elseMatch[0].search(/\S/)),
             ...(elseEnding.loopJump ? { loopJump: elseEnding.loopJump } : {}),
+            ...(elseEnding.leave ? { leave: true } : {}),
+            ...(elseEnding.frame && elseEnding.returns ? { frame: elseEnding.frame } : {}),
           })
           endOffset = elseClose
         }
       }
       break
+    }
+    // A return at the top of a helper that is one clause of several cannot wrap the rest of the helper: it leaves it.
+    if (chain.length > 1) {
+      for (const clause of chain) {
+        if (!clause.helperReturn || clause.nodes.length > 0) continue
+        clause.helperReturn = false
+        if (clause.frame?.patch) {
+          clause.returns = true
+          clause.leave = true
+        }
+      }
     }
     return chain.length > 0 ? { chain, endOffset, headerNodes } : undefined
   }
@@ -1371,10 +1480,10 @@ function extractNodes(
 
     const armNodes = arms.map((arm) => extractNodes(body.slice(arm.armStart, arm.armEnd), contextNames, source, lineAt(arm.armStart), scopeAt(arm.armStart), nested))
     const chainNodes = armNodes.map((list) => list.length)
-    const chainReturns = arms.map((arm) => endingOf(body.slice(arm.armStart, arm.armEnd)).returns)
+    const chainReturns = arms.map((arm) => endingOf(body.slice(arm.armStart, arm.armEnd), { arm: true }).returns)
     const chain: Clause[] = arms.map((arm, index) => {
       const armText = body.slice(arm.armStart, arm.armEnd)
-      const ending = endingOf(armText)
+      const ending = endingOf(armText, { arm: true })
       const wildcard = index === arms.length - 1 && /^(?:_|[a-z_]\w*)$/.test(arm.pattern)
       // A default arm that follows an arm with nothing to draw must say which values it takes.
       const skipped = arms.slice(0, index).filter((_, before) => chainNodes[before] === 0 && !chainReturns[before]).length > 0
@@ -1388,6 +1497,8 @@ function extractNodes(
         line: arm.line,
         ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
         ...(ending.propagates ? { propagates: true } : {}),
+        ...(ending.leave ? { leave: true } : {}),
+        ...(ending.frame && ending.returns ? { frame: ending.frame } : {}),
       }
     })
     // The first clause of an emitted chain is an `if`, whatever arm it came from.
@@ -1674,14 +1785,14 @@ function extractNodes(
    * parenthesis. Its operations are drawn where it is called (DV-56). A method call, a name that is
    * only passed on, and a call inside a branch that was read on its own are left out.
    */
-  const helperCall = (index: number): { name: string; close: number } | undefined => {
+  const helperCall = (index: number): { name: string; start: number; close: number } | undefined => {
     for (const match of lines[index].matchAll(/(?<![\w.])(\w+)\s*\(/g)) {
       const definition = helpers.get(match[1])
       const at = lineStarts[index] + match.index
       if (!definition || isConsumed(at) || resolving.has(match[1])) continue
       if (/\b(?:fn|struct|enum|impl|trait|macro_rules!?)\s+$/.test(body.slice(Math.max(0, at - 16), at))) continue
       const close = matchingClose(body, at + match[0].length - 1)
-      if (close !== -1) return { name: match[1], close }
+      if (close !== -1) return { name: match[1], start: at, close }
     }
     return undefined
   }
@@ -1749,7 +1860,7 @@ function extractNodes(
         const value = header.replace(/\belse\s*$/, '')
         const headerNodes = extractNodes(value, contextNames, source, absLine, scopeAt(letStart))
         const elseBody = body.slice(open + 1, close)
-        const ending = endingOf(elseBody)
+        const ending = endingOf(elseBody, { skip: true })
         const matched = headerLabel(`let ${value.trim()}`, headerNodes).replace(/\s+/g, ' ').trim()
         const label = `not (${matched})`
         nodes.push(...headerNodes, ...emitClauseChain([{
@@ -1760,6 +1871,8 @@ function extractNodes(
           line: absLine,
           ...(ending.loopJump ? { loopJump: ending.loopJump } : {}),
           ...(ending.helperReturn ? { helperReturn: true, positive: matched } : {}),
+          ...(ending.leave ? { leave: true } : {}),
+          ...(ending.frame && (ending.returns || ending.helperReturn) ? { frame: ending.frame } : {}),
         }]))
         i = Math.max(i, lineIndexAt(close))
         continue
@@ -1806,7 +1919,13 @@ function extractNodes(
       if (braceClose !== -1) {
         const header = loopHead[2] === 'loop' ? '' : body.slice(headerStart, braceIdx).replace(/\s*\n\s*(?=\.)/g, '').replace(/\s+/g, ' ').trim()
         const loopBody = body.slice(braceIdx + 1, braceClose)
-        const loopJump: JumpContext = { ...(loopHead[1] ? { label: loopHead[1] } : {}), ...(jump ? { parent: jump } : {}), ...(jump?.inHelper ? { inHelper: true } : {}) }
+        const loopJump: JumpContext = {
+          ...(loopHead[1] ? { label: loopHead[1] } : {}),
+          ...(jump && !jump.plain ? { parent: jump } : {}),
+          ...(jump?.inHelper ? { inHelper: true } : {}),
+          ...(jump?.helper ? { helper: jump.helper } : {}),
+          ...(jump?.patchable ? { patchable: true } : {}),
+        }
         const bodyOffsets = new Map<WorkflowNode, number>()
         const bodyNodes = extractNodes(loopBody, contextNames, source, lineAt(braceIdx), scopeAt(braceIdx), loopJump, bodyOffsets)
 
@@ -1887,7 +2006,31 @@ function extractNodes(
         const definition = helpers.get(helper.name) as RustFunction
         resolving.add(helper.name)
         try {
-          nodes.push(...extractNodes(extractBraceBlock(source, definition.bodyOpen), definition.contextNames, source, lineOfOffset(source, definition.bodyOpen), undefined, { inHelper: true, helperRoot: true }))
+          // An error the helper returns ends the run when this call passes its result on with `?`, or returns it.
+          let depth = 0
+          let end = helper.close + 1
+          for (; end < body.length; end++) {
+            const ch = body[end]
+            if (ch === '(' || ch === '[' || ch === '{') depth++
+            else if (ch === ')' || ch === ']' || ch === '}') {
+              if (--depth < 0) break
+            } else if (depth === 0 && ch === ';') break
+          }
+          const tail = end >= body.length || body[end] !== ';'
+          const binds = /^let\b/.test(body.slice(lastStatementStart(body.slice(0, helper.start))).trim())
+          const frame: HelperFrame = {
+            question: body.slice(helper.close + 1, end).includes('?') || (tail && !binds),
+            patch: jump?.patchable === true,
+          }
+          nodes.push(...extractNodes(
+            extractBraceBlock(source, definition.bodyOpen),
+            definition.contextNames,
+            source,
+            lineOfOffset(source, definition.bodyOpen),
+            undefined,
+            { inHelper: true, helperRoot: true, helper: frame, ...(jump?.patchable ? { patchable: true } : {}) },
+          ))
+          if (frame.sentinel) nodes.push(frame.sentinel)
         } finally {
           resolving.delete(helper.name)
         }
@@ -2197,6 +2340,9 @@ export class RustParser implements Parser {
     resetIds()
 
     resolving.clear()
+    returnMembers.clear()
+    returnEdges.clear()
+    helperEndCount = 0
 
     const source = stripComments(readFileSync(filePath, 'utf-8'))
     const fileName = basename(filePath, '.rs')
@@ -2209,7 +2355,7 @@ export class RustParser implements Parser {
     }
 
     const contextNames = findContextParam(source)
-    const workflowNodes = extractNodes(handler.body, contextNames, source, handler.offset)
+    const workflowNodes = extractNodes(handler.body, contextNames, source, handler.offset, undefined, { plain: true, patchable: true })
 
     const startNode: WorkflowNode = {
       id: 'node_start',
@@ -2230,7 +2376,7 @@ export class RustParser implements Parser {
     keepFirstUse(allNodes)
     const edges = buildEdges(allNodes)
     applyFlowPatches(allNodes, edges)
-    retargetBranchEnds(allNodes, edges)
+    resolveHelperExits(allNodes, edges)
 
     return { name, nodes: allNodes, edges }
   }

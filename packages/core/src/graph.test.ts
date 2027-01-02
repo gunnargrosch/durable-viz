@@ -471,3 +471,12 @@ describe('a clause before a loop in a later clause (DV-52)', () => {
     assert.ok(!edges.some((edge) => edge.startsWith('x>loop')))
   })
 })
+
+describe('a loop whose body ends with a branch that returns (DV-48)', () => {
+  it('should still go on after the loop when it is done', () => {
+    const nodes = [start, loopNode('loop', 2), makeNode('c', 'condition', { thenCount: 1, thenReturns: true }), makeNode('a'), makeNode('after'), end]
+    const edges = describeEdges(buildEdges(nodes))
+    assert.ok(edges.includes('loop>after:done'))
+    assert.ok(edges.includes('a>end'))
+  })
+})

@@ -649,7 +649,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     // A loop that ends a branch with later clauses skips them when it's done.
     const bodyEnd = jumpFrom(loopEnds.get(loop) ?? loop + 1, loop)
     // A loop that ends a branch that returns ends the run when it's done.
-    if (thenTerminals.has(bodyEnd) && endNode && !enclosesLoopEnd(loop, bodyEnd)) return { target: endNode, back: false }
+    // Only a branch around the loop counts: one that returns inside the body goes round the loop.
+    const enclosingReturn = thenRanges.some((range) => range.returns && range.end === bodyEnd && range.start <= loop)
+    if (enclosingReturn && endNode && !enclosesLoopEnd(loop, bodyEnd)) return { target: endNode, back: false }
     return flowAfter(bodyEnd, loop)
   }
 
@@ -751,20 +753,10 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     } else if (current.kind === 'loop') {
       // Enter the body, and exit to whatever follows it
       edges.push({ from: current.id, to: next.id })
-      // A loop that ends a branch with later clauses skips them when it's done.
-      const bodyEnd = jumpFrom(loopEnds.get(i) ?? i + 1, i)
-      // A loop that ends a branch that returns ends the run when it's done.
-      const doneJump = current.doneJump ? jumpTarget(i, current.doneJump, current.jumpDepth) : undefined
-      const exit = thenTerminals.has(bodyEnd) && endNode && !enclosesLoopEnd(i, bodyEnd)
-        ? { target: endNode, back: false }
-        : flowAfter(bodyEnd, i)
-      if (doneJump) {
-        pushFlowEdge(current, doneJump, 'done')
-      } else if (current.doneExits) {
-        endFrom(current, i, 'done')
-      } else if (exit) {
-        pushFlowEdge(current, exit, 'done')
-      }
+      // The done edge goes where a break out of the loop goes (loopDone). A loop that ends the run
+      // because of a throw inside a try goes to the catch.
+      if (current.doneExits && !current.doneJump) endFrom(current, i, 'done')
+      else pushFlowEdge(current, loopDone(i), 'done')
     } else if (current.kind === 'condition' && current.thenExits) {
       // Guard clause: "yes" ends the run, "no" carries on. At the end of a then-branch
       // that returns, carrying on also ends the run. A guard that continues or breaks a loop
