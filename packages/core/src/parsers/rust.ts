@@ -19,7 +19,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import { basename } from 'node:path'
@@ -1440,7 +1440,7 @@ function extractNodes(
             source,
           )
           : undefined
-        node.branches = resolved && resolved.nodes.length > 0
+        node.branches = resolved && hasOperation(resolved.nodes)
           ? [{ name: resolved.nodes[0].label, dynamic: true, nodes: resolved.nodes }]
           : extractRustBranches(body, primary, lineAt, source, contextNames)
       } else {

@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
@@ -1453,7 +1453,8 @@ function extractNodes(
             node.branches = parallel.branches
             endOffset = parallel.endOffset
           } else {
-            node.branches = buildMapBranches(call, openIdx)
+            // An item function with no durable operation draws no branch (DV-40).
+            node.branches = buildMapBranches(call, openIdx).filter((branch) => hasOperation(branch.nodes))
           }
           const config = extractJavaConfig(callText)
           if (config.nestingType) node.nestingType = config.nestingType

@@ -27,7 +27,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -1038,7 +1038,8 @@ function extractNodes(
 
     if (info.kind === 'parallel' || info.kind === 'map') {
       if (info.kind === 'map') {
-        node.branches = branchesFromMapCall(args)
+        // An item function with no durable operation draws no branch (DV-40).
+        node.branches = branchesFromMapCall(args).filter((branch) => hasOperation(branch.nodes))
       } else if (method === 'CreateParallel') {
         const lineStart = lineStarts[lineIndexOf(callStart)]
         const handleName = masked.slice(lineStart, callStart).match(/(\w+)\s*=\s*(?:await\s+)?$/)?.[1]

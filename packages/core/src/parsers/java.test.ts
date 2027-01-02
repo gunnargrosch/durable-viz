@@ -1280,3 +1280,11 @@ describe('JavaParser a guard between operations started together (DV-3)', () => 
     assert.equal(graph.nodes[2].kind, 'condition')
   })
 })
+
+describe('JavaParser a map whose item function has only a guard (DV-40)', () => {
+  it('draws the map with no branch', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaMapGuard.java'))
+    assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'map', 'end'])
+    assert.deepEqual(graph.nodes[1].branches, [])
+  })
+})
