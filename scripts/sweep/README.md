@@ -22,8 +22,9 @@ node scripts/sweep/panel-check.mjs    # manual
 2. **`overlay-check.mjs`.** Lays every recorded run in `packages/runtime/test-fixtures/histories` over its handler (from `recording/extra` or `examples`) and checks the overlay against the history. Clean: `no problems` and exit 0. A problem is a taken edge into an operation marked not run, a condition with no taken edge or with two, a run operation that is neither matched nor listed as unmatched, or a status without a run.
 3. **`summary-check.mjs`.** Checks the text summary of every recorded run: the "Not run" list is exactly the nodes the overlay marks not run, and each line's status matches the run's status. Clean: `no problems`.
 4. **`live-check.mjs`.** Does the overlay check on five real runs of the blog sample app (see `live/README.md`), with no AWS call. Clean: every run prints `ok`.
-5. **`snapshot.mjs`.** Parses every handler with the built `packages/core` and compares the result with `snapshots/`. Clean: `no differences` for every source and exit 0. Every difference is listed with the handler path and the nodes and edges that changed.
-6. **`compare-release.mjs`.** Downloads the newest release from npm and compares it with the local `packages/cli/dist/bin.cjs` over every handler. Clean: no fewer operations and no new errors that aren't reviewed. Edge changes are listed for you to read. Exit 1 on an unreviewed fewer-operations line or new error.
+5. **`parity-check.mjs`.** Compares each example workflow across the languages it's written in (`parity.json`) with the workflow's reference file, as the JSON graph and as Mermaid. Only node IDs, source lines, field order, timeouts and text copied from the code (condition text, loop headers, caught error types, retry strategies, the OTel registration) are normalized. Clean: `Parity clean` and exit 0. A difference an SDK can't avoid goes in `parity.json` as an exception on that file, with a `reason` and the exact `json` and `mermaid` lines it allows. `--only <workflow>` checks one, `--full` prints every line.
+6. **`snapshot.mjs`.** Parses every handler with the built `packages/core` and compares the result with `snapshots/`. Clean: `no differences` for every source and exit 0. Every difference is listed with the handler path and the nodes and edges that changed.
+7. **`compare-release.mjs`.** Downloads the newest release from npm and compares it with the local `packages/cli/dist/bin.cjs` over every handler. Clean: no fewer operations and no new errors that aren't reviewed. Edge changes are listed for you to read. Exit 1 on an unreviewed fewer-operations line or new error.
 
    A fix that removes a wrong operation shows up as "fewer operations". Once you've checked such a line against the handler's code, add it to `reviewed/<release>.json` with the DV issue that explains it, for example `"examples/x.py: 3 -> 2": "DV-40: ..."`. The script then counts it as reviewed, and lists entries that are no longer seen so you can remove them. Start a new file for each release you compare against.
 
@@ -82,6 +83,7 @@ Then review what the handlers draw (the independent review above, with a list of
 - `lib.mjs`: shared helpers.
 - `snapshots/`: what each source's handlers drew when last reviewed.
 - `live/`: the recorded runs and handlers for `live-check.mjs`.
+- `parity.json`: the example workflows, their files in each language and the reference, with the listed exceptions.
 - `panel/vscode-stub.cjs`: stands in for the `vscode` module in the panel check.
 - `review-brief.md`, `review-lists/`: the independent review.
 - `reviewed/`: differences against a release that were checked against the code, with the issue that explains each.

@@ -1,6 +1,6 @@
 // Run the automatic sweep steps in order and print a summary. Exits 1 if any step failed.
 //   pnpm sweep [--skip <step>[,<step>]]
-// Steps: overlay-check, summary-check, live-check, snapshot, compare-release.
+// Steps: overlay-check, summary-check, live-check, parity-check, snapshot, compare-release.
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ const steps = [
   ['overlay-check', ['overlay-check.mjs']],
   ['summary-check', ['summary-check.mjs']],
   ['live-check', ['live-check.mjs']],
+  ['parity-check', ['parity-check.mjs']],
   ['snapshot', ['snapshot.mjs']],
   ['compare-release', ['compare-release.mjs', '--brief']],
 ]

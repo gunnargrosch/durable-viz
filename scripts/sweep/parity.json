@@ -1,0 +1,47 @@
+{
+  "workflows": [
+    {
+      "name": "order-workflow",
+      "reference": "order-workflow.ts",
+      "files": ["order-workflow.ts", "order_workflow.py", "OrderWorkflow.java", "OrderWorkflow.cs", "order_workflow.go", "order_workflow.rs"]
+    },
+    {
+      "name": "order-parallel",
+      "reference": "order-parallel.ts",
+      "files": ["order-parallel.ts", "order_parallel.py", "OrderParallel.java", "OrderParallel.cs", "order_parallel.go", "order_parallel.rs"]
+    },
+    {
+      "name": "order-batch-loop",
+      "reference": "order-batch-loop.ts",
+      "files": ["order-batch-loop.ts", "order_batch_loop.py", "OrderBatchLoop.java", "OrderBatchLoop.cs", "order_batch_loop.go", "order_batch_loop.rs"]
+    },
+    {
+      "name": "order-workflow-config",
+      "reference": "order-workflow-config.ts",
+      "files": ["order-workflow-config.ts", "order_workflow_config.py", "OrderWorkflowConfig.java", "OrderWorkflowConfig.cs", "order_workflow_config.go", "order_workflow_config.rs"]
+    },
+    {
+      "name": "order-workflow-otel",
+      "reference": "order-workflow-otel.ts",
+      "files": ["order-workflow-otel.ts", "order_workflow_otel.py", "OrderWorkflowOtel.java"]
+    },
+    {
+      "name": "try-blocks",
+      "reference": "try-blocks.ts",
+      "files": ["try-blocks.ts", "try_blocks.py", "TryBlocks.java", "TryBlocks.cs"]
+    },
+    {
+      "name": "started-together",
+      "reference": "started-together.ts",
+      "files": ["started-together.ts", "StartedTogether.java", "started_together.go", "StartedTogether.cs", "started_together.rs"]
+    },
+    {
+      "name": "parallel-mixed",
+      "reference": "order_parallel_mixed.go",
+      "files": ["order_parallel_mixed.go", "order_parallel_mixed.rs"]
+    },
+    { "name": "microvm", "reference": "microvm.ts", "files": ["microvm.ts", "microvm.py"] },
+    { "name": "agentcore", "reference": "agentcore.ts", "files": ["agentcore.ts", "agentcore.py"] },
+    { "name": "ai", "reference": "ai.ts", "files": ["ai.ts", "ai.py"] }
+  ]
+}
