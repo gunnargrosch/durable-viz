@@ -1935,3 +1935,90 @@ describe('GoParser slices that share a name (DV-58)', () => {
     assert.deepEqual(branchesOf(graph, 'right-race'), [{'name':'right-fetch','dynamic':false,'nodes':['right-fetch']}])
   })
 })
+
+describe('GoParser durable calls in an else if condition (DV-59)', () => {
+  it('draws each call before its condition, on the path where the earlier conditions failed', () => {
+    const graph = parseEntry('go_else_if_calls.go', 'chain')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'check-stock', 'check-stock', 'ship', 'check-supplier', 'check-supplier', 'backorder', 'refund', 'done', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> check-stock',
+      'check-stock -> check-stock',
+      'check-stock -> ship [yes]',
+      'check-stock -> check-supplier [no]',
+      'ship -> done',
+      'check-supplier -> check-supplier',
+      'check-supplier -> backorder [yes]',
+      'check-supplier -> refund [no]',
+      'backorder -> done',
+      'refund -> done',
+      'done -> End',
+    ])
+    assert.equal(graph.nodes[2].thenSkip, 4)
+    assert.equal(graph.nodes[5].thenSkip, 1)
+  })
+
+  it('draws the call of an else if that has no durable body', () => {
+    const graph = parseEntry('go_else_if_calls.go', 'noBody')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Express', 'express', 'check-slot', 'finish', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Express',
+      'order.Express -> express [yes]',
+      'order.Express -> check-slot [no]',
+      'express -> finish',
+      'check-slot -> finish',
+      'finish -> End',
+    ])
+  })
+
+  it('draws the call of an else if whose body returns', () => {
+    const graph = parseEntry('go_else_if_calls.go', 'returning')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'order.Express', 'rush', 'check-credit', 'check-credit', 'standard', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> order.Express',
+      'order.Express -> rush [yes]',
+      'order.Express -> check-credit [no]',
+      'rush -> End',
+      'check-credit -> check-credit',
+      'check-credit -> End [yes]',
+      'check-credit -> standard [no]',
+      'standard -> End',
+    ])
+  })
+})
+
+describe('GoParser break Label out of a switch further out (DV-52)', () => {
+  it('leaves the loop and the switch', () => {
+    const graph = parseEntry('go_labeled_switch_out.go', 'outOfLoop')
+    assert.deepEqual(graph.nodes.map((node) => node.label), ['Start', 'mode == "scan"', 'loop: _, rack := range racks', 'rack.Hot', 'probe', 'after', 'End'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> mode == "scan"',
+      'mode == "scan" -> loop: _, rack := range racks [yes]',
+      'mode == "scan" -> after [no]',
+      'loop: _, rack := range racks -> rack.Hot',
+      'loop: _, rack := range racks -> after [done]',
+      'rack.Hot -> after [yes]',
+      'rack.Hot -> probe [no]',
+      'probe -> loop: _, rack := range racks [next]',
+      'after -> End',
+    ])
+    assert.deepEqual(depths(graph), [])
+  })
+
+  it('leaves two loops with the outer one as the target', () => {
+    const graph = parseEntry('go_labeled_switch_out.go', 'outOfTwoLoops')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> mode == "scan"',
+      'mode == "scan" -> loop: _, row := range racks [yes]',
+      'mode == "scan" -> report [no]',
+      'loop: _, row := range racks -> loop: _, rack := range row',
+      'loop: _, row := range racks -> report [done]',
+      'loop: _, rack := range row -> rack.Hot',
+      'loop: _, rack := range row -> loop: _, row := range racks [done]',
+      'rack.Hot -> report [yes]',
+      'rack.Hot -> inspect [no]',
+      'inspect -> loop: _, rack := range row [next]',
+      'report -> End',
+    ])
+    assert.deepEqual(depths(graph), [['rack.Hot', 'break', 1]])
+  })
+})

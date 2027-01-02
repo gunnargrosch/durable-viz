@@ -1326,12 +1326,18 @@ interface GoClause {
   line: number
   /** The clause ends with a `continue` or `break` of a loop around it, or with the `return` of a `ForEach` callback. */
   loopJump?: GoJump
+  /** The durable calls in an `else if` condition: drawn before that condition, on the path where the earlier conditions failed (DV-59). */
+  pre?: WorkflowNode[]
 }
 
 /** A statement a `continue` or `break` can leave or repeat: a loop, the callback of a `ForEach` (a loop of its own), or a `switch` or `select`. */
 interface JumpFrame {
   kind: 'loop' | 'callback' | 'switch'
   label?: string
+  /** A `switch` or `select`: the line after its case, where the case's text ends (absolute, exclusive). */
+  caseEnd?: number
+  /** A loop that is the last statement of the case of the `switch` or `select` around it, so leaving it leaves that statement (DV-52). */
+  tail?: boolean
 }
 
 /**
@@ -1367,7 +1373,14 @@ function jumpOf(lastStatement: string, jump: JumpContext | undefined): GoJump | 
   const kind = match[1] as 'continue' | 'break'
   if (match[2]) {
     const at = jump.frames.map((frame) => frame.label).lastIndexOf(match[2])
-    if (at === -1 || jump.frames[at].kind === 'switch') return undefined
+    if (at === -1) return undefined
+    if (jump.frames[at].kind === 'switch') {
+      // `break Label` naming a `switch` or `select` further out than the innermost statement leaves it:
+      // it leaves the loops in between, and the outermost of them ends the case (DV-52).
+      const outermost = jump.frames[at + 1]
+      if (kind !== 'break' || !outermost || outermost.kind !== 'loop' || !outermost.tail) return undefined
+      return { kind, depth: loopsAfter(jump.frames, at) - 1 }
+    }
     return { kind, depth: loopsAfter(jump.frames, at) }
   }
   if (kind === 'break' && !jump.breaks) return undefined
@@ -1430,7 +1443,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     clause.kind !== 'else' && clause.nodes.length === 0 && clause.returns
     && (clause.loopJump !== undefined || !/\berr\w*\s*!=\s*nil\b/.test(clause.condition ?? ''))
   const hasCondition = guarded.some((clause) => clause.nodes.length > 0 || isGuard(clause))
-  const segments: { cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoJump }[] = []
+  const segments: { pre: WorkflowNode[]; cond?: WorkflowNode; nodes: WorkflowNode[]; returns: boolean; loopJump?: GoJump }[] = []
   let elseEnd: 'exit' | GoJump | undefined
 
   for (const clause of chain) {
@@ -1438,6 +1451,7 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     if (isGuard(clause)) {
       const label = clause.condition ?? ''
       segments.push({
+        pre: clause.pre ?? [],
         cond: { id: nextId('cond'), kind: 'condition', label, condition: label, thenExits: true, sourceLine: clause.line },
         nodes: [],
         returns: true,
@@ -1446,18 +1460,21 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
       continue
     }
     if (clause.nodes.length === 0) {
+      // The calls in the condition of an `else if` with no durable body still run on that path.
+      if (clause.pre && clause.pre.length > 0) segments.push({ pre: clause.pre, nodes: [], returns: false })
       // An else without durable calls that ends the run sends the "no" path to End.
       if (clause.kind === 'else' && clause.returns) elseEnd = clause.loopJump ?? 'exit'
       continue
     }
     if (clause.kind === 'else' && hasCondition) {
-      segments.push({ nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
+      segments.push({ pre: [], nodes: clause.nodes, returns: clause.returns, loopJump: clause.loopJump })
       continue
     }
     const label = clause.kind === 'else'
       ? `not (${guarded.map((guard) => guard.condition).join(' or ')})`
       : clause.condition ?? ''
     segments.push({
+      pre: clause.pre ?? [],
       cond: {
         id: nextId('cond'),
         kind: 'condition',
@@ -1478,9 +1495,10 @@ function emitGoClauseChain(chain: GoClause[]): WorkflowNode[] {
     if (segment.cond && !segment.returns) {
       const skip = segments
         .slice(index + 1)
-        .reduce((sum, later) => sum + (later.cond ? 1 : 0) + later.nodes.length, 0)
+        .reduce((sum, later) => sum + later.pre.length + (later.cond ? 1 : 0) + later.nodes.length, 0)
       if (skip > 0) segment.cond.thenSkip = skip
     }
+    out.push(...segment.pre)
     if (segment.cond) out.push(segment.cond)
     out.push(...segment.nodes)
     if (segment.nodes.length > 0) {
@@ -1795,6 +1813,7 @@ function extractNodes(
     let clauseHeader = headerIdx
     let openIdx = firstBrace
     let closeIdx = firstBrace
+    let pre: WorkflowNode[] = []
 
     for (;;) {
       const found = matchingClose(bodyMask, openIdx)
@@ -1821,6 +1840,7 @@ function extractNodes(
       clauses.push({
         kind,
         condition,
+        ...(pre.length > 0 ? { pre } : {}),
         nodes: clauseNodes,
         returns: /^return\b/.test(lastStatement) || clauseJump !== undefined,
         line: baseLineOffset + lineIndexAt(clauseHeader),
@@ -1849,13 +1869,15 @@ function extractNodes(
           }
         }
         if (blockOpen === -1) break
-        const header = bodyCode.slice(conditionStart, blockOpen)
         const afterInitializer = bodyMask.slice(conditionStart, blockOpen).lastIndexOf(';')
-        condition = (afterInitializer === -1 ? header : header.slice(afterInitializer + 1)).replace(/\s+/g, ' ').trim()
+        const read = readConditionCalls(conditionStart + afterInitializer + 1, blockOpen)
+        condition = read.label
+        pre = read.nodes
         kind = 'elif'
         openIdx = blockOpen
       } else if (bodyMask[cursor] === '{') {
         condition = undefined
+        pre = []
         kind = 'else'
         openIdx = cursor
       } else {
@@ -1947,11 +1969,19 @@ function extractNodes(
         }
       }
       // A labeled switch or select can be left with `break Label` (DV-52).
-      const caseJump: JumpContext | undefined = jump && {
-        frames: [...jump.frames, { kind: 'switch', ...(loopLabelName ? { label: loopLabelName } : {}) }],
-        breaks: false,
-      }
       const caseClauses: GoClause[] = headers.map((head, h) => {
+        // A labeled switch outside any loop still needs a context, for a `break Label` from a loop inside a case.
+        const caseJump: JumpContext | undefined = jump || loopLabelName ? {
+          frames: [
+            ...(jump?.frames ?? []),
+            {
+              kind: 'switch',
+              ...(loopLabelName ? { label: loopLabelName } : {}),
+              caseEnd: baseLineOffset + (h + 1 < headers.length ? headers[h + 1].index : endLineIdx),
+            },
+          ],
+          breaks: false,
+        } : undefined
         const bodyFrom = lineStarts[head.index] + (head.rest === '' ? lines[head.index].length + 1 : lines[head.index].indexOf(head.rest, lines[head.index].indexOf(':')))
         const bodyTo = h + 1 < headers.length ? lineStarts[headers[h + 1].index] : (close === -1 ? body.length : lineStarts[endLineIdx])
         const caseBody = body.slice(bodyFrom, Math.max(bodyFrom, bodyTo))
@@ -2031,8 +2061,21 @@ function extractNodes(
       const { header, braceIdx, forEach } = loopStatement
       const loopBody = extractBlock(body, bodyMask, braceIdx)
       const loopClose = matchingClose(bodyMask, braceIdx)
+      // A loop that ends its case: nothing but closing braces follows it before the next case (DV-52).
+      const around = jump?.frames[jump.frames.length - 1]
+      const sourceLines = source.split('\n')
+      let tail = false
+      if (!forEach && around?.kind === 'switch' && around.caseEnd !== undefined) {
+        tail = true
+        for (let at = baseLineOffset + (loopClose === -1 ? lines.length - 1 : lineIndexAt(loopClose)) + 1; at < around.caseEnd; at++) {
+          if (!/^(?:\}|\/\/.*)?$/.test((sourceLines[at] ?? '').trim())) tail = false
+        }
+      }
       const loopJump: JumpContext = {
-        frames: [...(jump?.frames ?? []), { kind: forEach ? 'callback' : 'loop', ...(loopLabelName ? { label: loopLabelName } : {}) }],
+        frames: [
+          ...(jump?.frames ?? []),
+          { kind: forEach ? 'callback' : 'loop', ...(loopLabelName ? { label: loopLabelName } : {}), ...(tail ? { tail } : {}) },
+        ],
         breaks: !forEach,
       }
       const bodyNodes = extractNodes(

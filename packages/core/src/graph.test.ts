@@ -450,3 +450,24 @@ describe('a continue or break out of a try with a finally (DV-60)', () => {
     assert.ok(edges.includes('fin>after'))
   })
 })
+
+describe('a break out of a loop that ends a branch (DV-52)', () => {
+  it('should go where the loop goes when it is done, past the later clauses', () => {
+    const chain = makeNode('case1', 'condition', { thenCount: 3, thenSkip: 1 })
+    const guard = makeNode('stop', 'condition', { thenExits: true, loopJump: 'break' })
+    const nodes = [start, chain, loopNode('loop', 2), guard, makeNode('a'), makeNode('other'), makeNode('tail'), end]
+    const edges = describeEdges(buildEdges(nodes)).sort()
+    assert.ok(edges.includes('loop>tail:done'))
+    assert.ok(edges.includes('stop>tail:yes'))
+    assert.ok(!edges.includes('stop>other:yes'))
+  })
+})
+
+describe('a clause before a loop in a later clause (DV-52)', () => {
+  it('should skip the loop, not go back into it', () => {
+    const nodes = [start, makeNode('c1', 'condition', { thenCount: 1, thenSkip: 3 }), makeNode('x'), makeNode('c2', 'condition', { thenCount: 2 }), loopNode('loop', 1), makeNode('a'), makeNode('tail'), end]
+    const edges = describeEdges(buildEdges(nodes))
+    assert.ok(edges.includes('x>tail'))
+    assert.ok(!edges.some((edge) => edge.startsWith('x>loop')))
+  })
+})

@@ -574,7 +574,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     let last = index
     // A loop body that ends here goes round again first. The loop is inside the branch that jumps,
     // since that branch has clauses past the loop's end.
-    while (thenJumps.has(last) && !loopEndsAt(last, before)) last += thenJumps.get(last) as number
+    // Only a loop around the node the jump starts from counts: one inside a skipped clause doesn't.
+    const bound = Math.min(before, index)
+    while (thenJumps.has(last) && !loopEndsAt(last, bound)) last += thenJumps.get(last) as number
     return last
   }
 
@@ -620,7 +622,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     // same chain that returns doesn't end the clause this node is in.
     const enclosingReturn = thenRanges.some((range) => range.returns && range.end === last && range.start <= index)
     if (last !== index && enclosingReturn && endNode && !endsLoopInsideBranch(last)) return { target: endNode, back: false }
-    return flowAfter(last)
+    return flowAfter(last, last === index ? Infinity : index)
   }
 
   /** Whether a loop that starts before `loopIndex` ends at `bodyEnd` too, so the branch goes round it. */
@@ -639,6 +641,18 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
   }
 
   /** Where a `continue` or `break` at `index` goes, or undefined outside a loop. */
+  /** Where a loop goes when it's done, the same for its done edge and for a break out of it. */
+  const loopDone = (loop: number): { target: WorkflowNode; back: boolean } | undefined => {
+    const node = nodes[loop]
+    if (node.doneJump) return jumpTarget(loop, node.doneJump, node.jumpDepth)
+    if (node.doneExits && endNode) return { target: endNode, back: false }
+    // A loop that ends a branch with later clauses skips them when it's done.
+    const bodyEnd = jumpFrom(loopEnds.get(loop) ?? loop + 1, loop)
+    // A loop that ends a branch that returns ends the run when it's done.
+    if (thenTerminals.has(bodyEnd) && endNode && !enclosesLoopEnd(loop, bodyEnd)) return { target: endNode, back: false }
+    return flowAfter(bodyEnd, loop)
+  }
+
   const jumpTarget = (index: number, jump: 'continue' | 'break', depth = 0): { target: WorkflowNode; back: boolean } | undefined => {
     let loop = enclosingLoop(index)
     // A labeled jump to an outer loop climbs one enclosing loop per level (DV-52).
@@ -646,7 +660,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
     if (loop < 0) return undefined
     const flow = jump === 'continue'
       ? { target: nodes[loop], back: true }
-      : flowAfter(loopEnds.get(loop) as number, loop) ?? (endNode ? { target: endNode, back: false } : undefined)
+      : loopDone(loop) ?? (endNode ? { target: endNode, back: false } : undefined)
     // A jump out of a try with a finally, inside the loop, goes through the finally first (DV-60).
     let cover: (typeof finallies)[number] | undefined
     for (const f of finallies) if (f.first > loop && f.first <= index && index <= f.last && (!cover || f.first > cover.first)) cover = f
@@ -766,7 +780,7 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
       } else if (thenTerminals.has(i) && endNode) {
         edges.push({ from: current.id, to: endNode.id, label: 'no' })
       } else {
-        pushFlowEdge(current, flowAfter(jumpFrom(i)), 'no')
+        pushFlowEdge(current, flowAfter(jumpFrom(i), i), 'no')
       }
     } else if (current.kind === 'condition') {
       const thenCount = current.thenCount ?? 1
