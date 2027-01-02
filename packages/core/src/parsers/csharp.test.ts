@@ -2092,14 +2092,14 @@ describe('CSharpParser a break guard in a switch section (DV-55)', () => {
   const flow = flowEdges(graph)
   const node = (label: string) => graph.nodes.find((candidate) => candidate.label === label)!
 
-  it('draws every node of the workflow', () => {
+  it('draws every node of the workflow, the guard as written', () => {
     assert.deepEqual(flow.nodes, [
       'Start',
       'order.Kind == "ship"',
       'pick',
-      'not (order.Held)',
+      'order.Held',
       'ship',
-      'order.Insured',
+      '!order.Insured',
       'insure',
       'order.Kind == "refund"',
       'refund',
@@ -2110,29 +2110,44 @@ describe('CSharpParser a break guard in a switch section (DV-55)', () => {
       'skip',
       'loop: var line in order.Lines',
       'line.Kind == "gift"',
-      'not (line.Wrapped)',
+      'line.Wrapped',
       'wrap',
       'count',
       'End',
     ])
   })
 
-  it('reads `if (x) break; rest` as `if (!x) { rest }`, and later guards the same way inside it', () => {
-    assert.equal(node('not (order.Held)').thenCount, 3)
-    assert.equal(node('order.Insured').thenCount, 1)
-    for (const edge of ['pick>not (order.Held)', 'not (order.Held)>ship:yes', 'not (order.Held)>order.Kind == "audit":no', 'ship>order.Insured', 'order.Insured>insure:yes', 'order.Insured>order.Kind == "audit":no', 'insure>order.Kind == "audit"']) assert.ok(flow.edges.includes(edge), edge)
-    assert.ok(!flow.edges.includes('pick>ship'))
+  it('draws `if (x) break;` as a guard with yes to after the switch, and the rest of the section on its no side', () => {
+    for (const label of ['order.Held', '!order.Insured', 'line.Wrapped']) {
+      assert.equal(node(label).thenExits, true)
+      assert.equal(node(label).loopJump, 'break')
+      assert.equal(node(label).breaksSwitch, true)
+    }
+    assert.ok(flow.edges.includes('order.Held>order.Kind == "audit":yes'))
+    assert.ok(flow.edges.includes('order.Held>ship:no'))
+    assert.ok(flow.edges.includes('!order.Insured>order.Kind == "audit":yes'))
+    assert.ok(flow.edges.includes('insure>order.Kind == "audit"'))
   })
 
-  it('draws the work before the break on the x side and the rest on the other side', () => {
-    assert.equal(node('order.Quiet').thenCount, 1)
-    for (const edge of ['order.Quiet>log:yes', 'order.Quiet>alert:no', 'log>loop: var line in order.Lines', 'alert>loop: var line in order.Lines']) assert.ok(flow.edges.includes(edge), edge)
+  it('marks the first condition of each switch as the region the break leaves', () => {
+    assert.equal(node('order.Kind == "ship"').breakable, true)
+    assert.equal(node('order.Kind == "ship"').breakSpan, 7)
+    assert.equal(node('order.Kind == "refund"').breakable, undefined)
+    assert.equal(node('line.Kind == "gift"').breakSpan, 2)
+  })
+
+  it('draws the work before the break on the x side, with a break edge to after the switch', () => {
+    assert.equal(node('log').breaksSwitch, true)
+    assert.ok(flow.edges.includes('order.Quiet>log:yes'))
+    assert.ok(flow.edges.includes('order.Quiet>alert:no'))
+    assert.ok(flow.edges.includes('log>loop: var line in order.Lines:break'))
     assert.ok(!flow.edges.includes('log>alert'))
   })
 
   it('leaves the switch, not the loop around it', () => {
-    assert.equal(node('not (line.Wrapped)').loopJump, undefined)
-    for (const edge of ['not (line.Wrapped)>wrap:yes', 'not (line.Wrapped)>count:no', 'wrap>count', 'count>loop: var line in order.Lines:next~back']) assert.ok(flow.edges.includes(edge), edge)
+    assert.ok(flow.edges.includes('line.Wrapped>count:yes'))
+    assert.ok(flow.edges.includes('count>loop: var line in order.Lines:next~back'))
+    assert.ok(flow.edges.every((edge) => !edge.includes('line.Wrapped>loop')))
   })
 
   it('has the edges of the whole workflow', () => {
@@ -2140,12 +2155,12 @@ describe('CSharpParser a break guard in a switch section (DV-55)', () => {
       'Start>order.Kind == "ship"',
       'order.Kind == "ship">pick:yes',
       'order.Kind == "ship">order.Kind == "refund":no',
-      'pick>not (order.Held)',
-      'not (order.Held)>ship:yes',
-      'not (order.Held)>order.Kind == "audit":no',
-      'ship>order.Insured',
-      'order.Insured>insure:yes',
-      'order.Insured>order.Kind == "audit":no',
+      'pick>order.Held',
+      'order.Held>order.Kind == "audit":yes',
+      'order.Held>ship:no',
+      'ship>!order.Insured',
+      '!order.Insured>order.Kind == "audit":yes',
+      '!order.Insured>insure:no',
       'insure>order.Kind == "audit"',
       'order.Kind == "refund">refund:yes',
       'order.Kind == "refund">order.Kind == "audit":no',
@@ -2154,17 +2169,318 @@ describe('CSharpParser a break guard in a switch section (DV-55)', () => {
       'order.Kind == "audit">skip:no',
       'order.Quiet>log:yes',
       'order.Quiet>alert:no',
-      'log>loop: var line in order.Lines',
+      'log>loop: var line in order.Lines:break',
       'alert>loop: var line in order.Lines',
       'skip>loop: var line in order.Lines',
       'loop: var line in order.Lines>line.Kind == "gift"',
       'loop: var line in order.Lines>End:done',
-      'line.Kind == "gift">not (line.Wrapped):yes',
+      'line.Kind == "gift">line.Wrapped:yes',
       'line.Kind == "gift">count:no',
-      'not (line.Wrapped)>wrap:yes',
-      'not (line.Wrapped)>count:no',
+      'line.Wrapped>count:yes',
+      'line.Wrapped>wrap:no',
       'wrap>count',
       'count>loop: var line in order.Lines:next~back',
+    ])
+  })
+})
+
+describe('CSharpParser a break at any depth leaves the switch (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpBreakRegions.cs'))
+  const flow = flowEdges(graph)
+  const node = (label: string, index = 0) => graph.nodes.filter((candidate) => candidate.label === label)[index]
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'order.Mode == "branch"',
+      'b1',
+      'order.Flag',
+      'b2',
+      'order.Stop',
+      'b3',
+      'b4',
+      'order.Mode == "else"',
+      'order.Flag#2',
+      'e1',
+      'e2',
+      'e3',
+      'order.Mode == "loop"',
+      'loop: var part in order.Parts',
+      'l1',
+      'part.Empty',
+      'l2',
+      'l3',
+      'order.Mode == "catch"',
+      'try(c1)',
+      'c1',
+      'c2',
+      'other',
+      'after-switch',
+      'order.Kind == "x"',
+      'x1',
+      'order.Mode == "inner"',
+      'n1',
+      'order.Stop#2',
+      'n2',
+      'n3',
+      'x2',
+      'order.Done',
+      'x3',
+      'y1',
+      'after-outer',
+      'loop: var line in order.Lines',
+      'line.Kind == "gift"',
+      'g1',
+      'line.Wrapped',
+      'g2',
+      'count',
+      'finish',
+      'End',
+    ])
+  })
+
+  it('sends a break in a branch, an else and a catch past the switch, with more of the section after it', () => {
+    for (const edge of ['order.Stop>after-switch:yes', 'order.Stop>b3:no', 'b3>b4', 'e2>after-switch:break', 'e1>e3', 'try(c1)>after-switch:InvalidOperationException', 'try(c1)>c1']) assert.ok(flow.edges.includes(edge), edge)
+    assert.equal(node('order.Stop').breaksSwitch, true)
+    assert.equal(node('e2').breaksSwitch, true)
+    assert.equal(node('try').catches?.[0].breaksSwitch, true)
+    assert.equal(node('order.Mode == "branch"').breakable, true)
+    assert.equal(node('order.Mode == "branch"').breakSpan, 22)
+  })
+
+  it('leaves a loop for a break in the loop, and a switch for a break in the switch', () => {
+    assert.ok(flow.edges.includes('part.Empty>l3:yes'))
+    assert.equal(node('part.Empty').breaksSwitch, undefined)
+    assert.equal(node('order.Mode == "loop"').breakable, undefined)
+  })
+
+  it('leaves only the inner switch for a break in it, and the outer one for a break after it', () => {
+    assert.ok(flow.edges.includes('order.Stop#2>x2:yes'))
+    assert.ok(flow.edges.includes('order.Done>after-outer:yes'))
+    assert.equal(node('order.Mode == "inner"').breakSpan, 4)
+    assert.equal(node('order.Kind == "x"').breakSpan, 10)
+  })
+
+  it('draws a switch of only break guards as nothing', () => {
+    assert.ok(flow.edges.includes('loop: var line in order.Lines>finish:done'))
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'order.Mode == "a"').length, 0)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Mode == "branch"',
+      'order.Mode == "branch">b1:yes',
+      'order.Mode == "branch">order.Mode == "else":no',
+      'b1>order.Flag',
+      'order.Flag>b2:yes',
+      'order.Flag>b4:no',
+      'b2>order.Stop',
+      'order.Stop>after-switch:yes',
+      'order.Stop>b3:no',
+      'b3>b4',
+      'b4>after-switch',
+      'order.Mode == "else">order.Flag#2:yes',
+      'order.Mode == "else">order.Mode == "loop":no',
+      'order.Flag#2>e1:yes',
+      'order.Flag#2>e2:no',
+      'e1>e3',
+      'e2>after-switch:break',
+      'e3>after-switch',
+      'order.Mode == "loop">loop: var part in order.Parts:yes',
+      'order.Mode == "loop">order.Mode == "catch":no',
+      'loop: var part in order.Parts>l1',
+      'loop: var part in order.Parts>l3:done',
+      'l1>part.Empty',
+      'part.Empty>l3:yes',
+      'part.Empty>l2:no',
+      'l2>loop: var part in order.Parts:next~back',
+      'l3>after-switch',
+      'order.Mode == "catch">try(c1):yes',
+      'order.Mode == "catch">other:no',
+      'try(c1)>c1',
+      'try(c1)>after-switch:InvalidOperationException',
+      'c1>c2',
+      'c2>after-switch',
+      'other>after-switch',
+      'after-switch>order.Kind == "x"',
+      'order.Kind == "x">x1:yes',
+      'order.Kind == "x">y1:no',
+      'x1>order.Mode == "inner"',
+      'order.Mode == "inner">n1:yes',
+      'order.Mode == "inner">n3:no',
+      'n1>order.Stop#2',
+      'order.Stop#2>x2:yes',
+      'order.Stop#2>n2:no',
+      'n2>x2',
+      'n3>x2',
+      'x2>order.Done',
+      'order.Done>after-outer:yes',
+      'order.Done>x3:no',
+      'x3>after-outer',
+      'y1>after-outer',
+      'after-outer>loop: var line in order.Lines',
+      'loop: var line in order.Lines>line.Kind == "gift"',
+      'loop: var line in order.Lines>finish:done',
+      'line.Kind == "gift">g1:yes',
+      'line.Kind == "gift">count:no',
+      'g1>line.Wrapped',
+      'line.Wrapped>count:yes',
+      'line.Wrapped>g2:no',
+      'g2>count',
+      'count>loop: var line in order.Lines:next~back',
+      'finish>End',
+    ])
+  })
+})
+
+describe('CSharpParser a break in a braced section, an else if, a try with no durable work and a switch in a loop (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpBreakShapes.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'loop: var line in order.Lines',
+      'line.Kind == "a"',
+      'a1',
+      'line.X',
+      'line.Y',
+      'a2',
+      'line.Kind == "b"',
+      'on Exception',
+      'b1',
+      'line.Z',
+      'd1',
+      'default',
+      'order.Z',
+      'z1',
+      'order.Go',
+      'order.Kind == "q"',
+      'q1',
+      'order.Z#2',
+      'q2',
+      'order.Kind == "r"',
+      'q3',
+      'End',
+    ])
+  })
+
+  it('leaves the switch from a braced section and an if branch, and the loop goes on for a continue', () => {
+    assert.ok(flow.edges.includes('line.X>loop: var line in order.Lines:yes~back'))
+    assert.ok(flow.edges.includes('line.X>line.Y:no'))
+    assert.ok(flow.edges.includes('line.Y>loop: var line in order.Lines:yes~back'))
+    assert.ok(flow.edges.includes('line.Y>a2:no'))
+  })
+
+  it('sends the no side of a catch past the switch when the try block with no durable work ends with a break', () => {
+    assert.ok(flow.edges.includes('on Exception>b1:yes'))
+    assert.ok(flow.edges.includes('on Exception>loop: var line in order.Lines:no~back'))
+    assert.ok(!flow.edges.includes('on Exception>End:no'))
+  })
+
+  it('starts the region at a switch with only a default, and in an if', () => {
+    assert.ok(flow.edges.includes('default>order.Z:yes'))
+    assert.ok(flow.edges.includes('order.Z>order.Go:yes'))
+    assert.ok(flow.edges.includes('order.Z#2>q3:yes'))
+    assert.ok(flow.edges.includes('order.Kind == "r">q3:no'))
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>loop: var line in order.Lines',
+      'loop: var line in order.Lines>line.Kind == "a"',
+      'loop: var line in order.Lines>default:done',
+      'line.Kind == "a">a1:yes',
+      'line.Kind == "a">line.Kind == "b":no',
+      'a1>line.X',
+      'line.X>loop: var line in order.Lines:yes~back',
+      'line.X>line.Y:no',
+      'line.Y>loop: var line in order.Lines:yes~back',
+      'line.Y>a2:no',
+      'a2>loop: var line in order.Lines:next~back',
+      'line.Kind == "b">on Exception:yes',
+      'line.Kind == "b">line.Z:no',
+      'on Exception>b1:yes',
+      'on Exception>loop: var line in order.Lines:no~back',
+      'b1>loop: var line in order.Lines:break~back',
+      'line.Z>loop: var line in order.Lines:yes~back',
+      'line.Z>d1:no',
+      'd1>loop: var line in order.Lines:next~back',
+      'default>order.Z:yes',
+      'default>order.Go:no',
+      'order.Z>order.Go:yes',
+      'order.Z>z1:no',
+      'z1>order.Go',
+      'order.Go>order.Kind == "q":yes',
+      'order.Go>End:no',
+      'order.Kind == "q">q1:yes',
+      'order.Kind == "q">order.Kind == "r":no',
+      'q1>order.Z#2',
+      'order.Z#2>q3:yes',
+      'order.Z#2>q2:no',
+      'q2>q3',
+      'order.Kind == "r">End:yes',
+      'order.Kind == "r">q3:no',
+      'q3>End',
+    ])
+  })
+})
+
+describe('CSharpParser goto case and goto default in a switch section (DV-55)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpSwitchGoto.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'order.Level == 1',
+      'basic',
+      'order.Level == 2',
+      'extra',
+      'order.Quick',
+      'premium',
+      'order.Level == 3',
+      'audit',
+      'order.Repeat',
+      'note',
+      'order.Level == 4',
+      'fallback',
+      'finish',
+      'End',
+    ])
+  })
+
+  it('jumps from the end of a section to the first node of the section it names', () => {
+    assert.ok(flow.edges.includes('basic>extra:goto'))
+    assert.ok(!flow.edges.includes('basic>finish'))
+  })
+
+  it('jumps from a guard, a branch and a section with no work, and back to an earlier section', () => {
+    for (const edge of ['order.Quick>fallback:yes', 'order.Quick>premium:no', 'note>basic:goto~back', 'order.Repeat>fallback:no', 'order.Level == 4>fallback:yes']) assert.ok(flow.edges.includes(edge), edge)
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Level == 1',
+      'order.Level == 1>basic:yes',
+      'order.Level == 1>order.Level == 2:no',
+      'basic>extra:goto',
+      'order.Level == 2>extra:yes',
+      'order.Level == 2>order.Level == 3:no',
+      'extra>order.Quick',
+      'order.Quick>fallback:yes',
+      'order.Quick>premium:no',
+      'premium>finish',
+      'order.Level == 3>audit:yes',
+      'order.Level == 3>order.Level == 4:no',
+      'audit>order.Repeat',
+      'order.Repeat>note:yes',
+      'order.Repeat>fallback:no',
+      'note>basic:goto~back',
+      'order.Level == 4>fallback:yes',
+      'order.Level == 4>fallback:no',
+      'fallback>finish',
+      'finish>End',
     ])
   })
 })
