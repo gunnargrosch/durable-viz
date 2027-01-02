@@ -60,9 +60,21 @@ function normalize(graph) {
     }
     return out
   }
+  // An edge out of a try group is labelled with the caught error type, which is code text too.
+  const catchLabels = new Map()
+  const collect = (nodes) => nodes.forEach((n) => {
+    if (n.catches) catchLabels.set(n.id, new Set(n.catches.map((c) => c.label)))
+    collect(n.children ?? [])
+    ;(n.branches ?? []).forEach((b) => collect(b.nodes))
+  })
+  collect(graph.nodes)
+  const edgeLabel = (e) => (e.label !== undefined && catchLabels.get(e.from)?.has(e.label) ? '<code>' : e.label)
   const result = {
     nodes: graph.nodes.map(node),
-    edges: graph.edges.map((e) => ({ ...e, from: id(e.from), to: id(e.to) }))
+    edges: graph.edges.map((e) => {
+      const label = edgeLabel(e)
+      return { ...e, from: id(e.from), to: id(e.to), ...(label === undefined ? {} : { label }) }
+    })
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   }
   if (graph.otel) {
