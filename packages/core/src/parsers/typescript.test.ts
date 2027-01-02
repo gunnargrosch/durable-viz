@@ -715,7 +715,7 @@ describe('TypeScriptParser handler defaults and unreadable options', () => {
       graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
       [
         ['inherits', 'AtMostOncePerRetry', 'createRetryStrategy'],
-        ['inline-retry', 'AtMostOncePerRetry', undefined],
+        ['inline-retry', 'AtMostOncePerRetry', 'custom'],
         ['config-variable', undefined, undefined],
         ['config-spread', undefined, undefined],
       ],
@@ -3714,5 +3714,21 @@ describe('map branch name and completion text (DV-73, DV-74)', () => {
 
   it('writes a threshold completion config like the other parsers', () => {
     assert.equal(maps[2].completionConfig, 'minSuccessful:1 toleratedFailures:2 toleratedPct:10%')
+  })
+})
+
+describe('TypeScriptParser the retry strategy of a step (DV-71)', () => {
+  it('reads an inline function as custom, a named strategy by its name, and no option as none', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_step_retry_strategy.ts'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.retryStrategy]),
+      [
+        ['inline', 'custom'],
+        ['inline-async', 'custom'],
+        ['inline-function', 'custom'],
+        ['by-name', 'named'],
+        ['none', undefined],
+      ],
+    )
   })
 })

@@ -2514,6 +2514,8 @@ function extractNodesIn(
           const opaque = hasOpaqueStepConfig(callText)
           if (opaque) node.semanticsExplicit = true
           if (opaque || /\.retryStrategy\s*\(/.test(callText)) node.retryExplicit = true
+          const strategy = stepRetryStrategy(callText, source)
+          if (strategy) node.retryStrategy = strategy
           if (callPauses(callText, source)) node.pauses = true
         }
 
@@ -2749,6 +2751,19 @@ function callPauses(callText: string, source: string): boolean {
     if (call?.args[0] && retryCodePauses(expandArgument(call.args[0].text, source))) return true
   }
   return false
+}
+
+/**
+ * The label of the retry strategy a step sets, in its own `StepConfig` or in one passed by name as
+ * the last argument and built in a local variable (DV-71). Same label as a handler default's.
+ */
+function stepRetryStrategy(callText: string, source: string): string | undefined {
+  let text = callText
+  const config = /,\s*([A-Za-z_]\w*)\s*\)\s*;?\s*$/.exec(callText.trim())?.[1]
+  if (config) text += ` ${expandArgument(config, source)}`
+  const found = /\.\s*retryStrategy\s*\(/.exec(text)
+  const call = found ? parseCallArgs(text, found.index + found[0].length - 1) : undefined
+  return call?.args[0] ? retryStrategyLabel(call.args[0].text) : undefined
 }
 
 /** Mark the steps that take the handler's pausing default retry strategy as able to pause. */

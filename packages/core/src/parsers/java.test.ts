@@ -521,7 +521,7 @@ describe('JavaParser handler defaults and unreadable options', () => {
       graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.stepSemantics, n.retryStrategy]),
       [
         ['inherits', 'AtMostOncePerRetry', 'NO_RETRY'],
-        ['own-retry', 'AtMostOncePerRetry', undefined],
+        ['own-retry', 'AtMostOncePerRetry', 'DEFAULT'],
         ['config-variable', undefined, undefined],
       ],
     )
@@ -1886,7 +1886,7 @@ describe('JavaParser a pausing default retry strategy (DV-61)', () => {
   it('marks the steps that inherit it, in child contexts too', () => {
     assert.deepEqual(
       graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.pauses, n.retryStrategy]),
-      [['inherits', true, 'fixedDelay'], ['own-strategy', undefined, undefined]],
+      [['inherits', true, 'fixedDelay'], ['own-strategy', undefined, 'NO_RETRY']],
     )
     assert.deepEqual(child.children!.map((n) => [n.label, n.pauses, n.retryStrategy]), [['nested', true, 'fixedDelay']])
   })
@@ -2662,5 +2662,19 @@ describe('JavaParser completion thresholds and retry strategy (DV-73, DV-75)', (
   it('labels the strategy of a retry block, and leaves a block without one unlabelled', () => {
     assert.equal(byLabel('with-strategy')?.retryStrategy, 'exponentialBackoff')
     assert.equal(byLabel('default-strategy')?.retryStrategy, undefined)
+  })
+})
+
+describe('JavaParser the retry strategy of a step (DV-71)', () => {
+  it('reads it from the step\'s own StepConfig and from a config passed as a local variable', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaStepRetryStrategy.java'))
+    assert.deepEqual(
+      graph.nodes.filter((n) => n.kind === 'step').map((n) => [n.label, n.retryStrategy]),
+      [
+        ['inline', 'DEFAULT'],
+        ['by-variable', 'NO_RETRY'],
+        ['none', undefined],
+      ],
+    )
   })
 })

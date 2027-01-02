@@ -215,7 +215,9 @@ function getRetryStrategy(call: CallExpression): string | undefined {
   if (!lastArg) return undefined
   const text = codeText(lastArg)
   const match = text.match(/retryStrategy\s*:\s*(\w+)/)
-  return match?.[1]
+  // An inline function (`() => ...`, `async () => ...`, `function () {...}`) or another expression is custom (DV-71).
+  if (!match || /^(?:async|function)$/.test(match[1])) return /retryStrategy\s*:/.test(text) ? 'custom' : undefined
+  return match[1]
 }
 
 /** Extract timeout info from options argument. */
