@@ -68,7 +68,7 @@ npx durable-viz examples/order_processor.py --open
 npx durable-viz examples/microvm.py --open
 npx durable-viz examples/agentcore.py --open
 npx durable-viz examples/ai.py --open
-npx durable-viz examples/order_processor_with_retry.py --open
+npx durable-viz examples/order_workflow_config.py --open
 npx durable-viz examples/order_batch_loop.py --open
 npx durable-viz examples/order_processor_otel.py --open
 
@@ -76,13 +76,14 @@ npx durable-viz examples/order_processor_otel.py --open
 npx durable-viz examples/OrderWorkflow.java --open
 npx durable-viz examples/OrderParallel.java --open
 npx durable-viz examples/OrderProcessor.java --open
-npx durable-viz examples/OrderProcessorFutures.java --open
+npx durable-viz examples/OrderWorkflowConfig.java --open
 npx durable-viz examples/OrderBatchLoop.java --open
 npx durable-viz examples/OrderProcessorOtel.java --open
 
 # C# (.NET)
 npx durable-viz examples/OrderWorkflow.cs --open
 npx durable-viz examples/OrderParallel.cs --open
+npx durable-viz examples/OrderWorkflowConfig.cs --open
 npx durable-viz examples/OrderProcessor.cs --open
 npx durable-viz examples/OrderBatchLoop.cs --open
 
@@ -575,7 +576,7 @@ Regex-based parser. Finds `durable::run(handler)` entry points (also `run_with_o
 
 ### Go
 
-Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument (`durable.Step(ctx, "greet", ...)`), so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; map callbacks are summarized as an `each item` branch containing their inner operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. An `if err != nil { return }` after a durable call is not drawn, so ordinary error handling is not mistaken for a workflow condition; other `if` statements, with or without an initializer (`if x, err := f(); cond`), are.
+Regex-based parser for the GA Go SDK. Finds `durable.Start(handler)` (also `durable.Wrap`) entry points, resolves the SDK import alias, and extracts the package-level generic calls. The operation name is the second argument (`durable.Step(ctx, "greet", ...)`), so names come straight from the string literal, with local `const`/`:=` string-constant propagation and identifier fallback. Structural scanning runs over a length-preserving mask of the source with string, rune, and comment contents blanked, so durable-looking text inside them is ignored and delimiters cannot confuse brace/paren matching; nested generic type arguments (`durable.Invoke[map[string][]string, any](...)`) are handled too. Multi-line calls are balanced, so durable operations nested inside a branch or map callback are attributed to that compound node rather than the top level. Branch names come from `durable.Branch[T]{Name: "..."}` literals and `durable.NewTypedBranch("...")` calls for `ParallelMixed`; a map callback is one branch, named after its first operation, containing the callback's operations. `WithStepSubType`, `WithCallbackSubType`, and `WithChildSubType` labels are shown as annotations. `Go` maps to a child context, and `All`, `AllSettled`, `Any`, `Race`, `Join`, and `Select` map to the promise-combinator kinds. An `if err != nil { return }` after a durable call is not drawn, so ordinary error handling is not mistaken for a workflow condition; other `if` statements, with or without an initializer (`if x, err := f(); cond`), are.
 
 ### Conditionals
 
@@ -596,7 +597,7 @@ The `examples/` directory contains sample handlers for each language:
 | File | Language | Primitives |
 | --- | --- | --- |
 | `order-workflow.ts` | TypeScript | step, parallel of two invokes, condition around waitForCallback, guard that returns |
-| `order-workflow-config.ts` | TypeScript | step, parallel, map, invoke, runInChildContext, withRetry, config features |
+| `order-workflow-config.ts` | TypeScript | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, promise.all, config features |
 | `order-parallel.ts` | TypeScript | step, parallel of four invokes, step |
 | `microvm.ts` | TypeScript | microvm, microvmSession, vm.invoke, wait |
 | `agentcore.ts` | TypeScript | agentcore, agentcoreSession, session.invoke, wait |
@@ -608,7 +609,7 @@ The `examples/` directory contains sample handlers for each language:
 | `order_workflow.py` | Python | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.py` | Python | step, parallel of four invokes, step |
 | `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
-| `order_processor_with_retry.py` | Python | step, parallel, map, invoke, withRetry, config features |
+| `order_workflow_config.py` | Python | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, config features (no combinator in the Python SDK) |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
 | `agentcore.py` | Python | agentcore, agentcore_session, session.invoke, wait |
 | `ai.py` | Python | decider and llm steps |
@@ -618,7 +619,7 @@ The `examples/` directory contains sample handlers for each language:
 | `OrderWorkflow.java` | Java | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderParallel.java` | Java | step, parallel of four invokes, step |
 | `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
-| `OrderProcessorFutures.java` | Java | step, parallel, map, invoke, runInChildContext, withRetry, allOf, anyOf, config features |
+| `OrderWorkflowConfig.java` | Java | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, allOf, config features (no subtype option in the Java SDK) |
 | `OrderBatchLoop.java` | Java | step, wait, waitForCallback, condition, loop |
 | `OrderProcessorOtel.java` | Java | step, wait, waitForCallback, OTel plugin registration |
 | `TryBlocks.java` | Java | step, try/catch with typed and bare clauses |
@@ -626,18 +627,19 @@ The `examples/` directory contains sample handlers for each language:
 | `OrderWorkflow.cs` | C# | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `OrderParallel.cs` | C# | step, parallel of four invokes, step |
 | `OrderProcessor.cs` | C# | step, parallel, wait, invoke, waitForCallback, condition |
+| `OrderWorkflowConfig.cs` | C# | step, map, invoke, runInChildContext, waitForCondition, createCallback, Task.WhenAll, config features (no retry block in the .NET SDK) |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
 | `TryBlocks.cs` | C# | step, try/catch drawn as a group with error edges |
 | `StartedTogether.cs` | C# | step, wait, runInChildContext started together and awaited one at a time |
 | `order_workflow.rs` | Rust | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.rs` | Rust | step, parallel of four invokes, step |
-| `order_workflow_config.rs` | Rust | step, invoke, map, runInChildContext, withRetry, waitForCondition, createCallback, race, config features |
+| `order_workflow_config.rs` | Rust | step, map, invoke, runInChildContext, withRetry, waitForCondition, createCallback, try_join_all, config features |
 | `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet, step, subtypes |
 | `order_batch_loop.rs` | Rust | step, wait, waitForCallback, condition, loop |
 | `started_together.rs` | Rust | step, wait, child context started with `.spawn()` and awaited one at a time |
 | `order_workflow.go` | Go | step, parallel of two invokes, condition around waitForCallback, guard that returns |
 | `order_parallel.go` | Go | step, parallel of four invokes, step |
-| `order_workflow_config.go` | Go | step, invoke, map, runInChildContext, withRetry, waitForCondition, combinators, config features |
+| `order_workflow_config.go` | Go | step, map, invoke, RunInChildContext, Retry, WaitForCondition, CreateCallback, Join, config features |
 | `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch, step, wait, waitForCallback, subtypes |
 | `order_batch_loop.go` | Go | step, wait, waitForCallback, condition, loop |
 | `started_together.go` | Go | StepAsync, WaitAsync, RunInChildContextAsync started together |

@@ -259,10 +259,17 @@ function getCompletionConfig(call: CallExpression): string | undefined {
   if (methodMatch) return methodMatch[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
   const propMatch = text.match(/completionConfig\s*:\s*\{([^}]*?)\}/)
   if (propMatch) {
-    // SDK 3.x threshold form, for example { minSuccessful: 1 } becomes "min successful: 1".
-    const fields = [...propMatch[1].matchAll(/(\w+)\s*:\s*([^,]+)/g)]
-      .map(([, key, value]) => `${key.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${value.trim()}`)
-    return fields.length > 0 ? fields.join(', ') : propMatch[0].replace(/\s+/g, ' ')
+    // SDK 3.x threshold form, for example { minSuccessful: 1, toleratedFailureCount: 2 } becomes
+    // "minSuccessful:1 toleratedFailures:2", the text every parser writes (DV-73).
+    const field = (key: string) => propMatch[1].match(new RegExp(`\\b${key}\\s*:\\s*([^,]+)`))?.[1].trim()
+    const parts: string[] = []
+    const min = field('minSuccessful')
+    if (min) parts.push(`minSuccessful:${min}`)
+    const count = field('toleratedFailureCount')
+    if (count) parts.push(`toleratedFailures:${count}`)
+    const pct = field('toleratedFailurePercentage')
+    if (pct) parts.push(`toleratedPct:${pct}%`)
+    return parts.length > 0 ? parts.join(' ') : 'completion'
   }
   return undefined
 }
@@ -1007,7 +1014,7 @@ function extractParallelBranches(
       const nodes = extractBranchFunctionNodes(resolved.fn, scope)
       if (hasOperation(nodes)) {
         branches.push({
-          name: nodes.find((n) => n.kind === 'microvm')?.label ?? resolved.name ?? 'each item',
+          name: nodes.find((n) => n.kind === 'microvm')?.label ?? nodes[0].label,
           dynamic: true,
           nodes,
         })

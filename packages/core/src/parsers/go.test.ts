@@ -77,9 +77,9 @@ describe('GoParser', () => {
   })
 
   it('parses the order_workflow_config example', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
-    assert.equal(graph.name, 'order_workflow_config')
+    assert.equal(graph.name, 'go_order_workflow_config_old')
 
     const kinds = graph.nodes.map((n) => n.kind)
     for (const kind of ['step', 'invoke', 'map', 'runInChildContext', 'withRetry', 'waitForCondition', 'promiseAll', 'promiseAny', 'promiseRace', 'promiseAllSettled']) {
@@ -88,7 +88,7 @@ describe('GoParser', () => {
   })
 
   it('extracts step retry strategy and semantics', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'charge-payment')
     assert.ok(step)
@@ -97,7 +97,7 @@ describe('GoParser', () => {
   })
 
   it('extracts invoke target and tenant id', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.label === 'notify-customer')
     assert.ok(invoke)
@@ -106,7 +106,7 @@ describe('GoParser', () => {
   })
 
   it('extracts map concurrency, completion config, and inner branch nodes', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map)
@@ -118,7 +118,7 @@ describe('GoParser', () => {
   })
 
   it('extracts the flat child context', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
     assert.ok(child)
@@ -127,7 +127,7 @@ describe('GoParser', () => {
   })
 
   it('extracts the withRetry strategy', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const retry = graph.nodes.find((n) => n.kind === 'withRetry')
     assert.ok(retry)
@@ -136,7 +136,7 @@ describe('GoParser', () => {
   })
 
   it('extracts custom subtypes from step and child options', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'charge-payment')
     assert.equal(step?.subType, 'ChargeCard')
@@ -174,7 +174,7 @@ describe('GoParser', () => {
   })
 
   it('attaches operations inside child contexts', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
     assert.ok(child)
@@ -182,7 +182,7 @@ describe('GoParser', () => {
   })
 
   it('maps concurrency combinators to promise kinds', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     const labelFor = (kind: string) => graph.nodes.find((n) => n.kind === kind)?.label
     assert.equal(labelFor('promiseAll'), 'await-all')
@@ -192,7 +192,7 @@ describe('GoParser', () => {
   })
 
   it('does not duplicate nested durable calls as top-level nodes', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
 
     // The map callback and the child context each contain one inner step; they
     // must belong to the map branch / be skipped, not appear at top level.
@@ -720,7 +720,7 @@ describe('GoParser combinators', () => {
 
 describe('GoParser futures reused by several combinators', () => {
   it('draws the futures in the first combinator and the later ones as plain nodes', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
     const all = graph.nodes.find((node) => node.label === 'await-all')
     assert.deepEqual(all?.branches?.map((branch) => branch.name), ['charge-async', 'notify-async'])
     for (const label of ['await-any', 'await-race', 'await-settled']) {
@@ -2235,5 +2235,13 @@ describe('GoParser an else that only returns after an else if call (DV-59)', () 
       'not (check-slot) -> finish [no]',
       'finish -> End',
     ])
+  })
+})
+
+describe('GoParser map branch (DV-74)', () => {
+  it('names the branch of a map after its first operation and marks it dynamic', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_map_branch_name.go'))
+    const map = graph.nodes.find((n) => n.kind === 'map')
+    assert.deepEqual(map?.branches?.map((branch) => [branch.name, branch.dynamic]), [['reserve-item', true]])
   })
 })

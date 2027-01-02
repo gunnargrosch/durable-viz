@@ -257,103 +257,6 @@
     "waitForCallback:manager-approval > condition:!approval.isApproved()"
    ]
   },
-  "OrderProcessorFutures.java": {
-   "nodes": [
-    "start:Start",
-    "step:validate-order",
-    {
-     "node": "parallel:prepare",
-     "branches": [
-      {
-       "branch": "reserve-inventory",
-       "nodes": [
-        "step:reserve-inventory"
-       ]
-      },
-      {
-       "branch": "process-payment",
-       "nodes": [
-        "step:process-payment"
-       ]
-      }
-     ]
-    },
-    {
-     "node": "map:batch-process",
-     "branches": [
-      {
-       "branch": "process-item?",
-       "nodes": [
-        "step:process-item?"
-       ]
-      }
-     ]
-    },
-    "invoke:fulfillment-service",
-    {
-     "node": "withRetry:retry-fulfillment",
-     "children": [
-      "step:fulfillment-attempt-?"
-     ]
-    },
-    {
-     "node": "runInChildContext:isolated-logic",
-     "children": [
-      "step:inner-step"
-     ]
-    },
-    {
-     "node": "promiseAll:allOf",
-     "branches": [
-      {
-       "branch": "async-validate",
-       "nodes": [
-        "step:async-validate"
-       ]
-      },
-      {
-       "branch": "async-fulfillment",
-       "nodes": [
-        "invoke:async-fulfillment"
-       ]
-      }
-     ]
-    },
-    {
-     "node": "promiseRace:anyOf",
-     "branches": [
-      {
-       "branch": "any-fulfillment",
-       "nodes": [
-        "invoke:any-fulfillment"
-       ]
-      }
-     ]
-    },
-    "step:send-confirmation",
-    "end:End"
-   ],
-   "edges": [
-    "invoke:any-fulfillment > step:send-confirmation",
-    "invoke:async-fulfillment > promiseRace:anyOf",
-    "invoke:fulfillment-service > withRetry:retry-fulfillment",
-    "map:batch-process > step:process-item?",
-    "parallel:prepare > step:process-payment",
-    "parallel:prepare > step:reserve-inventory",
-    "promiseAll:allOf > invoke:async-fulfillment",
-    "promiseAll:allOf > step:async-validate",
-    "promiseRace:anyOf > invoke:any-fulfillment",
-    "runInChildContext:isolated-logic > promiseAll:allOf",
-    "start:Start > step:validate-order",
-    "step:async-validate > promiseRace:anyOf",
-    "step:process-item? > invoke:fulfillment-service",
-    "step:process-payment > map:batch-process",
-    "step:reserve-inventory > map:batch-process",
-    "step:send-confirmation > end:End",
-    "step:validate-order > parallel:prepare",
-    "withRetry:retry-fulfillment > runInChildContext:isolated-logic"
-   ]
-  },
   "OrderProcessorOtel.java": {
    "nodes": [
     "start:Start",
@@ -455,6 +358,139 @@
     "step:review-results > condition:event.getTotal() > 5000",
     "step:validate-order > parallel:prepare-order",
     "waitForCallback:manager-approval > condition:!approval.isApproved()"
+   ]
+  },
+  "OrderWorkflowConfig.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "map:reserve-items",
+     "branches": [
+      {
+       "branch": "reserve-item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    "invoke:start-fulfillment",
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
+    "step:charge-payment",
+    {
+     "node": "promiseAll:Task.WhenAll",
+     "branches": [
+      {
+       "branch": "pack-order",
+       "nodes": [
+        "step:pack-order"
+       ]
+      },
+      {
+       "branch": "create-label",
+       "nodes": [
+        "invoke:create-label"
+       ]
+      }
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "promiseAll:Task.WhenAll > invoke:create-label",
+    "promiseAll:Task.WhenAll > step:pack-order",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
+    "start:Start > step:validate-order",
+    "step:charge-payment > promiseAll:Task.WhenAll",
+    "step:notify-manager > step:charge-payment",
+    "step:pack-order > step:send-confirmation",
+    "step:reserve-item > invoke:start-fulfillment",
+    "step:send-confirmation > end:End",
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval"
+   ]
+  },
+  "OrderWorkflowConfig.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "map:reserve-items",
+     "branches": [
+      {
+       "branch": "reserve-item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    "invoke:start-fulfillment",
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
+    {
+     "node": "withRetry:retry-payment",
+     "children": [
+      "step:charge-payment"
+     ]
+    },
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "pack-order",
+       "nodes": [
+        "step:pack-order"
+       ]
+      },
+      {
+       "branch": "create-label",
+       "nodes": [
+        "invoke:create-label"
+       ]
+      }
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "promiseAll:allOf > invoke:create-label",
+    "promiseAll:allOf > step:pack-order",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
+    "start:Start > step:validate-order",
+    "step:notify-manager > withRetry:retry-payment",
+    "step:pack-order > step:send-confirmation",
+    "step:reserve-item > invoke:start-fulfillment",
+    "step:send-confirmation > end:End",
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval",
+    "withRetry:retry-payment > promiseAll:allOf"
    ]
   },
   "StartedTogether.cs": {
@@ -807,64 +843,68 @@
     "start:Start",
     "step:validate-order",
     {
-     "node": "parallel:prepare-order",
+     "node": "map:reserve-items",
      "branches": [
       {
-       "branch": "check-inventory",
+       "branch": "reserve-item",
        "nodes": [
-        "invoke:check-inventory"
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    "invoke:start-fulfillment",
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
+    {
+     "node": "withRetry:retry-payment",
+     "children": [
+      "step:charge-payment"
+     ]
+    },
+    {
+     "node": "promiseAll:await-prepare",
+     "branches": [
+      {
+       "branch": "pack-order",
+       "nodes": [
+        "step:pack-order"
        ]
       },
       {
-       "branch": "reserve-payment",
+       "branch": "create-label",
        "nodes": [
-        "invoke:reserve-payment"
+        "invoke:create-label"
        ]
       }
-     ]
-    },
-    {
-     "node": "map:batch-process",
-     "branches": [
-      {
-       "branch": "each item",
-       "nodes": [
-        "step:process-?"
-       ]
-      }
-     ]
-    },
-    "invoke:fulfillment-service",
-    {
-     "node": "runInChildContext:isolated-logic",
-     "children": [
-      "step:inner-step"
-     ]
-    },
-    "step:prepare-fulfillment",
-    {
-     "node": "withRetry:retry-fulfillment",
-     "children": [
-      "step:fulfillment-attempt-?"
      ]
     },
     "step:send-confirmation",
     "end:End"
    ],
    "edges": [
-    "invoke:check-inventory > map:batch-process",
-    "invoke:fulfillment-service > runInChildContext:isolated-logic",
-    "invoke:reserve-payment > map:batch-process",
-    "map:batch-process > step:process-? [each item]",
-    "parallel:prepare-order > invoke:check-inventory",
-    "parallel:prepare-order > invoke:reserve-payment",
-    "runInChildContext:isolated-logic > step:prepare-fulfillment",
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "promiseAll:await-prepare > invoke:create-label",
+    "promiseAll:await-prepare > step:pack-order",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
     "start:Start > step:validate-order",
-    "step:prepare-fulfillment > withRetry:retry-fulfillment",
-    "step:process-? > invoke:fulfillment-service",
+    "step:notify-manager > withRetry:retry-payment",
+    "step:pack-order > step:send-confirmation",
+    "step:reserve-item > invoke:start-fulfillment",
     "step:send-confirmation > end:End",
-    "step:validate-order > parallel:prepare-order",
-    "withRetry:retry-fulfillment > step:send-confirmation"
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval",
+    "withRetry:retry-payment > promiseAll:await-prepare"
    ]
   },
   "order-workflow.ts": {
@@ -1268,67 +1308,6 @@
     "waitForCallback:manager-approval > step:publish-order"
    ]
   },
-  "order_processor_with_retry.py": {
-   "nodes": [
-    "start:Start",
-    "step:validate_order",
-    {
-     "node": "parallel:prepare-order",
-     "branches": [
-      {
-       "branch": "reserve-inventory",
-       "nodes": [
-        "step:reserve-inventory"
-       ]
-      },
-      {
-       "branch": "process-payment",
-       "nodes": [
-        "step:process-payment"
-       ]
-      }
-     ]
-    },
-    "condition:orders",
-    {
-     "node": "map:batch-process",
-     "branches": [
-      {
-       "branch": "process-?",
-       "nodes": [
-        "step:process-?"
-       ]
-      }
-     ]
-    },
-    "invoke:invoke_fulfillment",
-    "step:prepare-fulfillment",
-    {
-     "node": "withRetry:retry-fulfillment",
-     "children": [
-      "step:fulfillment-attempt-?"
-     ]
-    },
-    "step:send-confirmation",
-    "end:End"
-   ],
-   "edges": [
-    "condition:orders > invoke:invoke_fulfillment [no]",
-    "condition:orders > map:batch-process [yes]",
-    "invoke:invoke_fulfillment > step:prepare-fulfillment",
-    "map:batch-process > step:process-?",
-    "parallel:prepare-order > step:process-payment",
-    "parallel:prepare-order > step:reserve-inventory",
-    "start:Start > step:validate_order",
-    "step:prepare-fulfillment > withRetry:retry-fulfillment",
-    "step:process-? > invoke:invoke_fulfillment",
-    "step:process-payment > condition:orders",
-    "step:reserve-inventory > condition:orders",
-    "step:send-confirmation > end:End",
-    "step:validate_order > parallel:prepare-order",
-    "withRetry:retry-fulfillment > step:send-confirmation"
-   ]
-  },
   "order_workflow.go": {
    "nodes": [
     "start:Start",
@@ -1464,114 +1443,191 @@
   "order_workflow_config.go": {
    "nodes": [
     "start:Start",
-    "step:charge-payment",
-    "invoke:notify-customer",
+    "step:validate-order",
     {
-     "node": "map:reserve-inventory",
+     "node": "map:reserve-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "reserve-item",
        "nodes": [
         "step:reserve-item"
        ]
       }
      ]
     },
+    "invoke:start-fulfillment",
     {
      "node": "runInChildContext:settlement",
      "children": [
       "step:close-ledger"
      ]
     },
-    "withRetry:flaky-sync",
     "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
     {
-     "node": "promiseAll:await-all",
+     "node": "withRetry:retry-payment",
+     "children": [
+      "step:charge-payment"
+     ]
+    },
+    {
+     "node": "promiseAll:await-prepare",
      "branches": [
       {
-       "branch": "charge-async",
+       "branch": "pack-order",
        "nodes": [
-        "step:charge-async"
+        "step:pack-order"
        ]
       },
       {
-       "branch": "notify-async",
+       "branch": "create-label",
        "nodes": [
-        "invoke:notify-async"
+        "invoke:create-label"
        ]
       }
      ]
     },
-    "promiseAny:await-any",
-    "promiseRace:await-race",
-    "promiseAllSettled:await-settled",
+    "step:send-confirmation",
     "end:End"
    ],
    "edges": [
-    "invoke:notify-async > promiseAny:await-any",
-    "invoke:notify-customer > map:reserve-inventory",
-    "map:reserve-inventory > step:reserve-item [each item]",
-    "promiseAll:await-all > invoke:notify-async",
-    "promiseAll:await-all > step:charge-async",
-    "promiseAllSettled:await-settled > end:End",
-    "promiseAny:await-any > promiseRace:await-race",
-    "promiseRace:await-race > promiseAllSettled:await-settled",
-    "runInChildContext:settlement > withRetry:flaky-sync",
-    "start:Start > step:charge-payment",
-    "step:charge-async > promiseAny:await-any",
-    "step:charge-payment > invoke:notify-customer",
-    "step:reserve-item > runInChildContext:settlement",
-    "waitForCondition:await-shipment > promiseAll:await-all",
-    "withRetry:flaky-sync > waitForCondition:await-shipment"
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "promiseAll:await-prepare > invoke:create-label",
+    "promiseAll:await-prepare > step:pack-order",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
+    "start:Start > step:validate-order",
+    "step:notify-manager > withRetry:retry-payment",
+    "step:pack-order > step:send-confirmation",
+    "step:reserve-item > invoke:start-fulfillment",
+    "step:send-confirmation > end:End",
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval",
+    "withRetry:retry-payment > promiseAll:await-prepare"
+   ]
+  },
+  "order_workflow_config.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "map:reserve-items",
+     "branches": [
+      {
+       "branch": "reserve-item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    "invoke:start-fulfillment",
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
+    {
+     "node": "withRetry:retry-payment",
+     "children": [
+      "step:charge-payment"
+     ]
+    },
+    "step:pack-order",
+    "invoke:create-label",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
+    "start:Start > step:validate-order",
+    "step:notify-manager > withRetry:retry-payment",
+    "step:pack-order > invoke:create-label",
+    "step:reserve-item > invoke:start-fulfillment",
+    "step:send-confirmation > end:End",
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval",
+    "withRetry:retry-payment > step:pack-order"
    ]
   },
   "order_workflow_config.rs": {
    "nodes": [
     "start:Start",
-    "step:charge-payment",
-    "map:process-items",
-    "invoke:delegate-fulfillment",
+    "step:validate-order",
     {
-     "node": "runInChildContext:child-branch",
-     "children": [
-      "step:compute"
-     ]
-    },
-    "withRetry:retry-block",
-    "waitForCondition:poll-gate",
-    "createCallback:manager-approval",
-    {
-     "node": "promiseRace:fastest-candidate",
+     "node": "map:reserve-items",
      "branches": [
       {
-       "branch": "candidate-a",
+       "branch": "reserve-item",
        "nodes": [
-        "step:candidate-a"
-       ]
-      },
-      {
-       "branch": "candidate-b",
-       "nodes": [
-        "step:candidate-b"
+        "step:reserve-item"
        ]
       }
      ]
     },
+    "invoke:start-fulfillment",
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "waitForCondition:await-shipment",
+    "createCallback:manager-approval",
+    "step:notify-manager",
+    {
+     "node": "withRetry:retry-payment",
+     "children": [
+      "step:charge-payment"
+     ]
+    },
+    {
+     "node": "promiseAll:await-prepare",
+     "branches": [
+      {
+       "branch": "pack-order",
+       "nodes": [
+        "step:pack-order"
+       ]
+      },
+      {
+       "branch": "create-label",
+       "nodes": [
+        "invoke:create-label"
+       ]
+      }
+     ]
+    },
+    "step:send-confirmation",
     "end:End"
    ],
    "edges": [
-    "createCallback:manager-approval > promiseRace:fastest-candidate",
-    "invoke:delegate-fulfillment > runInChildContext:child-branch",
-    "map:process-items > invoke:delegate-fulfillment",
-    "promiseRace:fastest-candidate > step:candidate-a",
-    "promiseRace:fastest-candidate > step:candidate-b",
-    "runInChildContext:child-branch > withRetry:retry-block",
-    "start:Start > step:charge-payment",
-    "step:candidate-a > end:End",
-    "step:candidate-b > end:End",
-    "step:charge-payment > map:process-items",
-    "waitForCondition:poll-gate > createCallback:manager-approval",
-    "withRetry:retry-block > waitForCondition:poll-gate"
+    "createCallback:manager-approval > step:notify-manager",
+    "invoke:create-label > step:send-confirmation",
+    "invoke:start-fulfillment > runInChildContext:settlement",
+    "map:reserve-items > step:reserve-item",
+    "promiseAll:await-prepare > invoke:create-label",
+    "promiseAll:await-prepare > step:pack-order",
+    "runInChildContext:settlement > waitForCondition:await-shipment",
+    "start:Start > step:validate-order",
+    "step:notify-manager > withRetry:retry-payment",
+    "step:pack-order > step:send-confirmation",
+    "step:reserve-item > invoke:start-fulfillment",
+    "step:send-confirmation > end:End",
+    "step:validate-order > map:reserve-items",
+    "waitForCondition:await-shipment > createCallback:manager-approval",
+    "withRetry:retry-payment > promiseAll:await-prepare"
    ]
   },
   "order_workflow_otel.ts": {

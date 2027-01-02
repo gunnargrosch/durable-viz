@@ -216,7 +216,7 @@
      "node": "map:fulfill-orders",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "fulfill-?",
        "nodes": [
         "step:fulfill-?"
        ]
@@ -226,7 +226,7 @@
     "end:End"
    ],
    "edges": [
-    "map:fulfill-orders > step:fulfill-? [each item]",
+    "map:fulfill-orders > step:fulfill-?",
     "start:Start > map:fulfill-orders",
     "step:fulfill-? > end:End"
    ]

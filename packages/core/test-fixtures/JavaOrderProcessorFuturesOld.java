@@ -14,7 +14,7 @@ import software.amazon.lambda.durable.config.NestingType;
 import software.amazon.lambda.durable.config.WithRetryConfig;
 import software.amazon.lambda.durable.config.RunInChildContextConfig;
 
-public class OrderProcessorFutures extends DurableHandler<Order, OrderResult> {
+public class JavaOrderProcessorFuturesOld extends DurableHandler<Order, OrderResult> {
 
     @Override
     public OrderResult handleRequest(Order order, DurableContext ctx) {

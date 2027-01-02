@@ -2158,6 +2158,8 @@ function extractNodes(
         if (retryName) suppressedHelpers.add(retryName)
         const retryHelper = retryName ? helpers.get(retryName) ?? defAsHelper(source, retryName) : undefined
         const retryId = nextId('retry')
+        // The strategy's function name, like a handler default's label (DV-75).
+        const retryStrategy = span.text.match(/\bretry_strategy\s*=\s*([A-Za-z_][\w.]*)/)?.[1]
         const children = retryHelper
           ? extractNodes(retryHelper.body, [retryHelper.contextParam], helpers, new Set(), source, retryHelper.offset, microvm, microvmHandles)
           : []
@@ -2166,6 +2168,7 @@ function extractNodes(
           kind: 'withRetry',
           label: (nameArg && operationNameValue(nameArg.value)) || 'retry',
           nestingType: config.nestingType,
+          ...(retryStrategy ? { retryStrategy } : {}),
           sourceLine: absLine,
           ...(children.length > 0 ? { children } : {}),
         })
@@ -2318,6 +2321,8 @@ function extractPythonConfig(lines: string[], lineIdx: number): PythonConfigFlag
 
   const nesting = searchText.match(/["']?\s*nesting_type\s*["']?\s*[=:]\s*NestingType\.(\w+)/)
   if (nesting) flags.nestingType = nesting[1]
+  // A child context that writes no record is the child-context form of NestingType.FLAT (DV-73).
+  else if (/["']?\s*is_virtual\s*["']?\s*[=:]\s*True\b/.test(searchText)) flags.nestingType = 'FLAT'
 
   const completion = searchText.match(/["']?\s*completion_config\s*["']?\s*[=:]\s*CompletionConfig\.(\w+)\(/)
   if (completion) flags.completionConfig = completion[1].replace(/_/g, ' ')

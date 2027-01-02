@@ -94,7 +94,7 @@
      "node": "map:specialist-agents",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "invoke-?",
        "nodes": [
         "waitForCallback:invoke-?"
        ]
@@ -120,7 +120,7 @@
     "condition:clinicalFacts.missingFields.length > 0 > waitForCallback:wait-for-provider-docs [yes]",
     "condition:needsHumanReview > step:submit-prior-auth [no]",
     "condition:needsHumanReview > waitForCallback:wait-for-human-review [yes]",
-    "map:specialist-agents > waitForCallback:invoke-? [each item]",
+    "map:specialist-agents > waitForCallback:invoke-?",
     "start:Start > waitForCallback:extract-clinical-facts",
     "step:notify-provider > end:End",
     "step:submit-prior-auth > waitForCallback:wait-for-payer-decision",

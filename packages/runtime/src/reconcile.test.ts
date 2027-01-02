@@ -294,7 +294,7 @@ describe('reconcile repeated operations', () => {
   })
 
   it('should match map items to the item branch through a dynamic name', () => {
-    const { graph, overlay } = overlayFor('ts-order-workflow-config.standard.json')
+    const { graph, overlay } = overlayFor('ts-order-workflow-config-old.standard.json')
     assert.equal(overlay.nodes[byLabel(graph, 'process-?').id].runIds.length, 2)
   })
 
@@ -311,8 +311,15 @@ describe('reconcile repeated operations', () => {
 
 describe('reconcile containers', () => {
   it('should mark a FLAT child context and retry block as run when their steps ran', () => {
-    assert.equal(statusOf('ts-order-workflow-config.standard.json', 'isolated-logic'), 'succeeded')
-    assert.equal(statusOf('ts-order-workflow-config.standard.json', 'retry-fulfillment'), 'succeeded')
+    assert.equal(statusOf('ts-order-workflow-config-old.standard.json', 'isolated-logic'), 'succeeded')
+    assert.equal(statusOf('ts-order-workflow-config-old.standard.json', 'retry-fulfillment'), 'succeeded')
+  })
+
+  it('should match the operations of a Rust retry attempt to the retry block (DV-76)', () => {
+    const { graph, overlay } = overlayFor('rs-order-workflow-config.standard.json')
+    assert.equal(overlay.nodes[byLabel(graph, 'retry-payment').id].status, 'succeeded')
+    assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].status, 'succeeded')
+    assert.equal(overlay.nodes[byLabel(graph, 'charge-payment').id].runIds.length, 1)
   })
 
   it('should match a C# parallel branch with no durable calls to its placeholder node', () => {
@@ -320,7 +327,7 @@ describe('reconcile containers', () => {
   })
 
   it('should mark everything after a failed invoke as not run', () => {
-    const { graph, overlay } = overlayFor('ts-order-workflow-config.invoke-failed.json')
+    const { graph, overlay } = overlayFor('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(overlay.nodes[byLabel(graph, 'fulfillment-service').id].status, 'failed')
     assert.equal(overlay.nodes[byLabel(graph, 'send-confirmation').id].status, 'notRun')
   })

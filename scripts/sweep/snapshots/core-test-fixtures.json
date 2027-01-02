@@ -2883,6 +2883,94 @@
     "try:try > step:pick-failed [RuntimeException]"
    ]
   },
+  "JavaCompletionThresholds.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:at-least",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:tolerate-count",
+     "branches": [
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:tolerate-ratio",
+     "branches": [
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:constructed",
+     "branches": [
+      {
+       "branch": "d",
+       "nodes": [
+        "step:d"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:preset",
+     "branches": [
+      {
+       "branch": "e",
+       "nodes": [
+        "step:e"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "withRetry:with-strategy",
+     "children": [
+      "step:f"
+     ]
+    },
+    {
+     "node": "withRetry:default-strategy",
+     "children": [
+      "step:g"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:at-least > step:a",
+    "map:constructed > step:d",
+    "map:preset > step:e",
+    "map:tolerate-count > step:b",
+    "map:tolerate-ratio > step:c",
+    "start:Start > map:at-least",
+    "step:a > map:tolerate-count",
+    "step:b > map:tolerate-ratio",
+    "step:c > map:constructed",
+    "step:d > map:preset",
+    "step:e > withRetry:with-strategy",
+    "withRetry:default-strategy > end:End",
+    "withRetry:with-strategy > withRetry:default-strategy"
+   ]
+  },
   "JavaConditionCalls.java": {
    "nodes": [
     "start:Start",
@@ -3798,6 +3886,103 @@
    "edges": [
     "map:check > end:End",
     "start:Start > map:check"
+   ]
+  },
+  "JavaOrderProcessorFuturesOld.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "process-item?",
+       "nodes": [
+        "step:process-item?"
+       ]
+      }
+     ]
+    },
+    "invoke:fulfillment-service",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    {
+     "node": "runInChildContext:isolated-logic",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "async-validate",
+       "nodes": [
+        "step:async-validate"
+       ]
+      },
+      {
+       "branch": "async-fulfillment",
+       "nodes": [
+        "invoke:async-fulfillment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:anyOf",
+     "branches": [
+      {
+       "branch": "any-fulfillment",
+       "nodes": [
+        "invoke:any-fulfillment"
+       ]
+      }
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:any-fulfillment > step:send-confirmation",
+    "invoke:async-fulfillment > promiseRace:anyOf",
+    "invoke:fulfillment-service > withRetry:retry-fulfillment",
+    "map:batch-process > step:process-item?",
+    "parallel:prepare > step:process-payment",
+    "parallel:prepare > step:reserve-inventory",
+    "promiseAll:allOf > invoke:async-fulfillment",
+    "promiseAll:allOf > step:async-validate",
+    "promiseRace:anyOf > invoke:any-fulfillment",
+    "runInChildContext:isolated-logic > promiseAll:allOf",
+    "start:Start > step:validate-order",
+    "step:async-validate > promiseRace:anyOf",
+    "step:process-item? > invoke:fulfillment-service",
+    "step:process-payment > map:batch-process",
+    "step:reserve-inventory > map:batch-process",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare",
+    "withRetry:retry-fulfillment > runInChildContext:isolated-logic"
    ]
   },
   "JavaParallelBranches.java": {
@@ -6729,6 +6914,28 @@
     "wait:backoff > loop:loop: attempt := 0; attempt < 3; attempt++ x3 [next] ~back"
    ]
   },
+  "go_map_branch_name.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:reserve",
+     "branches": [
+      {
+       "branch": "reserve-item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:reserve > step:reserve-item",
+    "start:Start > map:reserve",
+    "step:reserve-item > end:End"
+   ]
+  },
   "go_map_no_work.go": {
    "nodes": [
     "start:Start",
@@ -6836,7 +7043,7 @@
      "node": "map:score-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "score-item",
        "nodes": [
         "step:score-item"
        ]
@@ -6847,7 +7054,7 @@
     "end:End"
    ],
    "edges": [
-    "map:score-items > step:score-item [each item]",
+    "map:score-items > step:score-item",
     "parallel:run-checks > step:audit-? [audit]",
     "parallel:run-checks > step:hold-stock [reserve]",
     "parallel:run-checks > step:inline-step [inline]",
@@ -6867,6 +7074,70 @@
   },
   "go_no_entry.go": {
    "error": "No durable.Start() entry point found in <file>"
+  },
+  "go_order_workflow_config_old.go": {
+   "nodes": [
+    "start:Start",
+    "step:charge-payment",
+    "invoke:notify-customer",
+    {
+     "node": "map:reserve-inventory",
+     "branches": [
+      {
+       "branch": "reserve-item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "withRetry:flaky-sync",
+    "waitForCondition:await-shipment",
+    {
+     "node": "promiseAll:await-all",
+     "branches": [
+      {
+       "branch": "charge-async",
+       "nodes": [
+        "step:charge-async"
+       ]
+      },
+      {
+       "branch": "notify-async",
+       "nodes": [
+        "invoke:notify-async"
+       ]
+      }
+     ]
+    },
+    "promiseAny:await-any",
+    "promiseRace:await-race",
+    "promiseAllSettled:await-settled",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:notify-async > promiseAny:await-any",
+    "invoke:notify-customer > map:reserve-inventory",
+    "map:reserve-inventory > step:reserve-item",
+    "promiseAll:await-all > invoke:notify-async",
+    "promiseAll:await-all > step:charge-async",
+    "promiseAllSettled:await-settled > end:End",
+    "promiseAny:await-any > promiseRace:await-race",
+    "promiseRace:await-race > promiseAllSettled:await-settled",
+    "runInChildContext:settlement > withRetry:flaky-sync",
+    "start:Start > step:charge-payment",
+    "step:charge-async > promiseAny:await-any",
+    "step:charge-payment > invoke:notify-customer",
+    "step:reserve-item > runInChildContext:settlement",
+    "waitForCondition:await-shipment > promiseAll:await-all",
+    "withRetry:flaky-sync > waitForCondition:await-shipment"
+   ]
   },
   "go_order_workflow_old.go": {
    "nodes": [
@@ -7256,6 +7527,54 @@
     "wait:backoff > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [next] ~back"
    ]
   },
+  "map_branch_names.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:inline",
+     "branches": [
+      {
+       "branch": "reserve-inline",
+       "nodes": [
+        "step:reserve-inline"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:named",
+     "branches": [
+      {
+       "branch": "reserve-named",
+       "nodes": [
+        "step:reserve-named"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:thresholds",
+     "branches": [
+      {
+       "branch": "counted",
+       "nodes": [
+        "step:counted"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:inline > step:reserve-inline",
+    "map:named > step:reserve-named",
+    "map:thresholds > step:counted",
+    "start:Start > map:inline",
+    "step:counted > end:End",
+    "step:reserve-inline > map:named",
+    "step:reserve-named > map:thresholds"
+   ]
+  },
   "microvm-handler-ref.ts": {
    "nodes": [
     "start:Start",
@@ -7396,6 +7715,132 @@
     "try:try > step:finalize-err [error]",
     "try:try > waitForCallback:callback-ok",
     "waitForCallback:callback-ok > step:finalize-ok"
+   ]
+  },
+  "order-workflow-config-old.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "process-?",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "invoke:fulfillment-service",
+    {
+     "node": "runInChildContext:isolated-logic",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "step:prepare-fulfillment",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > map:batch-process",
+    "invoke:fulfillment-service > runInChildContext:isolated-logic",
+    "invoke:reserve-payment > map:batch-process",
+    "map:batch-process > step:process-?",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "runInChildContext:isolated-logic > step:prepare-fulfillment",
+    "start:Start > step:validate-order",
+    "step:prepare-fulfillment > withRetry:retry-fulfillment",
+    "step:process-? > invoke:fulfillment-service",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "withRetry:retry-fulfillment > step:send-confirmation"
+   ]
+  },
+  "order_processor_with_retry_old.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    "condition:orders",
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "process-?",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "invoke:invoke_fulfillment",
+    "step:prepare-fulfillment",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:orders > invoke:invoke_fulfillment [no]",
+    "condition:orders > map:batch-process [yes]",
+    "invoke:invoke_fulfillment > step:prepare-fulfillment",
+    "map:batch-process > step:process-?",
+    "parallel:prepare-order > step:process-payment",
+    "parallel:prepare-order > step:reserve-inventory",
+    "start:Start > step:validate_order",
+    "step:prepare-fulfillment > withRetry:retry-fulfillment",
+    "step:process-? > invoke:invoke_fulfillment",
+    "step:process-payment > condition:orders",
+    "step:reserve-inventory > condition:orders",
+    "step:send-confirmation > end:End",
+    "step:validate_order > parallel:prepare-order",
+    "withRetry:retry-fulfillment > step:send-confirmation"
    ]
   },
   "otel-helper-java/src/main/java/com/example/orders/Handler.java": {
@@ -10124,6 +10569,50 @@
     "wait:wait > end:End"
    ]
   },
+  "python_virtual_retry.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:virtual-child",
+     "children": [
+      "step:in-virtual"
+     ]
+    },
+    {
+     "node": "runInChildContext:real-child",
+     "children": [
+      "step:in-real"
+     ]
+    },
+    {
+     "node": "runInChildContext:default-child",
+     "children": [
+      "step:in-default"
+     ]
+    },
+    {
+     "node": "withRetry:with-strategy",
+     "children": [
+      "step:charge"
+     ]
+    },
+    {
+     "node": "withRetry:default-strategy",
+     "children": [
+      "step:charge"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:default-child > withRetry:with-strategy",
+    "runInChildContext:real-child > runInChildContext:default-child",
+    "runInChildContext:virtual-child > runInChildContext:real-child",
+    "start:Start > runInChildContext:virtual-child",
+    "withRetry:default-strategy > end:End",
+    "withRetry:with-strategy > withRetry:default-strategy"
+   ]
+  },
   "python_with_retry_ref.py": {
    "nodes": [
     "start:Start",
@@ -11456,6 +11945,55 @@
     "step:score-risk > step:record"
    ]
   },
+  "rust_order_workflow_config_old.rs": {
+   "nodes": [
+    "start:Start",
+    "step:charge-payment",
+    "map:process-items",
+    "invoke:delegate-fulfillment",
+    {
+     "node": "runInChildContext:child-branch",
+     "children": [
+      "step:compute"
+     ]
+    },
+    "withRetry:retry-block",
+    "waitForCondition:poll-gate",
+    "createCallback:manager-approval",
+    {
+     "node": "promiseRace:fastest-candidate",
+     "branches": [
+      {
+       "branch": "candidate-a",
+       "nodes": [
+        "step:candidate-a"
+       ]
+      },
+      {
+       "branch": "candidate-b",
+       "nodes": [
+        "step:candidate-b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:manager-approval > promiseRace:fastest-candidate",
+    "invoke:delegate-fulfillment > runInChildContext:child-branch",
+    "map:process-items > invoke:delegate-fulfillment",
+    "promiseRace:fastest-candidate > step:candidate-a",
+    "promiseRace:fastest-candidate > step:candidate-b",
+    "runInChildContext:child-branch > withRetry:retry-block",
+    "start:Start > step:charge-payment",
+    "step:candidate-a > end:End",
+    "step:candidate-b > end:End",
+    "step:charge-payment > map:process-items",
+    "waitForCondition:poll-gate > createCallback:manager-approval",
+    "withRetry:retry-block > waitForCondition:poll-gate"
+   ]
+  },
   "rust_order_workflow_old.rs": {
    "nodes": [
     "start:Start",
@@ -12077,7 +12615,7 @@
      "node": "map:each-item",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "per-item",
        "nodes": [
         "step:per-item"
        ]
@@ -12089,7 +12627,7 @@
    "edges": [
     "createCallback:approval-callback > waitForCondition:poll-ready",
     "invoke:call-billing > runInChildContext:nested",
-    "map:each-item > step:per-item [each item]",
+    "map:each-item > step:per-item",
     "parallel:fan-out > waitForCallback:branch-callback",
     "runInChildContext:nested > parallel:fan-out",
     "start:Start > waitForCallback:top-callback",
@@ -12136,7 +12674,7 @@
      "node": "map:each",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "llm.ask",
        "nodes": [
         "step:llm.ask"
        ]
@@ -12178,7 +12716,7 @@
     "agentcore:ns-agentcore > agentcore:alias-agentcore",
     "loop:loop: const item of event.items > step:llm.ask",
     "loop:loop: const item of event.items > try:try [done]",
-    "map:each > step:llm.ask [each item]",
+    "map:each > step:llm.ask",
     "parallel:par > step:decider.check",
     "parallel:par > step:llm.ask",
     "promiseAll:Promise.all > step:decider.check",
@@ -12782,7 +13320,7 @@
      "node": "map:notify-all",
      "branches": [
       {
-       "branch": "notify",
+       "branch": "notify-?",
        "nodes": [
         "step:notify-?"
        ]
@@ -12793,7 +13331,7 @@
     "end:End"
    ],
    "edges": [
-    "map:notify-all > step:notify-? [notify]",
+    "map:notify-all > step:notify-?",
     "parallel:run-checks > step:compute-tax [tax]",
     "parallel:run-checks > step:load-profile [risk]",
     "parallel:run-checks > step:reserve-inventory [inventory]",
@@ -12908,7 +13446,7 @@
      "node": "map:each",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "do-?",
        "nodes": [
         "step:do-?"
        ]
@@ -12924,7 +13462,7 @@
     "end:End"
    ],
    "edges": [
-    "map:each > step:do-? [each item]",
+    "map:each > step:do-?",
     "parallel:prepare > step:a-step [a]",
     "start:Start > parallel:prepare",
     "step:a-step > map:each",
@@ -13211,7 +13749,7 @@
      "node": "map:map",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -13222,7 +13760,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map > step:process-? [each item]",
+    "map:map > step:process-?",
     "start:Start > step:prepare",
     "step:prepare > map:map",
     "step:process-? > step:summarize",
@@ -13236,7 +13774,7 @@
      "node": "map:map",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "per-item",
        "nodes": [
         "step:per-item"
        ]
@@ -13272,7 +13810,7 @@
     "invoke:invoke > map:itemsName",
     "invoke:named-invoke > end:End",
     "map:itemsName > step:itemsName",
-    "map:map > step:per-item [each item]",
+    "map:map > step:per-item",
     "map:map > step:step",
     "parallel:itemsName > waitForCallback:itemsName",
     "parallel:parallel > parallel:parallel",

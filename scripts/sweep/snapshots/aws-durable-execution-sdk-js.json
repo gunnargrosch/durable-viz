@@ -97,7 +97,7 @@
      "node": "map:process-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "greet-?",
        "nodes": [
         "step:greet-?"
        ]
@@ -107,7 +107,7 @@
     "end:End"
    ],
    "edges": [
-    "map:process-items > step:greet-? [each item]",
+    "map:process-items > step:greet-?",
     "start:Start > map:process-items",
     "step:greet-? > end:End"
    ]
@@ -907,7 +907,7 @@
      "node": "map:map",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "step",
        "nodes": [
         "step:step"
        ]
@@ -917,7 +917,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map > step:step [each item]",
+    "map:map > step:step",
     "start:Start > map:map",
     "step:step > end:End"
    ]
@@ -986,7 +986,7 @@
      "node": "map:flat",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "step",
        "nodes": [
         "step:step"
        ]
@@ -996,7 +996,7 @@
     "end:End"
    ],
    "edges": [
-    "map:flat > step:step [each item]",
+    "map:flat > step:step",
     "start:Start > map:flat",
     "step:step > end:End"
    ]
@@ -1087,7 +1087,7 @@
      "node": "map:suspend",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "index === 1",
        "nodes": [
         "condition:index === 1",
         "wait:wait",
@@ -1101,7 +1101,7 @@
    "edges": [
     "condition:index === 1 > step:step [no]",
     "condition:index === 1 > wait:wait [yes]",
-    "map:suspend > condition:index === 1 [each item]",
+    "map:suspend > condition:index === 1",
     "start:Start > map:suspend",
     "step:step > end:End",
     "wait:wait > step:step"
@@ -3038,7 +3038,7 @@
      "node": "map:map-numbers",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "map-step-?",
        "nodes": [
         "step:map-step-?"
        ]
@@ -3071,7 +3071,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map-numbers > step:map-step-? [each item]",
+    "map:map-numbers > step:map-step-?",
     "parallel:parallel > step:fruit-step-1",
     "parallel:parallel > step:fruit-step-2",
     "parallel:parallel > step:fruit-step-3",
@@ -3691,7 +3691,7 @@
      "node": "map:completion-config-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-item-?",
        "nodes": [
         "step:process-item-?"
        ]
@@ -3701,7 +3701,7 @@
     "end:End"
    ],
    "edges": [
-    "map:completion-config-items > step:process-item-? [each item]",
+    "map:completion-config-items > step:process-item-?",
     "start:Start > map:completion-config-items",
     "step:process-item-? > end:End"
    ]
@@ -3713,7 +3713,7 @@
      "node": "map:map",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "step",
        "nodes": [
         "step:step"
        ]
@@ -3724,7 +3724,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map > step:step [each item]",
+    "map:map > step:step",
     "start:Start > map:map",
     "step:step > wait:wait",
     "wait:wait > end:End"
@@ -3750,7 +3750,7 @@
      "node": "map:m",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "s",
        "nodes": [
         "step:s"
        ]
@@ -3761,7 +3761,7 @@
     "end:End"
    ],
    "edges": [
-    "map:m > step:s [each item]",
+    "map:m > step:s",
     "start:Start > map:m",
     "step:s > wait:after-map",
     "wait:after-map > end:End"
@@ -3787,7 +3787,7 @@
      "node": "map:map-with-errors",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-item-?",
        "nodes": [
         "step:process-item-?"
        ]
@@ -3797,7 +3797,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map-with-errors > step:process-item-? [each item]",
+    "map:map-with-errors > step:process-item-?",
     "start:Start > map:map-with-errors",
     "step:process-item-? > end:End"
    ]
@@ -3809,7 +3809,7 @@
      "node": "map:map-with-errors",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-item-?",
        "nodes": [
         "step:process-item-?"
        ]
@@ -3821,7 +3821,7 @@
     "end:End"
    ],
    "edges": [
-    "map:map-with-errors > step:process-item-? [each item]",
+    "map:map-with-errors > step:process-item-?",
     "start:Start > map:map-with-errors",
     "step:capture-errors > wait:force-replay",
     "step:process-item-? > step:capture-errors",
@@ -3835,7 +3835,7 @@
      "node": "map:failure-threshold-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -3846,7 +3846,7 @@
     "end:End"
    ],
    "edges": [
-    "map:failure-threshold-items > step:process-? [each item]",
+    "map:failure-threshold-items > step:process-?",
     "start:Start > map:failure-threshold-items",
     "step:process-? > wait:wait",
     "wait:wait > end:End"
@@ -3859,7 +3859,7 @@
      "node": "map:failure-threshold-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -3870,7 +3870,7 @@
     "end:End"
    ],
    "edges": [
-    "map:failure-threshold-items > step:process-? [each item]",
+    "map:failure-threshold-items > step:process-?",
     "start:Start > map:failure-threshold-items",
     "step:process-? > wait:wait",
     "wait:wait > end:End"
@@ -3883,7 +3883,7 @@
      "node": "map:resolve-pages",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "noDurableOperation",
        "nodes": [
         "condition:noDurableOperation",
         "step:resolve-?"
@@ -3899,7 +3899,7 @@
    "edges": [
     "condition:noDurableOperation > step:record-live-count [yes]",
     "condition:noDurableOperation > step:resolve-? [no]",
-    "map:resolve-pages > condition:noDurableOperation [each item]",
+    "map:resolve-pages > condition:noDurableOperation",
     "start:Start > map:resolve-pages",
     "step:record-live-count > wait:suspend",
     "step:record-replayed-count > end:End",
@@ -3914,7 +3914,7 @@
      "node": "map:process-objects",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "invoke",
        "nodes": [
         "invoke:invoke"
        ]
@@ -3925,7 +3925,7 @@
    ],
    "edges": [
     "invoke:invoke > end:End",
-    "map:process-objects > invoke:invoke [each item]",
+    "map:process-objects > invoke:invoke",
     "start:Start > map:process-objects"
    ]
   },
@@ -3936,7 +3936,7 @@
      "node": "map:large-scale-map",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-item-?",
        "nodes": [
         "step:process-item-?"
        ]
@@ -3948,7 +3948,7 @@
     "end:End"
    ],
    "edges": [
-    "map:large-scale-map > step:process-item-? [each item]",
+    "map:large-scale-map > step:process-item-?",
     "start:Start > map:large-scale-map",
     "step:process-item-? > wait:wait1",
     "wait:wait1 > wait:wait2",
@@ -3975,7 +3975,7 @@
      "node": "map:failure-count-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -3986,7 +3986,7 @@
     "end:End"
    ],
    "edges": [
-    "map:failure-count-items > step:process-? [each item]",
+    "map:failure-count-items > step:process-?",
     "start:Start > map:failure-count-items",
     "step:process-? > wait:wait",
     "wait:wait > end:End"
@@ -3999,7 +3999,7 @@
      "node": "map:failure-percentage-items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -4010,7 +4010,7 @@
     "end:End"
    ],
    "edges": [
-    "map:failure-percentage-items > step:process-? [each item]",
+    "map:failure-percentage-items > step:process-?",
     "start:Start > map:failure-percentage-items",
     "step:process-? > wait:wait",
     "wait:wait > end:End"
@@ -4023,7 +4023,7 @@
      "node": "map:process-items-virtual",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "process-?",
        "nodes": [
         "step:process-?"
        ]
@@ -4033,7 +4033,7 @@
     "end:End"
    ],
    "edges": [
-    "map:process-items-virtual > step:process-? [each item]",
+    "map:process-items-virtual > step:process-?",
     "start:Start > map:process-items-virtual",
     "step:process-? > end:End"
    ]
@@ -6526,7 +6526,7 @@
      "node": "map:race",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "item === \"fast\"",
        "nodes": [
         "condition:item === \"fast\"",
         "step:quick"
@@ -6539,7 +6539,7 @@
    "edges": [
     "condition:item === \"fast\" > end:End [no]",
     "condition:item === \"fast\" > step:quick [yes]",
-    "map:race > condition:item === \"fast\" [each item]",
+    "map:race > condition:item === \"fast\"",
     "start:Start > map:race",
     "step:quick > end:End"
    ]
@@ -6927,7 +6927,7 @@
      "node": "map:items",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "item === waitingItem",
        "nodes": [
         "condition:item === waitingItem",
         "wait:hold-?"
@@ -6940,7 +6940,7 @@
    "edges": [
     "condition:item === waitingItem > end:End [no]",
     "condition:item === waitingItem > wait:hold-? [yes]",
-    "map:items > condition:item === waitingItem [each item]",
+    "map:items > condition:item === waitingItem",
     "start:Start > map:items",
     "wait:hold-? > end:End"
    ]
@@ -7037,7 +7037,7 @@
      "node": "map:op",
      "branches": [
       {
-       "branch": "mapFn",
+       "branch": "item-wait",
        "nodes": [
         "wait:item-wait"
        ]
@@ -7088,7 +7088,7 @@
     "condition:not (explicitContext) > waitForCondition:op [yes]",
     "createCallback:op > wait:pause",
     "invoke:op > wait:pause",
-    "map:op > wait:item-wait [mapFn]",
+    "map:op > wait:item-wait",
     "parallel:op > wait:pause",
     "runInChildContext:op > wait:pause",
     "start:Start > condition:kind === \"step\"",

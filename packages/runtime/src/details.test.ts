@@ -17,8 +17,8 @@ function load(file: string): { events: HistoryEvent[]; execution: ExecutionSumma
 
 describe('overlayDetails', () => {
   it('should list every run of a map item node with its own status', () => {
-    const fixture = load('ts-order-workflow-config.standard.json')
-    const graph = parseFile(resolve(repoDir, 'examples', 'order-workflow-config.ts'))
+    const fixture = load('ts-order-workflow-config-old.standard.json')
+    const graph = parseFile(resolve(repoDir, 'packages', 'core', 'test-fixtures', 'order-workflow-config-old.ts'))
     const tree = foldHistory(fixture.events, fixture.execution)
     const details = overlayDetails(graph, reconcile(graph, tree), tree)
     const item = Object.values(details).find((detail) => detail.label === 'process-?')

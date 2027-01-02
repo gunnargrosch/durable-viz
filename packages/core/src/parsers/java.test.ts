@@ -140,14 +140,14 @@ describe('JavaParser', () => {
   })
 
   it('detects DurableFuture.allOf', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const allOf = graph.nodes.find((n) => n.kind === 'promiseAll')
     assert.ok(allOf, 'Should detect DurableFuture.allOf')
   })
 
   it('detects DurableFuture.anyOf', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const anyOf = graph.nodes.find((n) => n.kind === 'promiseRace')
     assert.ok(anyOf, 'Should detect DurableFuture.anyOf')
@@ -155,7 +155,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts stepSemantics from StepConfig', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate-order')
     assert.ok(step, 'Should find validate-order step')
@@ -163,7 +163,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts nestingType from parallel config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
@@ -171,7 +171,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts completionConfig from parallel config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
@@ -179,7 +179,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts tenantId from invoke config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'tenant-fulfillment')
     assert.ok(invoke, 'Should find invoke node')
@@ -187,7 +187,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts nestingType from map config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map, 'Should find map node')
@@ -196,7 +196,7 @@ describe('JavaParser', () => {
   })
 
   it('extracts nestingType from runInChildContext with isVirtual', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext' && n.label === 'isolated-logic')
     assert.ok(child, 'Should find runInChildContext node')
@@ -378,7 +378,7 @@ describe('JavaParser parallel and map branches', () => {
   })
 
   it('keeps placeholder branches for lambdas without durable calls', () => {
-    const futures = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const futures = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
     const futuresParallel = futures.nodes.find((n) => n.kind === 'parallel')
     assert.deepEqual(futuresParallel?.branches?.map((b) => b.nodes[0].label), ['reserve-inventory', 'process-payment'])
     for (const branch of futuresParallel?.branches ?? []) assert.ok(branch.nodes[0].sourceLine)
@@ -635,7 +635,7 @@ public class Notify extends DurableHandler<Order, String> {
   })
 
   it('turns the futures of OrderProcessorFutures into branches', () => {
-    const futures = parser.parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const futures = parser.parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
     const all = futures.nodes.find((n) => n.kind === 'promiseAll')
     const race = futures.nodes.find((n) => n.kind === 'promiseRace')
     assert.deepEqual(all?.branches?.map((b) => b.name), ['async-validate', 'async-fulfillment'])
@@ -2645,5 +2645,23 @@ describe('JavaParser one start and the work before its await (DV-68)', () => {
       'order.isRush() -> End [no]',
       'after-if -> End',
     ])
+  })
+})
+
+describe('JavaParser completion thresholds and retry strategy (DV-73, DV-75)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaCompletionThresholds.java'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)
+
+  it('writes a threshold completion config like the other parsers', () => {
+    assert.equal(byLabel('at-least')?.completionConfig, 'minSuccessful:3')
+    assert.equal(byLabel('tolerate-count')?.completionConfig, 'toleratedFailures:2')
+    assert.equal(byLabel('tolerate-ratio')?.completionConfig, 'toleratedPct:25%')
+    assert.equal(byLabel('constructed')?.completionConfig, 'minSuccessful:1 toleratedFailures:2 toleratedPct:50%')
+    assert.equal(byLabel('preset')?.completionConfig, 'first successful')
+  })
+
+  it('labels the strategy of a retry block, and leaves a block without one unlabelled', () => {
+    assert.equal(byLabel('with-strategy')?.retryStrategy, 'exponentialBackoff')
+    assert.equal(byLabel('default-strategy')?.retryStrategy, undefined)
   })
 })

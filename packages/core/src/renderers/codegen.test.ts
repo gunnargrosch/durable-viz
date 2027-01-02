@@ -954,7 +954,7 @@ describe('generateCode (from examples)', () => {
   })
 
   it('generates all languages from config example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const ts = generateCode(graph, { language: 'typescript' })
     assertContains(ts, 'context.step', 'context.parallel', 'context.map', 'context.invoke')
@@ -1097,7 +1097,7 @@ describe('Go code generation', () => {
   })
 
   it('generates Go from the order_workflow_config example', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
     const code = generateCode(graph, { language: 'go' })
 
     assertContains(code, 'durable.WithSemantics(durable.AtMostOncePerRetry)', 'durable.WithTenantID("tenant-001")', 'durable.WaitForCondition[any]')

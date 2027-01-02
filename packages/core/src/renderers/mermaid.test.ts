@@ -76,17 +76,17 @@ describe('renderMermaid', () => {
   })
 
   it('includes config annotations in labels for TypeScript', () => {
-    const graph = parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation')
-    assert.ok(output.includes('min successful: 1'), 'Should show completion config annotation')
+    assert.ok(output.includes('minSuccessful:1'), 'Should show completion config annotation')
     assert.ok(output.includes('AtMostOncePerRetry'), 'Should show step semantics annotation')
     assert.ok(output.includes('tenant tenant-abc-123'), 'Should show tenant ID annotation')
   })
 
   it('includes config annotations in labels for Python', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation for Python')
@@ -94,7 +94,7 @@ describe('renderMermaid', () => {
   })
 
   it('includes config annotations in labels for Java', () => {
-    const graph = parseFile(resolve(examplesDir, 'OrderProcessorFutures.java'))
+    const graph = parseFile(resolve(fixturesDir, 'JavaOrderProcessorFuturesOld.java'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('flat'), 'Should show FLAT nesting annotation for Java')
@@ -113,7 +113,7 @@ describe('renderMermaid', () => {
   })
 
   it('renders Go primitives, subgraphs, and config annotations', () => {
-    const graph = parseFile(resolve(examplesDir, 'order_workflow_config.go'))
+    const graph = parseFile(resolve(fixturesDir, 'go_order_workflow_config_old.go'))
     const output = renderMermaid(graph)
 
     assert.ok(output.includes('charge-payment'), 'Should include the Go step label')

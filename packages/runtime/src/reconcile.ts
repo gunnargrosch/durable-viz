@@ -213,6 +213,18 @@ class Matcher {
       return
     }
 
+    if (node.kind === 'withRetry' && node.children?.length) {
+      // Rust runs each attempt of a retry block in a child context of the block, named "attempt-<n>"
+      // (DV-76). The attempt is a run of the block, and its operations are the block's.
+      const isAttempt = (child: RunNode) => child.kind === 'context' && child.name !== undefined && /^attempt-\d+$/.test(child.name)
+      for (const attempt of run.children.filter(isAttempt)) {
+        this.record(node, attempt)
+        this.matchScope(attempt.children, node.children)
+      }
+      this.matchScope(run.children.filter((child) => !isAttempt(child)), node.children)
+      return
+    }
+
     if (node.children?.length) this.matchScope(run.children, node.children)
   }
 }

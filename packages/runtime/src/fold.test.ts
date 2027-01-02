@@ -98,14 +98,14 @@ describe('foldHistory node shapes', () => {
   })
 
   it('should put FLAT map items directly under the map', () => {
-    const tree = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree = fold('ts-order-workflow-config-old.invoke-failed.json')
     const map = find(tree, 'batch-process')
     assert.equal(map.kind, 'map')
     assert.deepEqual(map.children.map((item) => [item.kind, item.name]), [['step', 'process-book'], ['step', 'process-lamp']])
   })
 
   it('should mark a failed invoke and keep the execution error', () => {
-    const tree = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree = fold('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(tree.status, 'FAILED')
     assert.equal(tree.root.status, 'failed')
     assert.match(tree.error?.message ?? '', /tenancy/)
@@ -116,7 +116,7 @@ describe('foldHistory node shapes', () => {
 
   it('should keep custom step sub types', () => {
     const tree = fold('ts-order-workflow.standard.json')
-    const tree2 = fold('ts-order-workflow-config.invoke-failed.json')
+    const tree2 = fold('ts-order-workflow-config-old.invoke-failed.json')
     assert.equal(find(tree, 'validate-order').subType, 'Step')
     assert.equal(find(tree2, 'validate-order').subType, 'OrderValidation')
     assert.equal(find(tree2, 'validate-order').kind, 'step')

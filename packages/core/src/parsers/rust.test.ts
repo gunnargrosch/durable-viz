@@ -116,7 +116,7 @@ describe('RustParser', () => {
   })
 
   it('extracts custom sub_type labels', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_config_old.rs'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'charge-payment')
     assert.equal(step?.subType, 'ChargeCard')
@@ -170,7 +170,7 @@ describe('RustParser', () => {
   })
 
   it('parses the order_workflow_config example (all primitives + config)', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_config_old.rs'))
 
     const kinds = graph.nodes.map((n) => n.kind)
     for (const expected of ['step', 'map', 'invoke', 'runInChildContext', 'withRetry', 'waitForCondition', 'createCallback', 'promiseRace'] as const) {
@@ -179,7 +179,7 @@ describe('RustParser', () => {
   })
 
   it('attaches operations inside child contexts', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_config_old.rs'))
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext')
     assert.ok(child)
@@ -187,7 +187,7 @@ describe('RustParser', () => {
   })
 
   it('extracts config features from the order_workflow_config example', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_workflow_config.rs'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_order_workflow_config_old.rs'))
 
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map)

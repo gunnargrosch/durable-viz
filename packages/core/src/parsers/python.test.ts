@@ -169,7 +169,7 @@ describe('PythonParser', () => {
   })
 
   it('detects with_retry', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const withRetry = graph.nodes.find((n) => n.kind === 'withRetry')
     assert.ok(withRetry, 'Should detect with_retry')
@@ -177,7 +177,7 @@ describe('PythonParser', () => {
   })
 
   it('extracts step_semantics from StepConfig', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate_order')
     assert.ok(step, 'Should find validate_order step')
@@ -185,14 +185,14 @@ describe('PythonParser', () => {
   })
 
   it('extracts a custom sub_type from StepConfig', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate_order')
     assert.equal(step?.subType, 'OrderValidation')
   })
 
   it('extracts nesting_type from parallel config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
@@ -200,7 +200,7 @@ describe('PythonParser', () => {
   })
 
   it('extracts completion_config from parallel config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
@@ -208,7 +208,7 @@ describe('PythonParser', () => {
   })
 
   it('extracts tenant_id from invoke config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke')
     assert.ok(invoke, 'Should find invoke node')
@@ -216,7 +216,7 @@ describe('PythonParser', () => {
   })
 
   it('extracts nesting_type from map config', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
 
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map, 'Should find map node')
@@ -367,7 +367,7 @@ describe('PythonParser parallel and map branches', () => {
   })
 
   it('reads ParallelBranch lambdas as branches with their own steps', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order_processor_with_retry.py'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order_processor_with_retry_old.py'))
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.equal(parallel?.label, 'prepare-order')
     assert.deepEqual(parallel?.branches?.map((b) => b.name), ['reserve-inventory', 'process-payment'])
@@ -2313,5 +2313,22 @@ describe('PythonParser a call that starts where an earlier call closes (DV-53)',
   it('reads the second call with its own name', () => {
     const graph = parser.parseFile(resolve(fixturesDir, 'python_call_after_close.py'))
     assert.deepEqual(graph.nodes.map((n) => `${n.kind}:${n.label}`), ['start:Start', 'step:p', 'step:q', 'end:End'])
+  })
+})
+
+describe('PythonParser virtual child context and retry strategy (DV-73, DV-75)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'python_virtual_retry.py'))
+  const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)
+
+  it('draws is_virtual=True as a flat child context', () => {
+    assert.equal(byLabel('virtual-child')?.nestingType, 'FLAT')
+    assert.equal(byLabel('virtual-child')?.subType, 'Settlement')
+    assert.equal(byLabel('real-child')?.nestingType, undefined)
+    assert.equal(byLabel('default-child')?.nestingType, undefined)
+  })
+
+  it('labels the strategy of a retry block, and leaves a block without one unlabelled', () => {
+    assert.equal(byLabel('with-strategy')?.retryStrategy, 'create_retry_strategy')
+    assert.equal(byLabel('default-strategy')?.retryStrategy, undefined)
   })
 })

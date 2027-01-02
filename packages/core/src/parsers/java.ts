@@ -2499,6 +2499,9 @@ function extractNodesIn(
         }
 
         if (info.kind === 'withRetry') {
+          // The strategy's factory name, like a handler default's label (DV-75).
+          const strategy = callText.match(/\.retryStrategy\s*\(\s*([^()]*?)\s*(?:\(|\))/)?.[1]
+          if (strategy) node.retryStrategy = retryStrategyLabel(strategy)
           node.children = extractNestedLambdaNodes(
             body, lineStarts, i, method, helpers, visited, source, baseLineOffset
           )
@@ -2543,12 +2546,16 @@ function extractNodesIn(
         matched = true
         const searchText = lines.slice(i, i + 5).join(' ')
         const nameMatch = searchText.match(/(?:withRetry|\.withRetry)\s*\([^,]*,\s*"([^"]+)"/)
-        const config = extractJavaConfig(lines.slice(i, i + 15).join(' '))
+        const configText = lines.slice(i, i + 15).join(' ')
+        const config = extractJavaConfig(configText)
+        // The strategy's factory name, like a handler default's label (DV-75).
+        const strategy = configText.match(/\.retryStrategy\s*\(\s*([^)]*?)\s*(?:\(|\))/)?.[1]
         nodes.push({
           id: nextId('retry'),
           kind: 'withRetry',
           label: nameMatch?.[1] ?? 'withRetry',
           nestingType: config.nestingType,
+          ...(strategy ? { retryStrategy: retryStrategyLabel(strategy) } : {}),
           sourceLine: absLine,
           children: extractNestedLambdaNodes(
             body, lineStarts, i, 'withRetry', helpers, visited, source, baseLineOffset
@@ -2602,6 +2609,34 @@ interface JavaConfigFlags {
   maxConcurrency?: number
 }
 
+/** A percentage ratio such as `0.5` or `.25`, shown as a percentage. */
+function ratioPercent(text: string): string | undefined {
+  const match = text.match(/^(\d*\.?\d+)/)
+  return match ? `${Math.round(Number(match[1]) * 100 * 1000) / 1000}%` : undefined
+}
+
+/**
+ * Label for a completion config built from a threshold, written like the Go, Rust, C# and Python
+ * parsers write theirs (DV-73): `CompletionConfig.toleratedFailureCount(2)` is `toleratedFailures:2`.
+ */
+function completionThresholdLabel(searchText: string): string | undefined {
+  const factory = searchText.match(/\.completionConfig\s*\(\s*CompletionConfig\.(minSuccessful|toleratedFailureCount|toleratedFailurePercentage)\s*\(\s*([\d.]+)/)
+  if (factory) {
+    if (factory[1] === 'minSuccessful') return `minSuccessful:${factory[2]}`
+    if (factory[1] === 'toleratedFailureCount') return `toleratedFailures:${factory[2]}`
+    const pct = ratioPercent(factory[2])
+    return pct ? `toleratedPct:${pct}` : undefined
+  }
+  const constructed = searchText.match(/\.completionConfig\s*\(\s*new\s+CompletionConfig\s*\(\s*(null|\d+)\s*,\s*(null|\d+)\s*,\s*(null|[\d.]+)\s*[dDfF]?\s*\)/)
+  if (!constructed) return undefined
+  const parts: string[] = []
+  if (constructed[1] !== 'null') parts.push(`minSuccessful:${constructed[1]}`)
+  if (constructed[2] !== 'null') parts.push(`toleratedFailures:${constructed[2]}`)
+  const pct = constructed[3] !== 'null' ? ratioPercent(constructed[3]) : undefined
+  if (pct) parts.push(`toleratedPct:${pct}`)
+  return parts.length > 0 ? parts.join(' ') : 'completion'
+}
+
 function extractJavaConfig(searchText: string): JavaConfigFlags {
   const flags: JavaConfigFlags = {}
 
@@ -2613,6 +2648,10 @@ function extractJavaConfig(searchText: string): JavaConfigFlags {
 
   const completion = searchText.match(/\.completionConfig\s*\(\s*CompletionConfig\.(\w+)\(\s*\)/)
   if (completion) flags.completionConfig = completion[1].replace(/([A-Z])/g, ' $1').toLowerCase().trim()
+  else {
+    const threshold = completionThresholdLabel(searchText)
+    if (threshold) flags.completionConfig = threshold
+  }
 
   const semantics = searchText.match(/\.semanticsPerRetry\s*\(\s*StepSemantics\.(\w+)\s*\)/)
   if (semantics) {

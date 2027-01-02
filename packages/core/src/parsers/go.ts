@@ -1260,7 +1260,7 @@ function extractMapBranch(
 
   // An item function with no durable operation has nothing to draw inside the map (DV-40).
   if (!hasOperation(nodes)) return []
-  return [{ name: 'each item', dynamic: false, nodes }]
+  return [{ name: nodes[0].label, dynamic: true, nodes }]
 }
 
 // ---------------------------------------------------------------------------

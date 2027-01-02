@@ -104,7 +104,10 @@ export const EXAMPLES: Example[] = [
     file: 'order-workflow-config.ts',
     runtime: 'typescript',
     resource: 'TsOrderWorkflowConfig',
-    cases: [{ name: 'standard', input: order }],
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'callback-failed', input: order, callbacks: 'fail' },
+    ],
   },
   {
     file: 'order_workflow_otel.ts',
@@ -295,12 +298,12 @@ export const EXAMPLES: Example[] = [
     cases: [{ name: 'standard', input: { order_id: 'ord-1001' } }],
   },
   {
-    file: 'order_processor_with_retry.py',
+    file: 'order_workflow_config.py',
     runtime: 'python',
-    resource: 'PyOrderProcessorWithRetry',
+    resource: 'PyOrderWorkflowConfig',
     cases: [
-      { name: 'standard', input: { order_id: 'ord-1001', orders: ['a', 'b', 'c'] } },
-      { name: 'no-orders', input: { order_id: 'ord-1002' } },
+      { name: 'standard', input: order },
+      { name: 'callback-failed', input: order, callbacks: 'fail' },
     ],
   },
   {
@@ -335,7 +338,10 @@ export const EXAMPLES: Example[] = [
     file: 'order_workflow_config.go',
     runtime: 'go',
     resource: 'GoOrderWorkflowConfig',
-    cases: [{ name: 'standard', input: { orderId: 'ord-1001', customerId: 'c-1', items: ['book', 'lamp'] } }],
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'callback-failed', input: order, callbacks: 'fail' },
+    ],
   },
   {
     file: 'OrderWorkflow.cs',
@@ -364,6 +370,16 @@ export const EXAMPLES: Example[] = [
     resource: 'CsOrderParallel',
     handler: 'OrderParallel::OrderParallel.Function::Handler',
     cases: [{ name: 'standard', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 120 } }],
+  },
+  {
+    file: 'OrderWorkflowConfig.cs',
+    runtime: 'csharp',
+    resource: 'CsOrderWorkflowConfig',
+    handler: 'OrderWorkflowConfig::OrderWorkflowConfig.Function::Handler',
+    cases: [
+      { name: 'standard', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 120 } },
+      { name: 'callback-failed', input: { OrderId: 'ord-1001', Items: ['book', 'lamp'], Total: 120 }, callbacks: 'fail' },
+    ],
   },
   {
     file: 'OrderBatchLoop.cs',
@@ -408,11 +424,14 @@ export const EXAMPLES: Example[] = [
     cases: [{ name: 'standard', input: batch }],
   },
   {
-    file: 'OrderProcessorFutures.java',
+    file: 'OrderWorkflowConfig.java',
     runtime: 'java',
-    resource: 'JavaOrderProcessorFutures',
-    handler: 'com.example.orders.OrderProcessorFutures',
-    cases: [{ name: 'standard', input: { id: 'ord-1001' } }],
+    resource: 'JavaOrderWorkflowConfig',
+    handler: 'com.example.orders.OrderWorkflowConfig',
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'callback-failed', input: order, callbacks: 'fail' },
+    ],
   },
   {
     file: 'OrderProcessorOtel.java',
@@ -453,7 +472,10 @@ export const EXAMPLES: Example[] = [
     file: 'order_workflow_config.rs',
     runtime: 'rust',
     resource: 'RsOrderWorkflowConfig',
-    cases: [{ name: 'standard', input: { orderId: 'ord-1001', items: ['book', 'lamp'] }, callbackResult: 'approved' }],
+    cases: [
+      { name: 'standard', input: order },
+      { name: 'callback-failed', input: order, callbacks: 'fail' },
+    ],
   },
   {
     file: 'ai.ts',

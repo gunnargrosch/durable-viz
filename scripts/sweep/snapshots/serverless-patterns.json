@@ -55,7 +55,7 @@
      "node": "map:plan-trips",
      "branches": [
       {
-       "branch": "each item",
+       "branch": "invoke-agent-?",
        "nodes": [
         "waitForCallback:invoke-agent-?"
        ]
@@ -66,7 +66,7 @@
     "end:End"
    ],
    "edges": [
-    "map:plan-trips > waitForCallback:invoke-agent-? [each item]",
+    "map:plan-trips > waitForCallback:invoke-agent-?",
     "start:Start > map:plan-trips",
     "step:combine-results > end:End",
     "waitForCallback:invoke-agent-? > step:combine-results"

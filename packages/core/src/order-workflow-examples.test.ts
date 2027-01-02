@@ -84,3 +84,99 @@ describe('order-parallel examples (DV-70)', () => {
     })
   }
 })
+
+const configFiles = [
+  'order-workflow-config.ts',
+  'order_workflow_config.py',
+  'OrderWorkflowConfig.java',
+  'OrderWorkflowConfig.cs',
+  'order_workflow_config.go',
+  'order_workflow_config.rs',
+]
+
+/** The SDKs that lack something the workflow uses (listed with reasons in scripts/sweep/parity.json). */
+const noSubType = new Set(['OrderWorkflowConfig.java'])
+const noRetryBlock = new Set(['OrderWorkflowConfig.cs'])
+const noCombinator = new Set(['order_workflow_config.py'])
+
+describe('order-workflow-config examples (DV-70)', () => {
+  for (const fileName of configFiles) {
+    describe(fileName, () => {
+      const graph = parseFile(resolve(examplesDir, fileName))
+      const byLabel = (label: string) => graph.nodes.find((n) => n.label === label)!
+
+      it('should draw the operations in order', () => {
+        const kinds = graph.nodes.map((n) => n.kind)
+        const labels = graph.nodes.map((n) => n.label)
+        assert.deepEqual(kinds.filter((kind) => kind !== 'step' && kind !== 'invoke'), [
+          'start',
+          'map',
+          'runInChildContext',
+          'waitForCondition',
+          'createCallback',
+          ...(noRetryBlock.has(fileName) ? [] : ['withRetry']),
+          ...(noCombinator.has(fileName) ? [] : ['promiseAll']),
+          'end',
+        ])
+        const combinator = graph.nodes.find((n) => n.kind === 'promiseAll')
+        assert.deepEqual(labels.filter((label) => label !== combinator?.label), [
+          'Start',
+          'validate-order',
+          'reserve-items',
+          'start-fulfillment',
+          'settlement',
+          'await-shipment',
+          'manager-approval',
+          'notify-manager',
+          ...(noRetryBlock.has(fileName) ? ['charge-payment'] : ['retry-payment']),
+          ...(noCombinator.has(fileName) ? ['pack-order', 'create-label'] : []),
+          'send-confirmation',
+          'End',
+        ])
+      })
+
+      it('should set the step semantics and subtype on validate-order', () => {
+        assert.equal(byLabel('validate-order').stepSemantics, 'AtMostOncePerRetry')
+        assert.equal(byLabel('validate-order').subType, noSubType.has(fileName) ? undefined : 'OrderValidation')
+      })
+
+      it('should set nesting, completion and concurrency on the map, with one branch for each item', () => {
+        const map = byLabel('reserve-items')
+        assert.equal(map.nestingType, 'FLAT')
+        assert.equal(map.completionConfig, 'toleratedFailures:2')
+        assert.equal(map.maxConcurrency, 4)
+        assert.deepEqual(map.branches!.map((branch) => [branch.name, branch.nodes.map((n) => n.label)]), [['reserve-item', ['reserve-item']]])
+      })
+
+      it('should invoke the tenant function as a tenant', () => {
+        assert.equal(byLabel('start-fulfillment').target, 'tenant-fulfillment')
+        assert.equal(byLabel('start-fulfillment').tenantId, 'tenant-abc-123')
+      })
+
+      it('should draw the child context as flat, with its step', () => {
+        const child = byLabel('settlement')
+        assert.equal(child.nestingType, 'FLAT')
+        assert.equal(child.subType, noSubType.has(fileName) ? undefined : 'Settlement')
+        assert.deepEqual(child.children!.map((n) => n.label), ['close-ledger'])
+      })
+
+      if (!noRetryBlock.has(fileName)) {
+        it('should draw the retry block with its strategy and its step', () => {
+          const retry = byLabel('retry-payment')
+          assert.ok(retry.retryStrategy, 'the retry block has a strategy')
+          assert.deepEqual(retry.children!.map((n) => n.label), ['charge-payment'])
+        })
+      }
+
+      if (!noCombinator.has(fileName)) {
+        it('should wait on pack-order and create-label together', () => {
+          const combinator = graph.nodes.find((n) => n.kind === 'promiseAll')!
+          assert.deepEqual(
+            combinator.branches!.map((branch) => branch.nodes.map((n) => [n.kind, n.label])),
+            [[['step', 'pack-order']], [['invoke', 'create-label']]],
+          )
+        })
+      }
+    })
+  }
+})

@@ -1,5 +1,5 @@
 {
-  "example": "order-workflow-config.ts",
+  "example": "order-workflow-config-old.ts",
   "runtime": "typescript",
   "case": "standard",
   "input": {

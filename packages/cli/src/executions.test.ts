@@ -99,8 +99,8 @@ describe('--function and --list-executions against a fake Lambda API', { skip: o
   // than a successful one, so --status FAILED has to skip the newest.
   const standard = recordedRun('ts-order-workflow.standard.json', { StartTimestamp: '2026-12-08T16:46:17.211Z' })
   const approved = recordedRun('ts-order-workflow.approved.json', { StartTimestamp: '2026-12-08T16:50:00.000Z' })
-  const configOk = recordedRun('ts-order-workflow-config.standard.json', { StartTimestamp: '2026-12-09T10:00:00.000Z' })
-  const configFailed = recordedRun('ts-order-workflow-config.invoke-failed.json', { StartTimestamp: '2026-12-09T09:00:00.000Z' })
+  const configOk = recordedRun('ts-order-workflow-config-old.standard.json', { StartTimestamp: '2026-12-09T10:00:00.000Z' })
+  const configFailed = recordedRun('ts-order-workflow-config-old.invoke-failed.json', { StartTimestamp: '2026-12-09T09:00:00.000Z' })
   const functions: Record<string, FakeRun[]> = {
     'dviz-ts-order-workflow': [standard, approved],
     'dviz-ts-order-workflow-config': [configOk, configFailed],

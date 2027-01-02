@@ -148,7 +148,7 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects stepSemantics from StepConfig', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate-order')
     assert.ok(step, 'Should find validate-order step')
@@ -156,7 +156,7 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects custom subType labels', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const step = graph.nodes.find((n) => n.kind === 'step' && n.label === 'validate-order')
     assert.equal(step?.subType, 'OrderValidation')
@@ -216,7 +216,7 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects nestingType on parallel node', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
@@ -224,24 +224,24 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects completionConfig on parallel node', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const parallel = graph.nodes.find((n) => n.kind === 'parallel')
     assert.ok(parallel, 'Should find parallel node')
-    assert.equal(parallel.completionConfig, 'min successful: 1')
+    assert.equal(parallel.completionConfig, 'minSuccessful:1')
   })
 
   it('detects nestingType on map node', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const map = graph.nodes.find((n) => n.kind === 'map')
     assert.ok(map, 'Should find map node')
     assert.equal(map.nestingType, 'FLAT')
-    assert.equal(map.completionConfig, 'tolerated failure percentage: 100')
+    assert.equal(map.completionConfig, 'toleratedPct:100%')
   })
 
   it('detects tenantId on invoke node', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const invoke = graph.nodes.find((n) => n.kind === 'invoke' && n.target === 'tenant-fulfillment')
     assert.ok(invoke, 'Should find invoke node')
@@ -249,7 +249,7 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects nestingType on runInChildContext with isVirtual', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const child = graph.nodes.find((n) => n.kind === 'runInChildContext' && n.label === 'isolated-logic')
     assert.ok(child, 'Should find runInChildContext node')
@@ -257,7 +257,7 @@ describe('TypeScriptParser', () => {
   })
 
   it('detects nestingType on withRetry with virtualContext', () => {
-    const graph = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const graph = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
 
     const retry = graph.nodes.find((n) => n.kind === 'withRetry')
     assert.ok(retry, 'Should find withRetry node')
@@ -453,7 +453,7 @@ describe('TypeScriptParser parallel and map branches', () => {
   })
 
   it('reads an inline map callback from the config example', () => {
-    const config = parser.parseFile(resolve(examplesDir, 'order-workflow-config.ts'))
+    const config = parser.parseFile(resolve(fixturesDir, 'order-workflow-config-old.ts'))
     const configMap = config.nodes.find((n) => n.kind === 'map')
     assert.equal(configMap?.label, 'batch-process')
     assert.deepEqual(configMap?.branches?.[0].nodes.map((n) => n.label), ['process-?'])
@@ -542,8 +542,8 @@ describe('TypeScriptParser: SDK 3.x config objects', () => {
 
   it('should read nesting and threshold completion configs', () => {
     assert.equal(byKind('parallel')?.nestingType, 'FLAT')
-    assert.equal(byKind('parallel')?.completionConfig, 'min successful: 1')
-    assert.equal(byKind('map')?.completionConfig, 'tolerated failure percentage: 25, tolerated failure count: 2')
+    assert.equal(byKind('parallel')?.completionConfig, 'minSuccessful:1')
+    assert.equal(byKind('map')?.completionConfig, 'toleratedFailures:2 toleratedPct:25%')
   })
 
   it('should treat withRetry without a child context as FLAT', () => {
@@ -3699,3 +3699,20 @@ describe('TypeScriptParser finally drawn once and finally that ends the run (DV-
   })
 })
 
+
+describe('map branch name and completion text (DV-73, DV-74)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'map_branch_names.ts'))
+  const maps = graph.nodes.filter((node) => node.kind === 'map')
+
+  it('names the branch of a map after its first operation, inline or in a named function', () => {
+    assert.deepEqual(maps.map((map) => map.branches?.map((branch) => [branch.name, branch.dynamic])), [
+      [['reserve-inline', true]],
+      [['reserve-named', true]],
+      [['counted', true]],
+    ])
+  })
+
+  it('writes a threshold completion config like the other parsers', () => {
+    assert.equal(maps[2].completionConfig, 'minSuccessful:1 toleratedFailures:2 toleratedPct:10%')
+  })
+})
