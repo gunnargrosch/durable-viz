@@ -1,0 +1,33 @@
+{
+ "source": "deeheber_durable-function-weather-site",
+ "commit": "a62eab325ed2dd8cb4ed71cab5169a528ff85685",
+ "handlers": {
+  "src/functions/weather-workflow.ts": {
+   "nodes": [
+    "start:Start",
+    "step:get-site-status",
+    "step:get-weather",
+    "condition:line 74",
+    "step:mark-updating",
+    "step:update-site",
+    "step:invalidate-cf",
+    "step:update-ssm",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 74 > end:End [yes]",
+    "condition:line 74 > step:mark-updating [no]",
+    "start:Start > step:get-site-status",
+    "step:get-site-status > step:get-weather",
+    "step:get-weather > condition:line 74",
+    "step:invalidate-cf > step:update-ssm",
+    "step:mark-updating > step:update-site",
+    "step:update-site > step:invalidate-cf",
+    "step:update-ssm > end:End"
+   ]
+  },
+  "test/weather-workflow.test.ts": {
+   "error": "No withDurableExecution() call found in <file>"
+  }
+ }
+}

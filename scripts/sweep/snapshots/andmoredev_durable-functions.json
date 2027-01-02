@@ -1,0 +1,77 @@
+{
+ "source": "andmoredev_durable-functions",
+ "commit": "cd51d103364b954666efc219b1a840429cd589d5",
+ "handlers": {
+  "workflows/durable-function-example/index.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:processInputData",
+    "waitForCallback:wait-for-external-callback",
+    "wait:wait",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "parallelTask1",
+       "nodes": [
+        "step:parallelTask1"
+       ]
+      },
+      {
+       "branch": "parallelTask2",
+       "nodes": [
+        "step:parallelTask2"
+       ]
+      },
+      {
+       "branch": "parallelTask3",
+       "nodes": [
+        "step:parallelTask3"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:processItem-?"
+       ]
+      }
+     ]
+    },
+    "waitForCondition:waitForCondition",
+    "invoke:invoke-hello-world",
+    {
+     "node": "runInChildContext:isolated-operations",
+     "children": [
+      "step:processMetadata",
+      "step:validateConfiguration"
+     ]
+    },
+    "step:aggregateResults",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-hello-world > runInChildContext:isolated-operations",
+    "map:map > step:processItem-? [each item]",
+    "parallel:parallel > step:parallelTask1",
+    "parallel:parallel > step:parallelTask2",
+    "parallel:parallel > step:parallelTask3",
+    "runInChildContext:isolated-operations > step:aggregateResults",
+    "start:Start > step:processInputData",
+    "step:aggregateResults > end:End",
+    "step:parallelTask1 > map:map",
+    "step:parallelTask2 > map:map",
+    "step:parallelTask3 > map:map",
+    "step:processInputData > waitForCallback:wait-for-external-callback",
+    "step:processItem-? > waitForCondition:waitForCondition",
+    "wait:wait > parallel:parallel",
+    "waitForCallback:wait-for-external-callback > wait:wait",
+    "waitForCondition:waitForCondition > invoke:invoke-hello-world"
+   ]
+  }
+ }
+}

@@ -578,6 +578,8 @@ The `examples/` directory contains sample handlers for each language:
 | `ai.ts` | TypeScript | decider and llm steps |
 | `order-batch-loop.ts` | TypeScript | step, wait, waitForCallback, condition, loop |
 | `order_workflow_otel.ts` | TypeScript | step, waitForCallback, OTel plugin registration |
+| `try-blocks.ts` | TypeScript | step, try/catch drawn as a group with error edges |
+| `started-together.ts` | TypeScript | step, wait, runInChildContext started together and awaited one at a time |
 | `order_processor.py` | Python | step, wait, create_callback, invoke, condition |
 | `order_processor_with_retry.py` | Python | step, parallel, map, invoke, withRetry, config features |
 | `microvm.py` | Python | microvm, microvm_session, vm.invoke, wait |
@@ -585,21 +587,28 @@ The `examples/` directory contains sample handlers for each language:
 | `ai.py` | Python | decider and llm steps |
 | `order_batch_loop.py` | Python | step, wait, waitForCallback, condition, loop |
 | `order_processor_otel.py` | Python | step, waitForCallback, OTel plugin registration |
+| `try_blocks.py` | Python | step, try/except with typed and bare clauses |
 | `OrderProcessor.java` | Java | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderProcessorFutures.java` | Java | step, parallel, map, invoke, runInChildContext, withRetry, allOf, anyOf, config features |
 | `OrderBatchLoop.java` | Java | step, wait, waitForCallback, condition, loop |
 | `OrderProcessorOtel.java` | Java | step, wait, waitForCallback, OTel plugin registration |
+| `TryBlocks.java` | Java | step, try/catch with typed and bare clauses |
+| `StartedTogether.java` | Java | stepAsync, waitAsync, runInChildContextAsync started together |
 | `OrderWorkflow.cs` | C# | step, parallel, wait, waitForCallback, condition |
 | `OrderProcessor.cs` | C# | step, parallel, wait, invoke, waitForCallback, condition |
 | `OrderBatchLoop.cs` | C# | step, wait, waitForCallback, condition, loop |
+| `TryBlocks.cs` | C# | step, try/catch drawn as a group with error edges |
+| `StartedTogether.cs` | C# | step, wait, runInChildContext started together and awaited one at a time |
 | `order_workflow.rs` | Rust | step, parallel, wait, waitForCallback, condition, subtypes, maxConcurrency |
 | `order_workflow_config.rs` | Rust | step, invoke, map, runInChildContext, withRetry, waitForCondition, createCallback, race, config features |
 | `order_parallel_mixed.rs` | Rust | parallel_mixed with BranchSet, step, subtypes |
 | `order_batch_loop.rs` | Rust | step, wait, waitForCallback, condition, loop |
+| `started_together.rs` | Rust | step, wait, child context started with `.spawn()` and awaited one at a time |
 | `order_workflow.go` | Go | step, parallel, wait, waitForCallback, condition |
 | `order_workflow_config.go` | Go | step, invoke, map, runInChildContext, withRetry, waitForCondition, combinators, config features |
 | `order_parallel_mixed.go` | Go | ParallelMixed with NewTypedBranch, step, wait, waitForCallback, subtypes |
 | `order_batch_loop.go` | Go | step, wait, waitForCallback, condition, loop |
+| `started_together.go` | Go | StepAsync, WaitAsync, RunInChildContextAsync started together |
 
 ```shell
 npx durable-viz examples/order-workflow.ts --open
@@ -667,7 +676,7 @@ Build Mode:  [canvas] → cyToWorkflowGraph() → WorkflowGraph → generateCode
 - **Mermaid rendering.** Arrow routing for fan-in (multiple edges converging on one node) is controlled by Mermaid's layout engine. Complex workflows with many parallel branches may have overlapping edges.
 - **Loops.** Loop bodies written without braces, one-line bodies (`for x in y: step()`), and iteration through callbacks (`forEach`, `.map`, `for_each`, LINQ) are not detected as loops.
 - **Python/Java/C# parsers are regex-based.** They handle standard patterns well but may miss unusual formatting (e.g., method calls split across many lines with comments between arguments).
-- **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
+- **Deployed executions are matched by name.** An operation whose name is computed at runtime matches only when the diagram shows it with a `?`. Two unnamed operations of the same kind in one container are matched in order, which can be wrong when a branch skips one of them. Operations with the same name in different branches of a condition are matched to the first branch's, because the history can't tell them apart: give them different names if you want the run drawn on the right one. Conditions without durable calls in their branches leave no trace in the history, so both of their edges stay undimmed.
 - **MicroVM, AgentCore and AI support is TypeScript/JavaScript and Python only.** The diagram shows the user-level `microvm`, `microvmSession`, `agentcore`, `agentcoreSession`, `vm.invoke` and `session.invoke` operations. It does not expand the extensions' internal callback, launch, request, session or stop steps. The AgentCore and AI extensions are experimental in the SDKs. Recorded runs of both are test fixtures, but no MicroVM run was recorded.
 - **Handler defaults are read from the handler file.** durable-viz doesn't see a config built in another file, or kept in a variable defined outside the handler file. A step that sets its own retry strategy, or takes a config the parser can't read (a variable, a spread, a slice of options), gets no default. A Java file with several `DurableConfig.builder()` chains uses the last value of each setting for every step.
 - **A `throw` inside a try goes to End.** A guard such as `if (bad) throw ...` inside a `try` block is drawn as ending the run, not as going to the catch. A catch or try block that ends with a `return`, `throw`, `continue` or `break` after an `if` or loop with durable work isn't marked as ending there.
@@ -691,6 +700,8 @@ node packages/cli/dist/bin.cjs examples/order-workflow.ts --open
 ```
 
 Test the VS Code extension by pressing `F5` in the `packages/vscode` directory to launch the Extension Development Host.
+
+Before a release, run the sweep: `pnpm sweep` checks the build against recorded runs, real sample handlers and the last npm release. See [scripts/sweep/README.md](scripts/sweep/README.md).
 
 ## Changelog
 

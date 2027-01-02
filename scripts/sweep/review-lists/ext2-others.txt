@@ -1,0 +1,14 @@
+.sweep/sources/RDarrylR_lambda-durable-demo/src/loan_demo.py
+.sweep/sources/andmoredev_durable-functions/workflows/durable-function-example/index.mjs
+.sweep/sources/datapointchris_lambda-durable-functions/src/approval_gate/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/batch_scoring/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/flaky_api_sync/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/landing_zone/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/nested_payloads/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/nested_payloads/minimal_handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/order_saga/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/src/pipeline_chain/handler.py
+.sweep/sources/datapointchris_lambda-durable-functions/tests/test_minimal_payloads.py
+.sweep/sources/deeheber_durable-function-weather-site/src/functions/weather-workflow.ts
+.sweep/sources/singledigit_durable-function-video-scanner/src/scanner/index.ts
+.sweep/sources/singledigit_durable-serverlesspresso/src/coffee-orders/index.ts

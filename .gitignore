@@ -24,3 +24,6 @@ recording/typescript/src/
 recording/template-extensions.yaml
 recording/python/.deps-extensions/
 recording/agentcore/.build/
+
+# Sweep: cloned sources, downloaded releases and panel output (see scripts/sweep/README.md)
+.sweep/

@@ -1,0 +1,644 @@
+{
+ "source": "TrickSumo_DurableLambdaCourse",
+ "commit": "5755746406720066b5ee7d88c6a44839bedb137b",
+ "handlers": {
+  "01. First durable function/branching/index.mjs": {
+   "nodes": [
+    "start:Start",
+    "condition:line 17",
+    "condition:line 22",
+    "step:analyze-text",
+    "condition:line 27",
+    "step:analyze-image",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 17 > condition:line 22 [no]",
+    "condition:line 17 > end:End [yes]",
+    "condition:line 22 > condition:line 27 [no]",
+    "condition:line 22 > step:analyze-text [yes]",
+    "condition:line 27 > end:End [no]",
+    "condition:line 27 > step:analyze-image [yes]",
+    "start:Start > condition:line 17",
+    "step:analyze-image > end:End",
+    "step:analyze-text > end:End"
+   ]
+  },
+  "01. First durable function/index.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:Step #0",
+    "step:Step #1",
+    "wait:wait",
+    "step:Step #2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:Step #0",
+    "step:Step #0 > step:Step #1",
+    "step:Step #1 > wait:wait",
+    "step:Step #2 > end:End",
+    "wait:wait > step:Step #2"
+   ]
+  },
+  "02. Wait Operations/a waitForCondition/waitForCondition simple example.mjs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait-for-job",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait-for-job",
+    "waitForCondition:wait-for-job > end:End"
+   ]
+  },
+  "02. Wait Operations/a waitForCondition/waitForCondition waitStrategy helper.mjs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait-for-job",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait-for-job",
+    "waitForCondition:wait-for-job > end:End"
+   ]
+  },
+  "02. Wait Operations/a waitForCondition/waitForCondition with AWS Polly.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:start-polly-synnthesis",
+    "waitForCondition:wait-for-job",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:start-polly-synnthesis",
+    "step:start-polly-synnthesis > waitForCondition:wait-for-job",
+    "waitForCondition:wait-for-job > end:End"
+   ]
+  },
+  "02. Wait Operations/a waitForCondition/waitForCondition with AWS SSM.mjs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "02. Wait Operations/b callback/1. callback simple.mjs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > end:End",
+    "start:Start > createCallback:approval"
+   ]
+  },
+  "02. Wait Operations/b callback/2. waitForCallback.mjs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "02. Wait Operations/b callback/3. Project1 - Human in the loop/durableLambda.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:llm-analysis",
+    "waitForCallback:human-approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:llm-analysis",
+    "step:llm-analysis > waitForCallback:human-approval",
+    "waitForCallback:human-approval > end:End"
+   ]
+  },
+  "02. Wait Operations/c invoke/durableInvoker.mjs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke-another-lambda",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-another-lambda > end:End",
+    "start:Start > invoke:invoke-another-lambda"
+   ]
+  },
+  "03. Concurent Operations/a parallel simple.mjs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:check-services",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:check-inventory"
+       ]
+      },
+      {
+       "branch": "check-payment",
+       "nodes": [
+        "step:check-payment"
+       ]
+      },
+      {
+       "branch": "check-shipping",
+       "nodes": [
+        "step:check-shipping"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:check-services > step:check-inventory",
+    "parallel:check-services > step:check-payment",
+    "parallel:check-services > step:check-shipping",
+    "start:Start > parallel:check-services",
+    "step:check-inventory > end:End",
+    "step:check-payment > end:End",
+    "step:check-shipping > end:End"
+   ]
+  },
+  "03. Concurent Operations/b parallel.mjs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:check-services",
+     "branches": [
+      {
+       "branch": "checkInventory",
+       "nodes": [
+        "step:check-inventory"
+       ]
+      },
+      {
+       "branch": "checkPayment",
+       "nodes": [
+        "step:check-payment"
+       ]
+      },
+      {
+       "branch": "checkShipping",
+       "nodes": [
+        "step:check-shipping"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:check-services > step:check-inventory [checkInventory]",
+    "parallel:check-services > step:check-payment [checkPayment]",
+    "parallel:check-services > step:check-shipping [checkShipping]",
+    "start:Start > parallel:check-services",
+    "step:check-inventory > end:End",
+    "step:check-payment > end:End",
+    "step:check-shipping > end:End"
+   ]
+  },
+  "03. Concurent Operations/c map.mjs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:fulfill-orders",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:fulfill-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:fulfill-orders > step:fulfill-? [each item]",
+    "start:Start > map:fulfill-orders",
+    "step:fulfill-? > end:End"
+   ]
+  },
+  "03. Concurent Operations/d Project2 - Document Processing Workflow/durableLambda/index.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:start-textract",
+    "waitForCondition:poll-textract",
+    "step:get-results",
+    {
+     "node": "parallel:validate",
+     "branches": [
+      {
+       "branch": "policy-check",
+       "nodes": [
+        "step:policy-check"
+       ]
+      },
+      {
+       "branch": "budget-check",
+       "nodes": [
+        "step:budget-check"
+       ]
+      },
+      {
+       "branch": "duplicate-check",
+       "nodes": [
+        "step:duplicate-check"
+       ]
+      }
+     ]
+    },
+    "condition:line 96",
+    "try:try",
+    "waitForCallback:manager-approval",
+    "step:finalize",
+    "step:finalize",
+    "step:finalize",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 96 > step:finalize [no]",
+    "condition:line 96 > try:try [yes]",
+    "parallel:validate > step:budget-check",
+    "parallel:validate > step:duplicate-check",
+    "parallel:validate > step:policy-check",
+    "start:Start > step:start-textract",
+    "step:budget-check > condition:line 96",
+    "step:duplicate-check > condition:line 96",
+    "step:finalize > end:End",
+    "step:finalize > end:End",
+    "step:finalize > end:End",
+    "step:get-results > parallel:validate",
+    "step:policy-check > condition:line 96",
+    "step:start-textract > waitForCondition:poll-textract",
+    "try:try > step:finalize [error]",
+    "try:try > waitForCallback:manager-approval",
+    "waitForCallback:manager-approval > step:finalize",
+    "waitForCondition:poll-textract > step:get-results"
+   ]
+  },
+  "04. Child Context/childCtx.mjs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:process-order",
+     "children": [
+      "step:validate",
+      "step:charge"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:process-order > end:End",
+    "start:Start > runInChildContext:process-order"
+   ]
+  },
+  "05. Errors and Retries/a error.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:validate",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate",
+    "step:validate > end:End"
+   ]
+  },
+  "05. Errors and Retries/b retry.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:call-external-api",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:call-external-api",
+    "step:call-external-api > end:End"
+   ]
+  },
+  "05. Errors and Retries/c custom retry strategy.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:call-external-api",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:call-external-api",
+    "step:call-external-api > end:End"
+   ]
+  },
+  "05. Errors and Retries/d semantics.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:Durable Step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:Durable Step",
+    "step:Durable Step > end:End"
+   ]
+  },
+  "06. SerDes/a without serdes.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-order",
+    "step:fetch-order > end:End"
+   ]
+  },
+  "06. SerDes/b default like serdes.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-order",
+    "step:fetch-order > end:End"
+   ]
+  },
+  "06. SerDes/c serdes example.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-order",
+    "step:fetch-order > end:End"
+   ]
+  },
+  "06. SerDes/d serdes using createClassSerdes.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-order",
+    "step:fetch-order > end:End"
+   ]
+  },
+  "06. SerDes/e serdes use case.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:generate-report",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate-report",
+    "step:generate-report > end:End"
+   ]
+  },
+  "07. Saga Pattern/saga pattern simple.mjs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve-inventory",
+    "step:charge-payment",
+    "step:create-shipment",
+    "loop:line 44",
+    "try:try",
+    "step:comp.name",
+    "end:End"
+   ],
+   "edges": [
+    "loop:line 44 > end:End [done]",
+    "loop:line 44 > try:try",
+    "start:Start > try:try",
+    "step:charge-payment > step:create-shipment",
+    "step:comp.name > loop:line 44 [next] ~back",
+    "step:create-shipment > end:End",
+    "step:reserve-inventory > step:charge-payment",
+    "try:try > loop:line 44 [error]",
+    "try:try > loop:line 44 [error] ~back",
+    "try:try > step:comp.name",
+    "try:try > step:reserve-inventory"
+   ]
+  },
+  "07. Saga Pattern/saga pattern.mjs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:validate-order",
+    "step:reserve-inventory",
+    "step:payment-idempotency-key",
+    "step:charge-payment",
+    "step:create-shipment",
+    "step:send-confirmation",
+    "loop:line 269",
+    "try:try",
+    "step:comp.name",
+    "end:End"
+   ],
+   "edges": [
+    "loop:line 269 > end:End [done]",
+    "loop:line 269 > try:try",
+    "start:Start > try:try",
+    "step:charge-payment > step:create-shipment",
+    "step:comp.name > loop:line 269 [next] ~back",
+    "step:create-shipment > step:send-confirmation",
+    "step:payment-idempotency-key > step:charge-payment",
+    "step:reserve-inventory > step:payment-idempotency-key",
+    "step:send-confirmation > end:End",
+    "step:validate-order > step:reserve-inventory",
+    "try:try > loop:line 269 [error]",
+    "try:try > loop:line 269 [error] ~back",
+    "try:try > step:comp.name",
+    "try:try > step:validate-order"
+   ]
+  },
+  "08. Project3 - QuantaSneaks Project/durableLambda/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:llm-analysis",
+    "try:try",
+    "waitForCallback:payment",
+    "waitForCallback:admin-approval",
+    "step:ship-order",
+    "step:send-confirmation",
+    "loop:line 53",
+    "step:comp.name",
+    "step:compensate",
+    "end:End"
+   ],
+   "edges": [
+    "loop:line 53 > step:comp.name",
+    "loop:line 53 > step:compensate [done]",
+    "start:Start > step:llm-analysis",
+    "step:comp.name > loop:line 53 [next] ~back",
+    "step:compensate > end:End",
+    "step:llm-analysis > try:try",
+    "step:send-confirmation > end:End",
+    "step:ship-order > step:send-confirmation",
+    "try:try > loop:line 53 [error]",
+    "try:try > waitForCallback:payment",
+    "waitForCallback:admin-approval > step:ship-order",
+    "waitForCallback:payment > waitForCallback:admin-approval"
+   ]
+  },
+  "09. Observability/index.mjs": {
+   "nodes": [
+    "start:Start",
+    "step:process",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process",
+    "step:process > end:End"
+   ]
+  },
+  "10. Testing/a first test case/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step1",
+    "step:step1 > end:End"
+   ]
+  },
+  "10. Testing/b pass payload/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step1",
+    "step:step1 > end:End"
+   ]
+  },
+  "10. Testing/c skip time/index.js": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step1 > end:End",
+    "wait:wait > step:step1"
+   ]
+  },
+  "10. Testing/d operation details assertion/index.js": {
+   "nodes": [
+    "start:Start",
+    "wait:wait: wait1",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait: wait1",
+    "step:step1 > end:End",
+    "wait:wait: wait1 > step:step1"
+   ]
+  },
+  "10. Testing/e callback assertion/index.js": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step1",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step1 > waitForCallback:approval",
+    "wait:wait > step:step1",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "10. Testing/f cloud runner/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step1",
+    "step:step1 > end:End"
+   ]
+  },
+  "10. Testing/g QuantaSneaks Test Cases/index.js": {
+   "nodes": [
+    "start:Start",
+    "step:llm-analysis",
+    "try:try",
+    "waitForCallback:payment",
+    "waitForCallback:admin-approval",
+    "step:ship-order",
+    "step:send-confirmation",
+    "loop:line 55",
+    "step:comp.name",
+    "step:compensate",
+    "end:End"
+   ],
+   "edges": [
+    "loop:line 55 > step:comp.name",
+    "loop:line 55 > step:compensate [done]",
+    "start:Start > step:llm-analysis",
+    "step:comp.name > loop:line 55 [next] ~back",
+    "step:compensate > end:End",
+    "step:llm-analysis > try:try",
+    "step:send-confirmation > end:End",
+    "step:ship-order > step:send-confirmation",
+    "try:try > loop:line 55 [error]",
+    "try:try > waitForCallback:payment",
+    "waitForCallback:admin-approval > step:ship-order",
+    "waitForCallback:payment > waitForCallback:admin-approval"
+   ]
+  },
+  "11. Let's Go Production Ready/c typescript bundling support/lambda/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:Step #0",
+    "step:Step #1",
+    "wait:wait",
+    "step:Step #2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:Step #0",
+    "step:Step #0 > step:Step #1",
+    "step:Step #1 > wait:wait",
+    "step:Step #2 > end:End",
+    "wait:wait > step:Step #2"
+   ]
+  },
+  "11. Let's Go Production Ready/d lint/index.ts": {
+   "nodes": [
+    "start:Start",
+    "step:Step #0",
+    "step:Step #1",
+    "wait:wait",
+    "step:Step #2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:Step #0",
+    "step:Step #0 > step:Step #1",
+    "step:Step #1 > wait:wait",
+    "step:Step #2 > end:End",
+    "wait:wait > step:Step #2"
+   ]
+  }
+ }
+}

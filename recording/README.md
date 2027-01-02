@@ -33,7 +33,7 @@ AWS_PROFILE=<profile> AWS_REGION=<region> node recording/record.ts
 
 The cases for each example are in `examples.ts`. A case sets the input and how to answer callbacks. The choices are approve, reject, fail, or a custom result for handlers that expect another shape.
 
-`extra/step-retries.ts` is a recording-only handler with steps that retry and fail, which none of the examples do.
+`extra/step-retries.ts` is a recording-only handler with steps that retry and fail, which none of the examples do. The other files in `extra/` are recording-only handlers too: combinators with failing members, and `DotnetReplay.cs`, which shows where the .NET SDK throws a failed operation's error after the function suspends.
 
 ## Record the extensions
 

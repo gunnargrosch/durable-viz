@@ -1,0 +1,22 @@
+{
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:10/durable-execution/order-1003/6293beb0-7048-324c-ad78-6d44904729a1",
+    "DurableExecutionName": "order-1003",
+    "FunctionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:10",
+    "InputPayload": "{\"orderId\":\"1003\",\"items\":[\"headphones\"],\"total\":249,\"paymentMethod\":\"pm_card_declined\"}",
+    "Error": {
+        "ErrorMessage": "Card declined",
+        "ErrorType": "ChildContextError"
+    },
+    "StartTimestamp": "2027-01-01T22:45:10.208000+01:00",
+    "Status": "FAILED",
+    "EndTimestamp": "2027-01-01T22:45:10.525000+01:00",
+    "Version": "10",
+    "TraceHeader": {
+        "XAmznTraceId": "Root=1-6b381e66-1fc575a902ad816d280c2987;Parent=610a0cae772f57bd;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+        "RetentionPeriodInDays": 7,
+        "ExecutionTimeout": 86400
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:10/durable-execution/order-1002/975c137e-b1fc-392f-8201-969dece7fa8c",
+    "DurableExecutionName": "order-1002",
+    "FunctionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:10",
+    "InputPayload": "{\"orderId\":\"1002\",\"items\":[\"office-chair\",\"desk-lamp\"],\"total\":7200,\"paymentMethod\":\"pm_card_visa\"}",
+    "StartTimestamp": "2027-01-01T22:45:06.653000+01:00",
+    "Status": "RUNNING",
+    "Version": "10",
+    "TraceHeader": {
+        "XAmznTraceId": "Root=1-6b381e62-3f03d40519a1b17764c24857;Parent=6cd2ece44c14a4a5;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+        "RetentionPeriodInDays": 7,
+        "ExecutionTimeout": 86400
+    },
+    "ExpectedExecutionTimeoutTimestamp": "2027-01-02T22:45:06.653000+01:00"
+}

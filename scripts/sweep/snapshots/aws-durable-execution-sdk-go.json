@@ -1,0 +1,6516 @@
+{
+ "source": "aws-durable-execution-sdk-go",
+ "commit": "164b19f0265ab45eb064d51a359b596a4a3b13bf",
+ "handlers": {
+  "conformance-telemetry/telemetry_1_success/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:increment",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:increment",
+    "step:increment > end:End"
+   ]
+  },
+  "conformance-telemetry/telemetry_2_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:charge",
+    "step:charge > end:End"
+   ]
+  },
+  "conformance-telemetry/telemetry_3_result_select/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-user",
+    "step:fetch-user > end:End"
+   ]
+  },
+  "conformance-telemetry/telemetry_4_full_tree_map/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:greet-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process-items > step:greet-? [each item]",
+    "start:Start > map:process-items",
+    "step:greet-? > end:End"
+   ]
+  },
+  "conformance/callback/callback_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_heartbeat_success/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_heartbeat_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_replay_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_replay_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_replay_with_wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_serdes_happy/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_serdes_numeric/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_step_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > step:notify-external",
+    "start:Start > createCallback:name",
+    "step:notify-external > end:End"
+   ]
+  },
+  "conformance/callback/callback_step_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > step:notify-external",
+    "start:Start > createCallback:name",
+    "step:notify-external > end:End"
+   ]
+  },
+  "conformance/callback/callback_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_two_parallel/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:createCallback",
+    "createCallback:createCallback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:createCallback > createCallback:createCallback",
+    "createCallback:createCallback > end:End",
+    "start:Start > createCallback:createCallback"
+   ]
+  },
+  "conformance/callback/callback_two_parallel_reverse/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:createCallback",
+    "createCallback:createCallback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:createCallback > createCallback:createCallback",
+    "createCallback:createCallback > end:End",
+    "start:Start > createCallback:createCallback"
+   ]
+  },
+  "conformance/callback/callback_two_sequential/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:createCallback",
+    "createCallback:createCallback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:createCallback > createCallback:createCallback",
+    "createCallback:createCallback > end:End",
+    "start:Start > createCallback:createCallback"
+   ]
+  },
+  "conformance/callback/callback_wait_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_wait_success/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_wait_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > end:End",
+    "start:Start > createCallback:approval"
+   ]
+  },
+  "conformance/child/child_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > end:End",
+    "start:Start > runInChildContext:runInChildContext"
+   ]
+  },
+  "conformance/child/child_custom_serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-child > end:End",
+    "start:Start > runInChildContext:serdes-child"
+   ]
+  },
+  "conformance/child/child_error/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:failing-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:failing-child > end:End",
+    "start:Start > runInChildContext:failing-child"
+   ]
+  },
+  "conformance/child/child_error_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "step:step"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > step:step",
+    "start:Start > runInChildContext:runInChildContext",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/child/child_error_no_step/main.go": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:direct-error",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:direct-error > end:End",
+    "start:Start > runInChildContext:direct-error"
+   ]
+  },
+  "conformance/child/child_interrupted/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > end:End",
+    "start:Start > runInChildContext:runInChildContext"
+   ]
+  },
+  "conformance/child/child_large_payload/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > wait:wait",
+    "start:Start > runInChildContext:large-data-processor",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_multiple_steps/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:multi-step",
+     "children": [
+      "step:step",
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:multi-step > end:End",
+    "start:Start > runInChildContext:multi-step"
+   ]
+  },
+  "conformance/child/child_nested/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer",
+     "children": [
+      "step:step",
+      {
+       "node": "runInChildContext:inner",
+       "children": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer > end:End",
+    "start:Start > runInChildContext:outer"
+   ]
+  },
+  "conformance/child/child_null_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:null-child",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:null-child > end:End",
+    "start:Start > runInChildContext:null-child"
+   ]
+  },
+  "conformance/child/child_print_only/main.go": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:print-child",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:print-child > wait:wait",
+    "start:Start > runInChildContext:print-child",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_replay/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > wait:wait",
+    "start:Start > runInChildContext:runInChildContext",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:retry-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:retry-child > end:End",
+    "start:Start > runInChildContext:retry-child"
+   ]
+  },
+  "conformance/child/child_retry_exhaustion/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:exhaust-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:exhaust-child > end:End",
+    "start:Start > runInChildContext:exhaust-child"
+   ]
+  },
+  "conformance/child/child_step_and_wait/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:mixed-ops",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:mixed-ops > end:End",
+    "start:Start > runInChildContext:mixed-ops"
+   ]
+  },
+  "conformance/child/child_step_wait_after/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:step-wait-child",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:step-wait-child > step:step",
+    "start:Start > runInChildContext:step-wait-child",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_wait_replay/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wait-child",
+     "children": [
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wait-child > step:step",
+    "start:Start > runInChildContext:wait-child",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/child/child_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:event.Name",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:event.Name > end:End",
+    "start:Start > runInChildContext:event.Name"
+   ]
+  },
+  "conformance/invoke/invoke_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_complex_object/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_custom_payload_serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_custom_result_serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_in_child_context/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "invoke:invoke"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > end:End",
+    "start:Start > runInChildContext:runInChildContext"
+   ]
+  },
+  "conformance/invoke/invoke_large_payload/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_multiple_sequential/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "invoke:invoke > invoke:invoke",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_null_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_replay_rethrows/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_replay_skips/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_target_fails/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_target_fails_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_then_step/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > step:step",
+    "start:Start > invoke:invoke",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_timeout_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:event.Name",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:event.Name > end:End",
+    "start:Start > invoke:event.Name"
+   ]
+  },
+  "conformance/invoke/invoke_with_tenant_id/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/step_then_invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > step:step",
+    "step:step > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/target_echo/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/target_echo_tenant/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/target_error/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/target_slow/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > step:step [each item]",
+    "start:Start > map:map",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/map/map_concurrent/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:concurrent",
+    "end:End"
+   ],
+   "edges": [
+    "map:concurrent > end:End",
+    "start:Start > map:concurrent"
+   ]
+  },
+  "conformance/map/map_custom_serde/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:serdes",
+    "end:End"
+   ],
+   "edges": [
+    "map:serdes > end:End",
+    "start:Start > map:serdes"
+   ]
+  },
+  "conformance/map/map_empty/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:empty",
+    "end:End"
+   ],
+   "edges": [
+    "map:empty > end:End",
+    "start:Start > map:empty"
+   ]
+  },
+  "conformance/map/map_fail_fast/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:failfast",
+    "end:End"
+   ],
+   "edges": [
+    "map:failfast > end:End",
+    "start:Start > map:failfast"
+   ]
+  },
+  "conformance/map/map_fail_then_wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:fail-then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:fail-then-wait > wait:wait",
+    "start:Start > map:fail-then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_flat/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:flat",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:flat > step:step [each item]",
+    "start:Start > map:flat",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/map/map_item_index/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:indexed",
+    "end:End"
+   ],
+   "edges": [
+    "map:indexed > end:End",
+    "start:Start > map:indexed"
+   ]
+  },
+  "conformance/map/map_item_namer/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:named-items",
+    "end:End"
+   ],
+   "edges": [
+    "map:named-items > end:End",
+    "start:Start > map:named-items"
+   ]
+  },
+  "conformance/map/map_items_only/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:map",
+    "end:End"
+   ],
+   "edges": [
+    "map:map > end:End",
+    "start:Start > map:map"
+   ]
+  },
+  "conformance/map/map_large_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:large",
+    "end:End"
+   ],
+   "edges": [
+    "map:large > end:End",
+    "start:Start > map:large"
+   ]
+  },
+  "conformance/map/map_min_successful/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:min-successful",
+    "end:End"
+   ],
+   "edges": [
+    "map:min-successful > end:End",
+    "start:Start > map:min-successful"
+   ]
+  },
+  "conformance/map/map_op_serde/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde > end:End",
+    "start:Start > map:op-serde"
+   ]
+  },
+  "conformance/map/map_op_serde_replay/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde-replay",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde-replay > wait:wait",
+    "start:Start > map:op-serde-replay",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_suspend_iteration/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:suspend",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "condition:index == 0",
+        "step:step",
+        "wait:wait",
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:index == 0 > step:step [yes]",
+    "condition:index == 0 > wait:wait [no]",
+    "map:suspend > condition:index == 0 [each item]",
+    "start:Start > map:suspend",
+    "step:step > end:End",
+    "step:step > wait:wait",
+    "wait:wait > step:step"
+   ]
+  },
+  "conformance/map/map_then_wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:then-wait > wait:wait",
+    "start:Start > map:then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_throw_if_error/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:throwing",
+    "end:End"
+   ],
+   "edges": [
+    "map:throwing > end:End",
+    "start:Start > map:throwing"
+   ]
+  },
+  "conformance/map/map_tolerated_exceeded/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-exceeded",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-exceeded > end:End",
+    "start:Start > map:tolerated-exceeded"
+   ]
+  },
+  "conformance/map/map_tolerated_pct/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-pct",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-pct > end:End",
+    "start:Start > map:tolerated-pct"
+   ]
+  },
+  "conformance/map/map_tolerated_within/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated > end:End",
+    "start:Start > map:tolerated"
+   ]
+  },
+  "conformance/parallel/parallel_accessors/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:accessors",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:accessors > step:branch",
+    "parallel:accessors > step:branch",
+    "parallel:accessors > step:branch",
+    "start:Start > parallel:accessors",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_all_fail/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:all-fail",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:all-fail > step:branch",
+    "parallel:all-fail > step:branch",
+    "parallel:all-fail > step:branch",
+    "start:Start > parallel:all-fail",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_bad_concurrency/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:bad-concurrency",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:bad-concurrency > step:branch",
+    "parallel:bad-concurrency > step:branch",
+    "start:Start > parallel:bad-concurrency",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:step [branch]",
+    "parallel:parallel > step:step [branch]",
+    "start:Start > parallel:parallel",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_branches_only/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:branch",
+    "parallel:parallel > step:branch",
+    "start:Start > parallel:parallel",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_combined_config/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:combined",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:combined > step:branch",
+    "parallel:combined > step:branch",
+    "parallel:combined > step:branch",
+    "parallel:combined > step:branch",
+    "start:Start > parallel:combined",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_concurrent/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:concurrent",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:concurrent > step:branch",
+    "parallel:concurrent > step:branch",
+    "parallel:concurrent > step:branch",
+    "start:Start > parallel:concurrent",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_custom_serde/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:serde",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:serde > step:branch",
+    "parallel:serde > step:branch",
+    "start:Start > parallel:serde",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_empty/main.go": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty > end:End",
+    "start:Start > parallel:empty"
+   ]
+  },
+  "conformance/parallel/parallel_fail_fast/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failfast",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failfast > step:branch",
+    "parallel:failfast > step:branch",
+    "parallel:failfast > step:branch",
+    "start:Start > parallel:failfast",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_flat/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:flat",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:flat > step:step [branch]",
+    "parallel:flat > step:step [branch]",
+    "start:Start > parallel:flat",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_heterogeneous/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:hetero",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:hetero > step:branch",
+    "parallel:hetero > step:branch",
+    "parallel:hetero > step:branch",
+    "start:Start > parallel:hetero",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_min_not_reached/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-not-reached",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-not-reached > step:branch",
+    "parallel:min-not-reached > step:branch",
+    "parallel:min-not-reached > step:branch",
+    "start:Start > parallel:min-not-reached",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_min_successful/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-successful",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-successful > step:branch",
+    "parallel:min-successful > step:branch",
+    "parallel:min-successful > step:branch",
+    "parallel:min-successful > step:branch",
+    "start:Start > parallel:min-successful",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_named_branches/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:named",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:named > step:first",
+    "parallel:named > step:second",
+    "start:Start > parallel:named",
+    "step:first > end:End",
+    "step:second > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_nested/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:outer",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        {
+         "node": "parallel:inner",
+         "branches": [
+          {
+           "branch": "branch",
+           "nodes": [
+            "step:step"
+           ]
+          },
+          {
+           "branch": "branch",
+           "nodes": [
+            "step:step"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:inner > step:step [branch]",
+    "parallel:inner > step:step [branch]",
+    "parallel:outer > parallel:inner [branch]",
+    "start:Start > parallel:outer",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_pct_boundary/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:pct-boundary",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:pct-boundary > step:branch",
+    "parallel:pct-boundary > step:branch",
+    "parallel:pct-boundary > step:branch",
+    "parallel:pct-boundary > step:branch",
+    "start:Start > parallel:pct-boundary",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_replay_skips_succeeded/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:replay",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "wait:wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:replay > step:step [branch]",
+    "parallel:replay > wait:wait [branch]",
+    "start:Start > parallel:replay",
+    "step:step > end:End",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_throw_if_error/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:throwing",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:throwing > step:branch",
+    "parallel:throwing > step:branch",
+    "start:Start > parallel:throwing",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_exceeded/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-exceeded",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-exceeded > step:branch",
+    "parallel:tolerated-exceeded > step:branch",
+    "parallel:tolerated-exceeded > step:branch",
+    "start:Start > parallel:tolerated-exceeded",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_pct/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-pct",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-pct > step:branch",
+    "parallel:tolerated-pct > step:branch",
+    "parallel:tolerated-pct > step:branch",
+    "parallel:tolerated-pct > step:branch",
+    "start:Start > parallel:tolerated-pct",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_within/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated > step:branch",
+    "parallel:tolerated > step:branch",
+    "parallel:tolerated > step:branch",
+    "start:Start > parallel:tolerated",
+    "step:branch > end:End",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_attempt_hooks_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_attempt_info_shape/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:flaky",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky",
+    "step:flaky > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_error_isolation/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_external_update_on_invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_faulty_and_healthy/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_first_invocation_flag/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_invocation_lifecycle/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_multiple_plugins/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_nested_parent_linkage/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:runInChildContext",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:runInChildContext > end:End",
+    "start:Start > runInChildContext:runInChildContext"
+   ]
+  },
+  "conformance/plugin/plugin_operation_change/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_operation_change_shape/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_operation_info_shape/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_operation_lifecycle/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_parallel_branch_hooks/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:branch",
+    "parallel:parallel > step:branch",
+    "start:Start > parallel:parallel",
+    "step:branch > end:End",
+    "step:branch > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_replay_flags/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/plugin/plugin_retry_exhaustion/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_suspension_invocation_end/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_terminal_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_terminal_payloads/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/plugin/plugin_wait_operation_hooks/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_wait_replay_flag/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:waits",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "wait:short"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "wait:long"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:waits > wait:long [branch]",
+    "parallel:waits > wait:short [branch]",
+    "start:Start > parallel:waits",
+    "wait:long > end:End",
+    "wait:short > end:End"
+   ]
+  },
+  "conformance/step/step_and_wait_replay/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_at_most_once_no_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_flaky_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_flaky_step",
+    "step:at_most_once_flaky_step > end:End"
+   ]
+  },
+  "conformance/step/step_at_most_once_with_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_complex_object/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_custom_serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_default_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_error_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "condition:!errors.As(err, &stepErr)",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &stepErr) > end:End [yes]",
+    "condition:!errors.As(err, &stepErr) > step:step [no]",
+    "start:Start > step:step",
+    "step:step > condition:!errors.As(err, &stepErr)",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_logging/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_nested/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/step/step_null_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_replay_rethrows_failed/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "condition:!errors.As(err, &stepErr)",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &stepErr) > end:End [yes]",
+    "condition:!errors.As(err, &stepErr) > wait:wait [no]",
+    "start:Start > step:step",
+    "step:step > condition:!errors.As(err, &stepErr)",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_replay_skips_succeeded/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_retry_custom_config/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_exhaustion/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_non_retryable/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_specific_exception/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_with_error/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:custom_step_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:custom_step_name",
+    "step:custom_step_name > end:End"
+   ]
+  },
+  "conformance/step/step_with_retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/wait/wait_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_duration_units/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_long_duration/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_multiple_sequential/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "conformance/wait/wait_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:custom_wait_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:custom_wait_name",
+    "wait:custom_wait_name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_anonymous/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:waitForCallback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:waitForCallback",
+    "waitForCallback:waitForCallback > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_empty_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_explicit_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_external_failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_failure_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_heartbeat_then_success/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_heartbeat_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_in_child_context/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wrapper",
+     "children": [
+      "waitForCallback:name"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wrapper > end:End",
+    "start:Start > runInChildContext:wrapper"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_json_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_mixed_ops/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step > waitForCallback:name",
+    "wait:wait > step:step",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_submitter_retry_exhaustion/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_timeout_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wait_for_callback_two_sequential/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:first",
+    "waitForCallback:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:first",
+    "waitForCallback:first > waitForCallback:second",
+    "waitForCallback:second > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_basic_poll/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_check_throws/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_check_throws_caught/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_complex_object/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_custom_initial_state/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_custom_serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_fixed_delay/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_immediate_stop/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_max_attempts/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_multiple_sequential/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End",
+    "waitForCondition:waitForCondition > waitForCondition:waitForCondition"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_null_result/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "waitForCondition:waitForCondition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_then_step/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:waitForCondition",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:waitForCondition",
+    "step:step > end:End",
+    "waitForCondition:waitForCondition > step:step"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_with_name/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:poll-status",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:poll-status",
+    "waitForCondition:poll-status > end:End"
+   ]
+  },
+  "durable/awaited_finished_replay_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/awaited_finished_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/checkpoint_classification_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/checkpoint_retry_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/durabletest/error_details_internal_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/durabletest/functions.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/durabletest/runner.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/durabletest/wire_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/error_names_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/json_html_escape_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/payload_size_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/plugin.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/serdes.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/serdes_failure_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/start_wait_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/step_at_least_once_async_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "durable/token_less_checkpoint_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "examples/attempt-fallback/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i, supplier := range suppliers",
+    "step:name",
+    "condition:err != nil",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > loop:loop: i, supplier := range suppliers [no] ~back",
+    "condition:err != nil > loop:loop: i, supplier := range suppliers [yes] ~back",
+    "loop:loop: i, supplier := range suppliers > end:End [done]",
+    "loop:loop: i, supplier := range suppliers > step:name",
+    "start:Start > loop:loop: i, supplier := range suppliers",
+    "step:name > condition:err != nil"
+   ]
+  },
+  "examples/block-example/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:parent-block",
+     "children": [
+      "step:nested-step",
+      {
+       "node": "runInChildContext:nested-block",
+       "children": [
+        "wait:wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:parent-block > end:End",
+    "start:Start > runInChildContext:parent-block"
+   ]
+  },
+  "examples/chained-invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: _, stage := range stages",
+    "invoke:chain-?",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:chain-? > loop:loop: _, stage := range stages [next] ~back",
+    "loop:loop: _, stage := range stages > end:End [done]",
+    "loop:loop: _, stage := range stages > invoke:chain-?",
+    "start:Start > loop:loop: _, stage := range stages"
+   ]
+  },
+  "examples/child-context-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child > end:End",
+    "start:Start > runInChildContext:child"
+   ]
+  },
+  "examples/child-context-checkpoint-size-limit/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i := 0; i < iterations; i++",
+    "runInChildContext:name",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i := 0; i < iterations; i++ > end:End [done]",
+    "loop:loop: i := 0; i < iterations; i++ > runInChildContext:name",
+    "runInChildContext:name > loop:loop: i := 0; i < iterations; i++ [next] ~back",
+    "start:Start > loop:loop: i := 0; i < iterations; i++"
+   ]
+  },
+  "examples/child-context-error-data-propagation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer-child",
+     "children": [
+      {
+       "node": "runInChildContext:inner-child",
+       "children": [
+        "step:throw-with-error-data"
+       ]
+      }
+     ]
+    },
+    "condition:err == nil",
+    "condition:!errors.As(err, &opErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &opErr) > end:End [no]",
+    "condition:!errors.As(err, &opErr) > end:End [yes]",
+    "condition:err == nil > condition:!errors.As(err, &opErr) [no]",
+    "condition:err == nil > end:End [yes]",
+    "runInChildContext:outer-child > condition:err == nil",
+    "start:Start > runInChildContext:outer-child"
+   ]
+  },
+  "examples/child-context-error-mapper/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:payment",
+     "children": [
+      "step:charge-card"
+     ]
+    },
+    "wait:before-notify",
+    "condition:errors.As(err, &declined)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:errors.As(err, &declined) > end:End [no]",
+    "condition:errors.As(err, &declined) > end:End [yes]",
+    "runInChildContext:payment > wait:before-notify",
+    "start:Start > runInChildContext:payment",
+    "wait:before-notify > condition:errors.As(err, &declined)"
+   ]
+  },
+  "examples/child-context-error-propagation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer-child",
+     "children": [
+      {
+       "node": "runInChildContext:inner-child",
+       "children": [
+        "step:throw-error"
+       ]
+      }
+     ]
+    },
+    "condition:err == nil",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err == nil > end:End [no]",
+    "condition:err == nil > end:End [yes]",
+    "runInChildContext:outer-child > condition:err == nil",
+    "start:Start > runInChildContext:outer-child"
+   ]
+  },
+  "examples/child-context-failing-step/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child-with-failure",
+     "children": [
+      "step:failing-step"
+     ]
+    },
+    "condition:err != nil",
+    "condition:!errors.As(err, &childErr)",
+    "wait:wait-after-failure",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &childErr) > end:End [yes]",
+    "condition:!errors.As(err, &childErr) > wait:wait-after-failure [no]",
+    "condition:err != nil > condition:!errors.As(err, &childErr) [yes]",
+    "condition:err != nil > wait:wait-after-failure [no]",
+    "runInChildContext:child-with-failure > condition:err != nil",
+    "start:Start > runInChildContext:child-with-failure",
+    "wait:wait-after-failure > end:End"
+   ]
+  },
+  "examples/child-context-large-data/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "loop:loop: i := 1; i <= 5; i++ x5",
+      "step:generate-data-?"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > end:End",
+    "start:Start > runInChildContext:large-data-processor"
+   ]
+  },
+  "examples/child-context-nested-blocks/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:parent-block",
+     "children": [
+      {
+       "node": "runInChildContext:child-block",
+       "children": [
+        "step:leaf-step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:parent-block > end:End",
+    "start:Start > runInChildContext:parent-block"
+   ]
+  },
+  "examples/child-context-serdes-large-payload/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-serdes-child",
+     "children": [
+      "step:generate-payload"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-serdes-child > end:End",
+    "start:Start > runInChildContext:large-serdes-child"
+   ]
+  },
+  "examples/child-context-serdes-virtual/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-virtual-child",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-virtual-child > end:End",
+    "start:Start > runInChildContext:serdes-virtual-child"
+   ]
+  },
+  "examples/child-context-serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-child",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-child > end:End",
+    "start:Start > runInChildContext:serdes-child"
+   ]
+  },
+  "examples/child-context-subtype/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:order-saga",
+     "children": [
+      "step:reserve-stock",
+      "step:charge-card"
+     ]
+    },
+    {
+     "node": "runInChildContext:audit",
+     "children": [
+      "step:write-audit"
+     ]
+    },
+    "wait:settle",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:audit > wait:settle",
+    "runInChildContext:order-saga > runInChildContext:audit",
+    "start:Start > runInChildContext:order-saga",
+    "wait:settle > end:End"
+   ]
+  },
+  "examples/child-context-summary/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:import-rows",
+     "children": [
+      "loop:loop: c := 0; c < chunks; c++",
+      "step:read-chunk-?"
+     ]
+    },
+    "wait:before-report",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:import-rows > wait:before-report",
+    "start:Start > runInChildContext:import-rows",
+    "wait:before-report > end:End"
+   ]
+  },
+  "examples/child-context-virtual/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:virtual-child",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:virtual-child > end:End",
+    "start:Start > runInChildContext:virtual-child"
+   ]
+  },
+  "examples/child-ops-invalid-depth/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:invalid-child",
+     "children": [
+      "step:boom"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:invalid-child > end:End",
+    "start:Start > runInChildContext:invalid-child"
+   ]
+  },
+  "examples/child-ops-preservation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:failing-branch",
+     "children": [
+      "step:child-step-ok",
+      "step:child-step-boom"
+     ]
+    },
+    "condition:err != nil",
+    "condition:!errors.As(err, &childErr)",
+    "wait:cooldown",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &childErr) > end:End [yes]",
+    "condition:!errors.As(err, &childErr) > wait:cooldown [no]",
+    "condition:err != nil > condition:!errors.As(err, &childErr) [yes]",
+    "condition:err != nil > wait:cooldown [no]",
+    "runInChildContext:failing-branch > condition:err != nil",
+    "start:Start > runInChildContext:failing-branch",
+    "wait:cooldown > end:End"
+   ]
+  },
+  "examples/comprehensive-operations/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "wait:pause",
+    {
+     "node": "map:map-numbers",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:map-step-?"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel-fruits",
+     "branches": [
+      {
+       "branch": "fruit-1",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "fruit-2",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "fruit-3",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map-numbers > step:map-step-? [each item]",
+    "parallel:parallel-fruits > step:step [fruit-1]",
+    "parallel:parallel-fruits > step:step [fruit-2]",
+    "parallel:parallel-fruits > step:step [fruit-3]",
+    "start:Start > step:step1",
+    "step:map-step-? > parallel:parallel-fruits",
+    "step:step > end:End",
+    "step:step > end:End",
+    "step:step > end:End",
+    "step:step1 > wait:pause",
+    "wait:pause > map:map-numbers"
+   ]
+  },
+  "examples/concurrent-callback-submitter/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-callbacks",
+     "branches": [
+      {
+       "branch": "cb-1",
+       "nodes": [
+        {
+         "node": "runInChildContext:cb-1",
+         "children": [
+          "waitForCallback:wait-for-callback-1"
+         ]
+        }
+       ]
+      },
+      {
+       "branch": "cb-2",
+       "nodes": [
+        {
+         "node": "runInChildContext:cb-2",
+         "children": [
+          "waitForCallback:wait-for-callback-2"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-callbacks > runInChildContext:cb-1",
+    "promiseAll:all-callbacks > runInChildContext:cb-2",
+    "runInChildContext:cb-1 > end:End",
+    "runInChildContext:cb-2 > end:End",
+    "start:Start > promiseAll:all-callbacks"
+   ]
+  },
+  "examples/concurrent-callback-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:before",
+    {
+     "node": "promiseAll:all",
+     "branches": [
+      {
+       "branch": "wait-1s",
+       "nodes": [
+        "wait:wait-1s"
+       ]
+      },
+      {
+       "branch": "cb-wrap",
+       "nodes": [
+        {
+         "node": "runInChildContext:cb-wrap",
+         "children": [
+          "waitForCallback:callback"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all > runInChildContext:cb-wrap",
+    "promiseAll:all > wait:wait-1s",
+    "runInChildContext:cb-wrap > step:after",
+    "start:Start > step:before",
+    "step:after > end:End",
+    "step:before > promiseAll:all",
+    "wait:wait-1s > step:after"
+   ]
+  },
+  "examples/concurrent-operations/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:join",
+     "branches": [
+      {
+       "branch": "block-1",
+       "nodes": [
+        {
+         "node": "runInChildContext:block-1",
+         "children": [
+          "step:step-1",
+          "wait:wait-1"
+         ]
+        }
+       ]
+      },
+      {
+       "branch": "block-2",
+       "nodes": [
+        {
+         "node": "runInChildContext:block-2",
+         "children": [
+          "step:step-2",
+          "wait:wait-2"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:join > runInChildContext:block-1",
+    "promiseAll:join > runInChildContext:block-2",
+    "runInChildContext:block-1 > end:End",
+    "runInChildContext:block-2 > end:End",
+    "start:Start > promiseAll:join"
+   ]
+  },
+  "examples/concurrent-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-waits",
+     "branches": [
+      {
+       "branch": "wait-1-second",
+       "nodes": [
+        "wait:wait-1-second"
+       ]
+      },
+      {
+       "branch": "wait-3-seconds",
+       "nodes": [
+        "wait:wait-3-seconds"
+       ]
+      },
+      {
+       "branch": "wait-5-seconds",
+       "nodes": [
+        "wait:wait-5-seconds"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-waits > wait:wait-1-second",
+    "promiseAll:all-waits > wait:wait-3-seconds",
+    "promiseAll:all-waits > wait:wait-5-seconds",
+    "start:Start > promiseAll:all-waits",
+    "wait:wait-1-second > end:End",
+    "wait:wait-3-seconds > end:End",
+    "wait:wait-5-seconds > end:End"
+   ]
+  },
+  "examples/context-validation-child/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:correct-step",
+    {
+     "node": "runInChildContext:child-goroutine",
+     "children": [
+      "step:wrong-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-goroutine > end:End",
+    "start:Start > step:correct-step",
+    "step:correct-step > runInChildContext:child-goroutine"
+   ]
+  },
+  "examples/context-validation-step/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child-goroutine",
+     "children": [
+      "step:correct-step",
+      "step:wrong-parent-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-goroutine > end:End",
+    "start:Start > runInChildContext:child-goroutine"
+   ]
+  },
+  "examples/context-validation-wait-condition/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child-goroutine",
+     "children": [
+      "waitForCondition:check-loop"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-goroutine > end:End",
+    "start:Start > runInChildContext:child-goroutine"
+   ]
+  },
+  "examples/create-callback-concurrent/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:api-call-1",
+    "createCallback:api-call-2",
+    "createCallback:api-call-3",
+    "loop:loop: i, cb := range callbacks",
+    "step:stepName",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:api-call-1 > createCallback:api-call-2",
+    "createCallback:api-call-2 > createCallback:api-call-3",
+    "createCallback:api-call-3 > loop:loop: i, cb := range callbacks",
+    "loop:loop: i, cb := range callbacks > end:End [done]",
+    "loop:loop: i, cb := range callbacks > step:stepName",
+    "start:Start > createCallback:api-call-1",
+    "step:stepName > loop:loop: i, cb := range callbacks [next] ~back"
+   ]
+  },
+  "examples/create-callback-error-instance/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:timeout-test",
+    "createCallback:failure-test",
+    "step:send-failure",
+    "wait:post-errors-wait",
+    "step:check-error-types",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:failure-test > step:send-failure",
+    "createCallback:timeout-test > createCallback:failure-test",
+    "start:Start > createCallback:timeout-test",
+    "step:check-error-types > end:End",
+    "step:send-failure > wait:post-errors-wait",
+    "wait:post-errors-wait > step:check-error-types"
+   ]
+  },
+  "examples/create-callback-failures/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:failing-operation",
+    "step:send-failure",
+    "condition:err != nil",
+    "condition:errors.As(err, &cbErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &cbErr) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [yes]",
+    "createCallback:failing-operation > step:send-failure",
+    "start:Start > createCallback:failing-operation",
+    "step:send-failure > condition:err != nil"
+   ]
+  },
+  "examples/create-callback-heartbeat/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:long-running-task",
+    "step:send-heartbeat-and-complete",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:long-running-task > step:send-heartbeat-and-complete",
+    "start:Start > createCallback:long-running-task",
+    "step:send-heartbeat-and-complete > end:End"
+   ]
+  },
+  "examples/create-callback-mixed-ops/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-data",
+    "createCallback:process-user",
+    "wait:initial-wait",
+    "step:send-callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:process-user > wait:initial-wait",
+    "start:Start > step:fetch-data",
+    "step:fetch-data > createCallback:process-user",
+    "step:send-callback > end:End",
+    "wait:initial-wait > step:send-callback"
+   ]
+  },
+  "examples/create-callback-serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:custom-serdes-callback",
+    "step:send-custom-data",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:custom-serdes-callback > step:send-custom-data",
+    "start:Start > createCallback:custom-serdes-callback",
+    "step:send-custom-data > end:End"
+   ]
+  },
+  "examples/create-callback-simple/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:my-callback",
+    "step:send-callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:my-callback > step:send-callback",
+    "start:Start > createCallback:my-callback",
+    "step:send-callback > end:End"
+   ]
+  },
+  "examples/create-callback-timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "createCallback:timeout-callback",
+    "condition:err != nil",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) > end:End [no]",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) > end:End [yes]",
+    "createCallback:timeout-callback > condition:err != nil",
+    "start:Start > createCallback:timeout-callback"
+   ]
+  },
+  "examples/custom-entry-point/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:confirm",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:confirm",
+    "step:confirm > end:End"
+   ]
+  },
+  "examples/error-determinism/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:failing-step",
+    "condition:err != nil",
+    "condition:!errors.As(err, &stepErr)",
+    "step:check-before-replay",
+    "wait:replay-boundary",
+    "step:check-after-replay",
+    "step:verify-determinism",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &stepErr) > end:End [yes]",
+    "condition:!errors.As(err, &stepErr) > step:check-before-replay [no]",
+    "condition:err != nil > condition:!errors.As(err, &stepErr) [yes]",
+    "condition:err != nil > step:check-before-replay [no]",
+    "start:Start > step:failing-step",
+    "step:check-after-replay > step:verify-determinism",
+    "step:check-before-replay > wait:replay-boundary",
+    "step:failing-step > condition:err != nil",
+    "step:verify-determinism > end:End",
+    "wait:replay-boundary > step:check-after-replay"
+   ]
+  },
+  "examples/error-handling-taxonomy/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:failing-step",
+    "invoke:failing-invoke",
+    "createCallback:failing-callback",
+    "step:send-callback-failure",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:failing-callback > step:send-callback-failure",
+    "invoke:failing-invoke > createCallback:failing-callback",
+    "start:Start > step:failing-step",
+    "step:failing-step > invoke:failing-invoke",
+    "step:send-callback-failure > end:End"
+   ]
+  },
+  "examples/error-stack-traces/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:charge-card",
+    "condition:!errors.As(err, &stepErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!errors.As(err, &stepErr) > end:End [no]",
+    "condition:!errors.As(err, &stepErr) > end:End [yes]",
+    "start:Start > step:charge-card",
+    "step:charge-card > condition:!errors.As(err, &stepErr)"
+   ]
+  },
+  "examples/execution-client-custom/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:pay-by-card",
+     "children": [
+      "step:charge-card"
+     ]
+    },
+    "condition:err == nil",
+    "condition:checkpointFailed(ctx, err)",
+    "step:send-invoice",
+    "end:End"
+   ],
+   "edges": [
+    "condition:checkpointFailed(ctx, err) > end:End [yes]",
+    "condition:checkpointFailed(ctx, err) > step:send-invoice [no]",
+    "condition:err == nil > condition:checkpointFailed(ctx, err) [no]",
+    "condition:err == nil > end:End [yes]",
+    "runInChildContext:pay-by-card > condition:err == nil",
+    "start:Start > runInChildContext:pay-by-card",
+    "step:send-invoice > end:End"
+   ]
+  },
+  "examples/execution-start-time/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:record-deadline",
+    "wait:cool-off",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:record-deadline",
+    "step:record-deadline > wait:cool-off",
+    "wait:cool-off > end:End"
+   ]
+  },
+  "examples/force-checkpoint-callback/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:force-cp-block",
+     "branches": [
+      {
+       "branch": "long-running",
+       "nodes": [
+        "step:long-running-step"
+       ]
+      },
+      {
+       "branch": "callbacks",
+       "nodes": [
+        "waitForCallback:callback-1",
+        "waitForCallback:callback-2",
+        "waitForCallback:callback-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:force-cp-block > step:long-running-step [long-running]",
+    "parallel:force-cp-block > waitForCallback:callback-1 [callbacks]",
+    "start:Start > parallel:force-cp-block",
+    "step:long-running-step > end:End",
+    "waitForCallback:callback-1 > waitForCallback:callback-2",
+    "waitForCallback:callback-2 > waitForCallback:callback-3",
+    "waitForCallback:callback-3 > end:End"
+   ]
+  },
+  "examples/force-checkpoint-invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:force-cp-block",
+     "branches": [
+      {
+       "branch": "long-running",
+       "nodes": [
+        "step:long-running-step"
+       ]
+      },
+      {
+       "branch": "invokes",
+       "nodes": [
+        "invoke:invoke-1",
+        "invoke:invoke-2",
+        "invoke:invoke-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-1 > invoke:invoke-2",
+    "invoke:invoke-2 > invoke:invoke-3",
+    "invoke:invoke-3 > end:End",
+    "parallel:force-cp-block > invoke:invoke-1 [invokes]",
+    "parallel:force-cp-block > step:long-running-step [long-running]",
+    "start:Start > parallel:force-cp-block",
+    "step:long-running-step > end:End"
+   ]
+  },
+  "examples/force-checkpoint-step-retry/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:force-cp-block",
+     "branches": [
+      {
+       "branch": "long-running",
+       "nodes": [
+        "step:long-running-step"
+       ]
+      },
+      {
+       "branch": "retrying",
+       "nodes": [
+        "step:retrying-step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:force-cp-block > step:long-running-step [long-running]",
+    "parallel:force-cp-block > step:retrying-step [retrying]",
+    "start:Start > parallel:force-cp-block",
+    "step:long-running-step > end:End",
+    "step:retrying-step > end:End"
+   ]
+  },
+  "examples/force-checkpoint-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:force-cp-block",
+     "branches": [
+      {
+       "branch": "long-running",
+       "nodes": [
+        "step:long-running-step"
+       ]
+      },
+      {
+       "branch": "waits",
+       "nodes": [
+        "wait:wait-1",
+        "wait:wait-2",
+        "wait:wait-3",
+        "wait:wait-4",
+        "wait:wait-5"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:force-cp-block > step:long-running-step [long-running]",
+    "parallel:force-cp-block > wait:wait-1 [waits]",
+    "start:Start > parallel:force-cp-block",
+    "step:long-running-step > end:End",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > wait:wait-3",
+    "wait:wait-3 > wait:wait-4",
+    "wait:wait-4 > wait:wait-5",
+    "wait:wait-5 > end:End"
+   ]
+  },
+  "examples/future-all-settled/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAllSettled:settled",
+     "branches": [
+      {
+       "branch": "success-1",
+       "nodes": [
+        "step:success-1"
+       ]
+      },
+      {
+       "branch": "failure",
+       "nodes": [
+        "step:failure"
+       ]
+      },
+      {
+       "branch": "success-2",
+       "nodes": [
+        "step:success-2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAllSettled:settled > step:failure",
+    "promiseAllSettled:settled > step:success-1",
+    "promiseAllSettled:settled > step:success-2",
+    "start:Start > promiseAllSettled:settled",
+    "step:failure > end:End",
+    "step:success-1 > end:End",
+    "step:success-2 > end:End"
+   ]
+  },
+  "examples/future-all-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-waits",
+     "branches": [
+      {
+       "branch": "wait-1",
+       "nodes": [
+        "wait:wait-1"
+       ]
+      },
+      {
+       "branch": "wait-2",
+       "nodes": [
+        "wait:wait-2"
+       ]
+      },
+      {
+       "branch": "step-3",
+       "nodes": [
+        "step:step-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-waits > step:step-3",
+    "promiseAll:all-waits > wait:wait-1",
+    "promiseAll:all-waits > wait:wait-2",
+    "start:Start > promiseAll:all-waits",
+    "step:step-3 > end:End",
+    "wait:wait-1 > end:End",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "examples/future-all/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-steps",
+     "branches": [
+      {
+       "branch": "step-1",
+       "nodes": [
+        "step:step-1"
+       ]
+      },
+      {
+       "branch": "step-2",
+       "nodes": [
+        "step:step-2"
+       ]
+      },
+      {
+       "branch": "step-3",
+       "nodes": [
+        "step:step-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-steps > step:step-1",
+    "promiseAll:all-steps > step:step-2",
+    "promiseAll:all-steps > step:step-3",
+    "start:Start > promiseAll:all-steps",
+    "step:step-1 > end:End",
+    "step:step-2 > end:End",
+    "step:step-3 > end:End"
+   ]
+  },
+  "examples/future-any/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAny:any",
+     "branches": [
+      {
+       "branch": "always-fails",
+       "nodes": [
+        "step:always-fails"
+       ]
+      },
+      {
+       "branch": "maybe-succeeds-1",
+       "nodes": [
+        "step:maybe-succeeds-1"
+       ]
+      },
+      {
+       "branch": "maybe-succeeds-2",
+       "nodes": [
+        "step:maybe-succeeds-2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAny:any > step:always-fails",
+    "promiseAny:any > step:maybe-succeeds-1",
+    "promiseAny:any > step:maybe-succeeds-2",
+    "start:Start > promiseAny:any",
+    "step:always-fails > end:End",
+    "step:maybe-succeeds-1 > end:End",
+    "step:maybe-succeeds-2 > end:End"
+   ]
+  },
+  "examples/future-combinators-mixed/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-steps",
+     "branches": [
+      {
+       "branch": "all-1",
+       "nodes": [
+        "step:all-1"
+       ]
+      },
+      {
+       "branch": "all-2",
+       "nodes": [
+        "step:all-2"
+       ]
+      },
+      {
+       "branch": "all-3",
+       "nodes": [
+        "step:all-3"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:race",
+     "branches": [
+      {
+       "branch": "race-slow",
+       "nodes": [
+        "step:race-slow"
+       ]
+      },
+      {
+       "branch": "race-fast",
+       "nodes": [
+        "step:race-fast"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAllSettled:settled-steps",
+     "branches": [
+      {
+       "branch": "settled-ok",
+       "nodes": [
+        "step:settled-ok"
+       ]
+      },
+      {
+       "branch": "settled-fail",
+       "nodes": [
+        "step:settled-fail"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAny:any",
+     "branches": [
+      {
+       "branch": "any-fail-1",
+       "nodes": [
+        "step:any-fail-1"
+       ]
+      },
+      {
+       "branch": "any-fail-2",
+       "nodes": [
+        "step:any-fail-2"
+       ]
+      },
+      {
+       "branch": "any-ok",
+       "nodes": [
+        "step:any-ok"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-steps > step:all-1",
+    "promiseAll:all-steps > step:all-2",
+    "promiseAll:all-steps > step:all-3",
+    "promiseAllSettled:settled-steps > step:settled-fail",
+    "promiseAllSettled:settled-steps > step:settled-ok",
+    "promiseAny:any > step:any-fail-1",
+    "promiseAny:any > step:any-fail-2",
+    "promiseAny:any > step:any-ok",
+    "promiseRace:race > step:race-fast",
+    "promiseRace:race > step:race-slow",
+    "start:Start > promiseAll:all-steps",
+    "step:all-1 > promiseRace:race",
+    "step:all-2 > promiseRace:race",
+    "step:all-3 > promiseRace:race",
+    "step:any-fail-1 > end:End",
+    "step:any-fail-2 > end:End",
+    "step:any-ok > end:End",
+    "step:race-fast > promiseAllSettled:settled-steps",
+    "step:race-slow > promiseAllSettled:settled-steps",
+    "step:settled-fail > promiseAny:any",
+    "step:settled-ok > promiseAny:any"
+   ]
+  },
+  "examples/future-join/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:settle",
+     "branches": [
+      {
+       "branch": "charge",
+       "nodes": [
+        "step:charge"
+       ]
+      },
+      {
+       "branch": "reserve",
+       "nodes": [
+        {
+         "node": "runInChildContext:reserve",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      },
+      {
+       "branch": "notify",
+       "nodes": [
+        {
+         "node": "runInChildContext:notify",
+         "children": [
+          "wait:notify-delay",
+          "step:send-notification"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:settle > runInChildContext:notify",
+    "promiseAll:settle > runInChildContext:reserve",
+    "promiseAll:settle > step:charge",
+    "runInChildContext:notify > end:End",
+    "runInChildContext:reserve > end:End",
+    "start:Start > promiseAll:settle",
+    "step:charge > end:End"
+   ]
+  },
+  "examples/future-race-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:before",
+    {
+     "node": "promiseRace:race-waits",
+     "branches": [
+      {
+       "branch": "wait-1s",
+       "nodes": [
+        "wait:wait-1s"
+       ]
+      },
+      {
+       "branch": "wait-10s",
+       "nodes": [
+        "wait:wait-10s"
+       ]
+      }
+     ]
+    },
+    "step:after",
+    "end:End"
+   ],
+   "edges": [
+    "promiseRace:race-waits > wait:wait-10s",
+    "promiseRace:race-waits > wait:wait-1s",
+    "start:Start > step:before",
+    "step:after > end:End",
+    "step:before > promiseRace:race-waits",
+    "wait:wait-10s > step:after",
+    "wait:wait-1s > step:after"
+   ]
+  },
+  "examples/future-race/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseRace:race",
+     "branches": [
+      {
+       "branch": "slow",
+       "nodes": [
+        "step:slow"
+       ]
+      },
+      {
+       "branch": "fast",
+       "nodes": [
+        "step:fast"
+       ]
+      },
+      {
+       "branch": "slower",
+       "nodes": [
+        "step:slower"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseRace:race > step:fast",
+    "promiseRace:race > step:slow",
+    "promiseRace:race > step:slower",
+    "start:Start > promiseRace:race",
+    "step:fast > end:End",
+    "step:slow > end:End",
+    "step:slower > end:End"
+   ]
+  },
+  "examples/future-replay/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAllSettled:settle",
+     "branches": [
+      {
+       "branch": "failure-step",
+       "nodes": [
+        "step:failure-step"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "step:success-step",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAllSettled:settle > step:failure-step",
+    "start:Start > promiseAllSettled:settle",
+    "step:failure-step > wait:wait",
+    "step:success-step > end:End",
+    "wait:wait > step:success-step"
+   ]
+  },
+  "examples/future-select/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseRace:quote",
+     "branches": [
+      {
+       "branch": "primary",
+       "nodes": [
+        "step:primary-quote"
+       ]
+      },
+      {
+       "branch": "fallback",
+       "nodes": [
+        "step:fallback-quote"
+       ]
+      }
+     ]
+    },
+    "condition:winner == \"primary\"",
+    "end:End"
+   ],
+   "edges": [
+    "condition:winner == \"primary\" > end:End [no]",
+    "condition:winner == \"primary\" > end:End [yes]",
+    "promiseRace:quote > step:fallback-quote [fallback]",
+    "promiseRace:quote > step:primary-quote [primary]",
+    "start:Start > promiseRace:quote",
+    "step:fallback-quote > condition:winner == \"primary\"",
+    "step:primary-quote > condition:winner == \"primary\""
+   ]
+  },
+  "examples/future-unhandled-error/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:all-1",
+     "branches": [
+      {
+       "branch": "fail-1",
+       "nodes": [
+        "step:fail-1"
+       ]
+      }
+     ]
+    },
+    "wait:wait-after-basic",
+    {
+     "node": "promiseAll:all-2",
+     "branches": [
+      {
+       "branch": "fail-2",
+       "nodes": [
+        "step:fail-2"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAny:any-1",
+     "branches": [
+      {
+       "branch": "fail-3",
+       "nodes": [
+        "step:fail-3"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAll:all-3",
+     "branches": [
+      {
+       "branch": "fail-4",
+       "nodes": [
+        "step:fail-4"
+       ]
+      }
+     ]
+    },
+    "wait:wait-middle",
+    {
+     "node": "promiseAny:any-2",
+     "branches": [
+      {
+       "branch": "fail-5",
+       "nodes": [
+        "step:fail-5"
+       ]
+      }
+     ]
+    },
+    "wait:wait-before-final",
+    {
+     "node": "promiseAll:all-4",
+     "branches": [
+      {
+       "branch": "fail-6",
+       "nodes": [
+        "step:fail-6"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseAny:any-3",
+     "branches": [
+      {
+       "branch": "fail-7",
+       "nodes": [
+        "step:fail-7"
+       ]
+      }
+     ]
+    },
+    "step:success-step",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:all-1 > step:fail-1",
+    "promiseAll:all-2 > step:fail-2",
+    "promiseAll:all-3 > step:fail-4",
+    "promiseAll:all-4 > step:fail-6",
+    "promiseAny:any-1 > step:fail-3",
+    "promiseAny:any-2 > step:fail-5",
+    "promiseAny:any-3 > step:fail-7",
+    "start:Start > promiseAll:all-1",
+    "step:fail-1 > wait:wait-after-basic",
+    "step:fail-2 > promiseAny:any-1",
+    "step:fail-3 > promiseAll:all-3",
+    "step:fail-4 > wait:wait-middle",
+    "step:fail-5 > wait:wait-before-final",
+    "step:fail-6 > promiseAny:any-3",
+    "step:fail-7 > step:success-step",
+    "step:success-step > end:End",
+    "wait:wait-after-basic > promiseAll:all-2",
+    "wait:wait-before-final > promiseAll:all-4",
+    "wait:wait-middle > promiseAny:any-2"
+   ]
+  },
+  "examples/handler-error/main.go": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "examples/hello-world/main.go": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "examples/internal/extest/coverage_test.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "examples/interrupted-no-retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:long-running-step",
+    "condition:err != nil",
+    "condition:errors.As(err, &stepErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &stepErr) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &stepErr) > end:End [no]",
+    "condition:errors.As(err, &stepErr) > end:End [yes]",
+    "start:Start > step:long-running-step",
+    "step:long-running-step > condition:err != nil"
+   ]
+  },
+  "examples/invoke-async/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i, stage := range stages",
+    "invoke:stage",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:stage > loop:loop: i, stage := range stages [next] ~back",
+    "loop:loop: i, stage := range stages > end:End [done]",
+    "loop:loop: i, stage := range stages > invoke:stage",
+    "start:Start > loop:loop: i, stage := range stages"
+   ]
+  },
+  "examples/invoke-error-sentinels/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:quote",
+    "condition:err == nil",
+    "condition:ok",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err == nil > condition:ok [no]",
+    "condition:err == nil > end:End [yes]",
+    "condition:ok > end:End [no]",
+    "condition:ok > end:End [yes]",
+    "invoke:quote > condition:err == nil",
+    "start:Start > invoke:quote"
+   ]
+  },
+  "examples/invoke-serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:validate",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:validate > end:End",
+    "start:Start > invoke:validate"
+   ]
+  },
+  "examples/invoke-simple-target/main.go": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "examples/invoke-simple/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "examples/invoke-tenant-id/main.go": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke-tenant",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-tenant > end:End",
+    "start:Start > invoke:invoke-tenant"
+   ]
+  },
+  "examples/invoke-tenant-target/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:tenant-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:tenant-wait",
+    "wait:tenant-wait > end:End"
+   ]
+  },
+  "examples/large-payload/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-payload-processor",
+     "children": [
+      "loop:loop: i := 1; i <= 6; i++ x6",
+      "step:chunk-?"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-payload-processor > end:End",
+    "start:Start > runInChildContext:large-payload-processor"
+   ]
+  },
+  "examples/logger-after-callback/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:my-callback",
+    "step:post-callback-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:my-callback",
+    "step:post-callback-step > end:End",
+    "waitForCallback:my-callback > step:post-callback-step"
+   ]
+  },
+  "examples/logger-after-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:pause",
+    "step:post-wait-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:pause",
+    "step:post-wait-step > end:End",
+    "wait:pause > step:post-wait-step"
+   ]
+  },
+  "examples/logger-exactly-once/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:fetch",
+    "wait:name",
+    "createCallback:approval",
+    "step:send",
+    "wait:pause-async",
+    "waitForCallback:approval-2",
+    {
+     "node": "promiseAll:all",
+     "branches": [
+      {
+       "branch": "all-a",
+       "nodes": [
+        "wait:all-a"
+       ]
+      },
+      {
+       "branch": "all-b",
+       "nodes": [
+        "wait:all-b"
+       ]
+      }
+     ]
+    },
+    "wait:parent-pause",
+    {
+     "node": "runInChildContext:branch",
+     "children": [
+      "step:pre",
+      "wait:own-pause"
+     ]
+    },
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "wait:name"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "wait:name"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "wait:name"
+       ]
+      }
+     ]
+    },
+    "wait:name",
+    "step:crash-gate",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > step:send",
+    "map:map > wait:name [each item]",
+    "parallel:parallel > wait:name [a]",
+    "parallel:parallel > wait:name [b]",
+    "promiseAll:all > wait:all-a",
+    "promiseAll:all > wait:all-b",
+    "runInChildContext:branch > map:map",
+    "start:Start > step:fetch",
+    "step:crash-gate > end:End",
+    "step:fetch > wait:name",
+    "step:send > wait:pause-async",
+    "wait:all-a > wait:parent-pause",
+    "wait:all-b > wait:parent-pause",
+    "wait:name > createCallback:approval",
+    "wait:name > parallel:parallel",
+    "wait:name > step:crash-gate",
+    "wait:name > wait:name",
+    "wait:name > wait:name",
+    "wait:parent-pause > runInChildContext:branch",
+    "wait:pause-async > waitForCallback:approval-2",
+    "waitForCallback:approval-2 > promiseAll:all"
+   ]
+  },
+  "examples/logger-log-levels/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:log-level-step",
+    "wait:pause",
+    "runInChildContext:child-context",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-context > end:End",
+    "start:Start > step:log-level-step",
+    "step:log-level-step > wait:pause",
+    "wait:pause > runInChildContext:child-context"
+   ]
+  },
+  "examples/logger-replay-mode/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:pause",
+    "step:after-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:pause",
+    "step:after-wait > end:End",
+    "wait:pause > step:after-wait"
+   ]
+  },
+  "examples/logger-slog-handler/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:pause",
+    "runInChildContext:child-context",
+    "step:direct-object-step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-context > step:direct-object-step",
+    "start:Start > wait:pause",
+    "step:direct-object-step > end:End",
+    "wait:pause > runInChildContext:child-context"
+   ]
+  },
+  "examples/map-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:map > step:step [each item]",
+    "start:Start > map:map",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-completion-config-issue/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:completion-config-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-item-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:completion-config-items > step:process-item-? [each item]",
+    "start:Start > map:completion-config-items",
+    "step:process-item-? > end:End"
+   ]
+  },
+  "examples/map-completion-policy/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:replicate",
+    "end:End"
+   ],
+   "edges": [
+    "map:replicate > end:End",
+    "start:Start > map:replicate"
+   ]
+  },
+  "examples/map-custom-summary-generator-replay/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:summarized-map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "condition:index == 1",
+        "wait:slow-item"
+       ]
+      }
+     ]
+    },
+    "wait:after-map",
+    "end:End"
+   ],
+   "edges": [
+    "condition:index == 1 > wait:after-map [no]",
+    "condition:index == 1 > wait:slow-item [yes]",
+    "map:summarized-map > condition:index == 1 [each item]",
+    "start:Start > map:summarized-map",
+    "wait:after-map > end:End",
+    "wait:slow-item > wait:after-map"
+   ]
+  },
+  "examples/map-empty/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:empty-map",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:empty-map > wait:wait",
+    "start:Start > map:empty-map",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-error-preservation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map-with-errors",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-item-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map-with-errors > step:process-item-? [each item]",
+    "start:Start > map:map-with-errors",
+    "step:process-item-? > end:End"
+   ]
+  },
+  "examples/map-error-type-preservation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:payment-batch",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:charge"
+       ]
+      }
+     ]
+    },
+    "step:snapshot-before",
+    "wait:replay-boundary",
+    "step:snapshot-after",
+    "end:End"
+   ],
+   "edges": [
+    "map:payment-batch > step:charge [each item]",
+    "start:Start > map:payment-batch",
+    "step:charge > step:snapshot-before",
+    "step:snapshot-after > end:End",
+    "step:snapshot-before > wait:replay-boundary",
+    "wait:replay-boundary > step:snapshot-after"
+   ]
+  },
+  "examples/map-failure-threshold-percentage/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:percentage-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:percentage-items > step:process-? [each item]",
+    "start:Start > map:percentage-items",
+    "step:process-? > end:End"
+   ]
+  },
+  "examples/map-failure-threshold/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:failure-threshold-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:failure-threshold-items > step:process-? [each item]",
+    "start:Start > map:failure-threshold-items",
+    "step:process-? > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-flat-summarized-replay/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:resolve-pages",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "condition:event.NoDurableOperation",
+        "step:resolve-?"
+       ]
+      }
+     ]
+    },
+    "step:record-live-count",
+    "wait:suspend",
+    "step:record-replayed-count",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.NoDurableOperation > step:record-live-count [yes]",
+    "condition:event.NoDurableOperation > step:resolve-? [no]",
+    "map:resolve-pages > condition:event.NoDurableOperation [each item]",
+    "start:Start > map:resolve-pages",
+    "step:record-live-count > wait:suspend",
+    "step:record-replayed-count > end:End",
+    "step:resolve-? > step:record-live-count",
+    "wait:suspend > step:record-replayed-count"
+   ]
+  },
+  "examples/map-high-concurrency-invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "invoke:invoke-item-?",
+        "condition:json.Unmarshal(raw, &s) == nil"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:json.Unmarshal(raw, &s) == nil > end:End [no]",
+    "condition:json.Unmarshal(raw, &s) == nil > end:End [yes]",
+    "invoke:invoke-item-? > condition:json.Unmarshal(raw, &s) == nil",
+    "map:process-items > invoke:invoke-item-? [each item]",
+    "start:Start > map:process-items"
+   ]
+  },
+  "examples/map-large-scale/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:large-scale-map",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-item-?"
+       ]
+      }
+     ]
+    },
+    "wait:wait1",
+    "wait:wait2",
+    "end:End"
+   ],
+   "edges": [
+    "map:large-scale-map > step:process-item-? [each item]",
+    "start:Start > map:large-scale-map",
+    "step:process-item-? > wait:wait1",
+    "wait:wait1 > wait:wait2",
+    "wait:wait2 > end:End"
+   ]
+  },
+  "examples/map-min-successful/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:min-successful-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:min-successful-items > step:process-? [each item]",
+    "start:Start > map:min-successful-items",
+    "step:process-? > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "map:price-lines",
+    "wait:settle",
+    "end:End"
+   ],
+   "edges": [
+    "map:price-lines > wait:settle",
+    "start:Start > map:price-lines",
+    "wait:settle > end:End"
+   ]
+  },
+  "examples/map-tolerated-failure-count/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:failure-count-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:failure-count-items > step:process-? [each item]",
+    "start:Start > map:failure-count-items",
+    "step:process-? > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-tolerated-failure-percentage/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:percentage-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:percentage-items > step:process-? [each item]",
+    "start:Start > map:percentage-items",
+    "step:process-? > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/map-virtual-context/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-items",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process-items > step:step [each item]",
+    "start:Start > map:process-items",
+    "step:step > end:End"
+   ]
+  },
+  "examples/multiple-waits/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "examples/named-step/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:process-data",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process-data",
+    "step:process-data > end:End"
+   ]
+  },
+  "examples/no-replay-execution/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user-1",
+    "step:fetch-user-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-user-1",
+    "step:fetch-user-1 > step:fetch-user-2",
+    "step:fetch-user-2 > end:End"
+   ]
+  },
+  "examples/order-fulfillment/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:validate-order",
+     "children": [
+      "condition:len(order.Items) == 0",
+      "step:check-inventory",
+      "step:calculate-total"
+     ]
+    },
+    "step:charge-payment",
+    "wait:cooling-off",
+    {
+     "node": "parallel:prepare-shipment",
+     "branches": [
+      {
+       "branch": "generate-label",
+       "nodes": [
+        "step:label"
+       ]
+      },
+      {
+       "branch": "generate-tracking",
+       "nodes": [
+        "step:tracking"
+       ]
+      }
+     ]
+    },
+    "condition:!ok",
+    "condition:!ok",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!ok > condition:!ok [no]",
+    "condition:!ok > end:End [no]",
+    "condition:!ok > end:End [yes]",
+    "condition:!ok > end:End [yes]",
+    "parallel:prepare-shipment > step:label [generate-label]",
+    "parallel:prepare-shipment > step:tracking [generate-tracking]",
+    "runInChildContext:validate-order > step:charge-payment",
+    "start:Start > runInChildContext:validate-order",
+    "step:charge-payment > wait:cooling-off",
+    "step:label > condition:!ok",
+    "step:tracking > condition:!ok",
+    "wait:cooling-off > parallel:prepare-shipment"
+   ]
+  },
+  "examples/parallel-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "task-1",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "task-2",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "task-3",
+       "nodes": [
+        "wait:branch-wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:step [task-1]",
+    "parallel:parallel > step:step [task-2]",
+    "parallel:parallel > wait:branch-wait [task-3]",
+    "start:Start > parallel:parallel",
+    "step:step > end:End",
+    "step:step > end:End",
+    "wait:branch-wait > end:End"
+   ]
+  },
+  "examples/parallel-custom-summary-generator/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel-large",
+     "branches": [
+      {
+       "branch": "branch-0",
+       "nodes": [
+        "step:branch-0"
+       ]
+      },
+      {
+       "branch": "branch-1",
+       "nodes": [
+        "step:branch-1"
+       ]
+      },
+      {
+       "branch": "branch-2",
+       "nodes": [
+        "step:branch-2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel-large > step:branch-0",
+    "parallel:parallel-large > step:branch-1",
+    "parallel:parallel-large > step:branch-2",
+    "start:Start > parallel:parallel-large",
+    "step:branch-0 > end:End",
+    "step:branch-1 > end:End",
+    "step:branch-2 > end:End"
+   ]
+  },
+  "examples/parallel-empty/main.go": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty-parallel",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty-parallel > wait:wait",
+    "start:Start > parallel:empty-parallel",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/parallel-error-preservation/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel-with-errors",
+     "branches": [
+      {
+       "branch": "success-task",
+       "nodes": [
+        "step:success-task"
+       ]
+      },
+      {
+       "branch": "failing-task",
+       "nodes": [
+        "step:failing-task"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel-with-errors > step:failing-task",
+    "parallel:parallel-with-errors > step:success-task",
+    "start:Start > parallel:parallel-with-errors",
+    "step:failing-task > end:End",
+    "step:success-task > end:End"
+   ]
+  },
+  "examples/parallel-failure-threshold-count/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fail-fast-branches",
+     "branches": [
+      {
+       "branch": "branch-1",
+       "nodes": [
+        "step:branch-1"
+       ]
+      },
+      {
+       "branch": "branch-2",
+       "nodes": [
+        "step:branch-2"
+       ]
+      },
+      {
+       "branch": "branch-3",
+       "nodes": [
+        "step:branch-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fail-fast-branches > step:branch-1",
+    "parallel:fail-fast-branches > step:branch-2",
+    "parallel:fail-fast-branches > step:branch-3",
+    "start:Start > parallel:fail-fast-branches",
+    "step:branch-1 > end:End",
+    "step:branch-2 > end:End",
+    "step:branch-3 > end:End"
+   ]
+  },
+  "examples/parallel-failure-threshold-percentage/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failure-percentage-branches",
+     "branches": [
+      {
+       "branch": "branch-1",
+       "nodes": [
+        "step:branch-1"
+       ]
+      },
+      {
+       "branch": "branch-2",
+       "nodes": [
+        "step:branch-2"
+       ]
+      },
+      {
+       "branch": "branch-3",
+       "nodes": [
+        "step:branch-3"
+       ]
+      },
+      {
+       "branch": "branch-4",
+       "nodes": [
+        "step:branch-4"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failure-percentage-branches > step:branch-1",
+    "parallel:failure-percentage-branches > step:branch-2",
+    "parallel:failure-percentage-branches > step:branch-3",
+    "parallel:failure-percentage-branches > step:branch-4",
+    "start:Start > parallel:failure-percentage-branches",
+    "step:branch-1 > end:End",
+    "step:branch-2 > end:End",
+    "step:branch-3 > end:End",
+    "step:branch-4 > end:End"
+   ]
+  },
+  "examples/parallel-heterogeneous/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:heterogeneous-branches",
+     "branches": [
+      {
+       "branch": "compute",
+       "nodes": [
+        "step:compute-value"
+       ]
+      },
+      {
+       "branch": "timer",
+       "nodes": [
+        "wait:short-timer"
+       ]
+      },
+      {
+       "branch": "invoke",
+       "nodes": [
+        "invoke:child-function"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:child-function > end:End",
+    "parallel:heterogeneous-branches > invoke:child-function [invoke]",
+    "parallel:heterogeneous-branches > step:compute-value [compute]",
+    "parallel:heterogeneous-branches > wait:short-timer [timer]",
+    "start:Start > parallel:heterogeneous-branches",
+    "step:compute-value > end:End",
+    "wait:short-timer > end:End"
+   ]
+  },
+  "examples/parallel-invalid-max-concurrency/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "unreachable",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:step [unreachable]",
+    "start:Start > parallel:parallel",
+    "step:step > end:End"
+   ]
+  },
+  "examples/parallel-invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i, b := range event.Branches",
+    "invoke:invoke-?",
+    "parallel:parallel-invokes",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-? > loop:loop: i, b := range event.Branches [next] ~back",
+    "loop:loop: i, b := range event.Branches > invoke:invoke-?",
+    "loop:loop: i, b := range event.Branches > parallel:parallel-invokes [done]",
+    "parallel:parallel-invokes > end:End",
+    "start:Start > loop:loop: i, b := range event.Branches"
+   ]
+  },
+  "examples/parallel-min-successful-callback/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-successful-callback-branches",
+     "branches": [
+      {
+       "branch": "step-1",
+       "nodes": [
+        "step:step-1"
+       ]
+      },
+      {
+       "branch": "callback-1",
+       "nodes": [
+        "waitForCallback:callback-1"
+       ]
+      },
+      {
+       "branch": "step-2",
+       "nodes": [
+        "step:step-2"
+       ]
+      },
+      {
+       "branch": "callback-2",
+       "nodes": [
+        "waitForCallback:callback-2"
+       ]
+      },
+      {
+       "branch": "step-3",
+       "nodes": [
+        "step:step-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-successful-callback-branches > step:step-1",
+    "parallel:min-successful-callback-branches > step:step-2",
+    "parallel:min-successful-callback-branches > step:step-3",
+    "parallel:min-successful-callback-branches > waitForCallback:callback-1",
+    "parallel:min-successful-callback-branches > waitForCallback:callback-2",
+    "start:Start > parallel:min-successful-callback-branches",
+    "step:step-1 > end:End",
+    "step:step-2 > end:End",
+    "step:step-3 > end:End",
+    "waitForCallback:callback-1 > end:End",
+    "waitForCallback:callback-2 > end:End"
+   ]
+  },
+  "examples/parallel-min-successful-threshold/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i, b := range branches",
+    "step:step",
+    "parallel:staggered-branches",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i, b := range branches > parallel:staggered-branches [done]",
+    "loop:loop: i, b := range branches > step:step",
+    "parallel:staggered-branches > end:End",
+    "start:Start > loop:loop: i, b := range branches",
+    "step:step > loop:loop: i, b := range branches [next] ~back"
+   ]
+  },
+  "examples/parallel-min-successful/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i := range branches",
+    "step:step",
+    "parallel:min-successful-branches",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i := range branches > parallel:min-successful-branches [done]",
+    "loop:loop: i := range branches > step:step",
+    "parallel:min-successful-branches > wait:wait",
+    "start:Start > loop:loop: i := range branches",
+    "step:step > loop:loop: i := range branches [next] ~back",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/parallel-should-complete/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:quorum-branches",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      },
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:quorum-branches > step:branch",
+    "parallel:quorum-branches > step:branch",
+    "parallel:quorum-branches > step:branch",
+    "start:Start > parallel:quorum-branches",
+    "step:branch > wait:wait",
+    "step:branch > wait:wait",
+    "step:branch > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/parallel-tolerated-failure-percentage/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failure-percentage-branches",
+     "branches": [
+      {
+       "branch": "branch-1",
+       "nodes": [
+        "step:branch-1"
+       ]
+      },
+      {
+       "branch": "branch-2",
+       "nodes": [
+        "step:branch-2"
+       ]
+      },
+      {
+       "branch": "branch-3",
+       "nodes": [
+        "step:branch-3"
+       ]
+      },
+      {
+       "branch": "branch-4",
+       "nodes": [
+        "step:branch-4"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failure-percentage-branches > step:branch-1",
+    "parallel:failure-percentage-branches > step:branch-2",
+    "parallel:failure-percentage-branches > step:branch-3",
+    "parallel:failure-percentage-branches > step:branch-4",
+    "start:Start > parallel:failure-percentage-branches",
+    "step:branch-1 > end:End",
+    "step:branch-2 > end:End",
+    "step:branch-3 > end:End",
+    "step:branch-4 > end:End"
+   ]
+  },
+  "examples/parallel-tolerated-failure/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failure-count-branches",
+     "branches": [
+      {
+       "branch": "branch-1",
+       "nodes": [
+        "step:branch-1"
+       ]
+      },
+      {
+       "branch": "branch-2",
+       "nodes": [
+        "step:branch-2"
+       ]
+      },
+      {
+       "branch": "branch-3",
+       "nodes": [
+        "step:branch-3"
+       ]
+      },
+      {
+       "branch": "branch-4",
+       "nodes": [
+        "step:branch-4"
+       ]
+      },
+      {
+       "branch": "branch-5",
+       "nodes": [
+        "step:branch-5"
+       ]
+      }
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failure-count-branches > step:branch-1",
+    "parallel:failure-count-branches > step:branch-2",
+    "parallel:failure-count-branches > step:branch-3",
+    "parallel:failure-count-branches > step:branch-4",
+    "parallel:failure-count-branches > step:branch-5",
+    "start:Start > parallel:failure-count-branches",
+    "step:branch-1 > wait:wait",
+    "step:branch-2 > wait:wait",
+    "step:branch-3 > wait:wait",
+    "step:branch-4 > wait:wait",
+    "step:branch-5 > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/parallel-virtual-context/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel-tasks-virtual",
+     "branches": [
+      {
+       "branch": "fetch-data",
+       "nodes": [
+        "step:fetch"
+       ]
+      },
+      {
+       "branch": "process-data",
+       "nodes": [
+        "step:process"
+       ]
+      },
+      {
+       "branch": "validate-data",
+       "nodes": [
+        "step:validate"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel-tasks-virtual > step:fetch [fetch-data]",
+    "parallel:parallel-tasks-virtual > step:process [process-data]",
+    "parallel:parallel-tasks-virtual > step:validate [validate-data]",
+    "start:Start > parallel:parallel-tasks-virtual",
+    "step:fetch > end:End",
+    "step:process > end:End",
+    "step:validate > end:End"
+   ]
+  },
+  "examples/parallel-wait/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parent-block",
+     "branches": [
+      {
+       "branch": "wait-1s",
+       "nodes": [
+        "wait:wait-1-second"
+       ]
+      },
+      {
+       "branch": "wait-1s-again",
+       "nodes": [
+        "wait:wait-1-second-again"
+       ]
+      },
+      {
+       "branch": "wait-2s",
+       "nodes": [
+        "wait:wait-2-seconds"
+       ]
+      },
+      {
+       "branch": "wait-5s",
+       "nodes": [
+        "wait:wait-5-seconds"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parent-block > wait:wait-1-second [wait-1s]",
+    "parallel:parent-block > wait:wait-1-second-again [wait-1s-again]",
+    "parallel:parent-block > wait:wait-2-seconds [wait-2s]",
+    "parallel:parent-block > wait:wait-5-seconds [wait-5s]",
+    "start:Start > parallel:parent-block",
+    "wait:wait-1-second > end:End",
+    "wait:wait-1-second-again > end:End",
+    "wait:wait-2-seconds > end:End",
+    "wait:wait-5-seconds > end:End"
+   ]
+  },
+  "examples/pause-resume/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:reserve-stock",
+    "waitForCallback:manager-approval",
+    "step:ship-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:reserve-stock",
+    "step:reserve-stock > waitForCallback:manager-approval",
+    "step:ship-order > end:End",
+    "waitForCallback:manager-approval > step:ship-order"
+   ]
+  },
+  "examples/plugin-child-depth/main.go": {
+   "nodes": [
+    "start:Start",
+    "condition:!ok",
+    "step:name",
+    {
+     "node": "runInChildContext:fulfil",
+     "children": [
+      "step:name",
+      "step:name"
+     ]
+    },
+    "step:name",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!ok > end:End [yes]",
+    "condition:!ok > step:name [no]",
+    "runInChildContext:fulfil > step:name",
+    "start:Start > condition:!ok",
+    "step:name > end:End",
+    "step:name > runInChildContext:fulfil"
+   ]
+  },
+  "examples/plugin-lifecycle/main.go": {
+   "nodes": [
+    "start:Start",
+    "condition:!ok",
+    "step:compute",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!ok > end:End [yes]",
+    "condition:!ok > step:compute [no]",
+    "start:Start > condition:!ok",
+    "step:compute > end:End"
+   ]
+  },
+  "examples/retry-callback/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++",
+    "waitForCallback:name",
+    "condition:err == nil",
+    "condition:attempt < maxAttempts",
+    "wait:waitName",
+    "end:End"
+   ],
+   "edges": [
+    "condition:attempt < maxAttempts > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ [no] ~back",
+    "condition:attempt < maxAttempts > wait:waitName [yes]",
+    "condition:err == nil > condition:attempt < maxAttempts [no]",
+    "condition:err == nil > end:End [yes]",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ > end:End [done]",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ > waitForCallback:name",
+    "start:Start > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++",
+    "wait:waitName > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ [next] ~back",
+    "waitForCallback:name > condition:err == nil"
+   ]
+  },
+  "examples/retry-exhaustion/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:doomed-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:doomed-step",
+    "step:doomed-step > end:End"
+   ]
+  },
+  "examples/retry-group-inline/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "withRetry:quote",
+     "children": [
+      "step:request-quote",
+      "condition:answer == \"busy\"",
+      "condition:answer == \"rate-limited\"",
+      "condition:answer == \"rejected\""
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > withRetry:quote",
+    "withRetry:quote > end:End"
+   ]
+  },
+  "examples/retry-group/main.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "withRetry:quote",
+     "children": [
+      "step:check-stock",
+      "step:request-quote",
+      "condition:answer == \"busy\"",
+      "condition:answer == \"rate-limited\"",
+      "condition:answer == \"unavailable\"",
+      "condition:answer == \"rejected\""
+     ]
+    },
+    "condition:errors.As(err, &retryErr) && errors.As(err, &rejected)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:errors.As(err, &retryErr) && errors.As(err, &rejected) > end:End [no]",
+    "condition:errors.As(err, &retryErr) && errors.As(err, &rejected) > end:End [yes]",
+    "start:Start > withRetry:quote",
+    "withRetry:quote > condition:errors.As(err, &retryErr) && errors.As(err, &rejected)"
+   ]
+  },
+  "examples/retry-invoke-target/main.go": {
+   "nodes": [
+    "start:Start",
+    "condition:event.Attempt < event.FailUntilAttempt",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.Attempt < event.FailUntilAttempt > end:End [no]",
+    "condition:event.Attempt < event.FailUntilAttempt > end:End [yes]",
+    "start:Start > condition:event.Attempt < event.FailUntilAttempt"
+   ]
+  },
+  "examples/retry-invoke/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++",
+    "invoke:name",
+    "condition:err == nil",
+    "condition:attempt < maxAttempts",
+    "wait:waitName",
+    "end:End"
+   ],
+   "edges": [
+    "condition:attempt < maxAttempts > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ [no] ~back",
+    "condition:attempt < maxAttempts > wait:waitName [yes]",
+    "condition:err == nil > condition:attempt < maxAttempts [no]",
+    "condition:err == nil > end:End [yes]",
+    "invoke:name > condition:err == nil",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ > end:End [done]",
+    "loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ > invoke:name",
+    "start:Start > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++",
+    "wait:waitName > loop:loop: attempt := 1; attempt <= maxAttempts; attempt++ [next] ~back"
+   ]
+  },
+  "examples/retry-linear/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:flaky-upstream",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky-upstream",
+    "step:flaky-upstream > end:End"
+   ]
+  },
+  "examples/serde-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:create-user",
+    "wait:pause",
+    "step:greet-user",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-user",
+    "step:create-user > wait:pause",
+    "step:greet-user > end:End",
+    "wait:pause > step:greet-user"
+   ]
+  },
+  "examples/serde-callback-deserializer/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval-1",
+    "waitForCallback:approval-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval-1",
+    "waitForCallback:approval-1 > waitForCallback:approval-2",
+    "waitForCallback:approval-2 > end:End"
+   ]
+  },
+  "examples/serde-circular-references/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:build-graph-default",
+    "condition:err == nil",
+    "step:build-graph-flattened",
+    "wait:replay",
+    "step:inspect-graph",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err == nil > end:End [yes]",
+    "condition:err == nil > step:build-graph-flattened [no]",
+    "start:Start > step:build-graph-default",
+    "step:build-graph-default > condition:err == nil",
+    "step:build-graph-flattened > wait:replay",
+    "step:inspect-graph > end:End",
+    "wait:replay > step:inspect-graph"
+   ]
+  },
+  "examples/serde-custom-config/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:create-order",
+    "wait:pause",
+    "step:process-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-order",
+    "step:create-order > wait:pause",
+    "step:process-order > end:End",
+    "wait:pause > step:process-order"
+   ]
+  },
+  "examples/serde-filesystem-overflow/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:small-record",
+    "step:large-document",
+    "step:combine",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:small-record",
+    "step:combine > end:End",
+    "step:large-document > step:combine",
+    "step:small-record > step:large-document"
+   ]
+  },
+  "examples/serde-filesystem/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:generate-report",
+    "step:summarize-report",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate-report",
+    "step:generate-report > step:summarize-report",
+    "step:summarize-report > end:End"
+   ]
+  },
+  "examples/serde-preview-field-selection/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:build-profile",
+    "step:read-profile",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:build-profile",
+    "step:build-profile > step:read-profile",
+    "step:read-profile > end:End"
+   ]
+  },
+  "examples/serde-preview-truncation/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:build-record",
+    "step:read-record",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:build-record",
+    "step:build-record > step:read-record",
+    "step:read-record > end:End"
+   ]
+  },
+  "examples/serde-retryable-error/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:reserve",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:reserve",
+    "step:charge > end:End",
+    "step:reserve > step:charge"
+   ]
+  },
+  "examples/serde-struct-with-times/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:create-article",
+    "step:create-article-epoch",
+    "wait:replay",
+    "step:inspect-articles",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-article",
+    "step:create-article > step:create-article-epoch",
+    "step:create-article-epoch > wait:replay",
+    "step:inspect-articles > end:End",
+    "wait:replay > step:inspect-articles"
+   ]
+  },
+  "examples/simple-execution/main.go": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "examples/simple-step/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "examples/step-default-retry-strategy/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:no-retry-by-default",
+    "step:retry-override",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:no-retry-by-default",
+    "step:no-retry-by-default > step:retry-override",
+    "step:retry-override > end:End"
+   ]
+  },
+  "examples/step-default-semantics/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:count-items",
+    "step:create-order-id",
+    "wait:wait-for-warehouse",
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:count-items",
+    "step:confirm-order > end:End",
+    "step:count-items > step:create-order-id",
+    "step:create-order-id > wait:wait-for-warehouse",
+    "wait:wait-for-warehouse > step:confirm-order"
+   ]
+  },
+  "examples/step-error-determinism/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:failing-step",
+    "step:check-before-replay",
+    "wait:replay-boundary",
+    "step:check-after-replay",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:failing-step",
+    "step:check-after-replay > end:End",
+    "step:check-before-replay > wait:replay-boundary",
+    "step:failing-step > step:check-before-replay",
+    "wait:replay-boundary > step:check-after-replay"
+   ]
+  },
+  "examples/step-on-pause-sqs/main.go": {
+   "error": "No durable.Start() entry point found in <file>"
+  },
+  "examples/step-pause-every/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:flaky-operation",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky-operation",
+    "step:flaky-operation > end:End"
+   ]
+  },
+  "examples/step-with-retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:flaky-operation",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky-operation",
+    "step:flaky-operation > end:End"
+   ]
+  },
+  "examples/steps-with-retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: poll := 1; poll <= 5; poll++ x5",
+    "step:name",
+    "condition:result != nil",
+    "wait:wait-?",
+    "condition:found == nil",
+    "end:End"
+   ],
+   "edges": [
+    "condition:found == nil > end:End [no]",
+    "condition:found == nil > end:End [yes]",
+    "condition:result != nil > condition:found == nil [yes]",
+    "condition:result != nil > wait:wait-? [no]",
+    "loop:loop: poll := 1; poll <= 5; poll++ x5 > condition:found == nil [done]",
+    "loop:loop: poll := 1; poll <= 5; poll++ x5 > step:name",
+    "start:Start > loop:loop: poll := 1; poll <= 5; poll++ x5",
+    "step:name > condition:result != nil",
+    "wait:wait-? > loop:loop: poll := 1; poll <= 5; poll++ x5 [next] ~back"
+   ]
+  },
+  "examples/telemetry-exporter/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:process-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process-order",
+    "step:process-order > end:End"
+   ]
+  },
+  "examples/undefined-results/main.go": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user",
+    "runInChildContext:parent",
+    "wait:pause",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:parent > wait:pause",
+    "start:Start > step:fetch-user",
+    "step:fetch-user > runInChildContext:parent",
+    "wait:pause > end:End"
+   ]
+  },
+  "examples/wait-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/wait-callback-anonymous/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:anonymous-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:anonymous-callback",
+    "waitForCallback:anonymous-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-basic/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:my-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:my-callback",
+    "waitForCallback:my-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-child-context/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:parent-callback-op",
+    {
+     "node": "runInChildContext:child-context-with-callback",
+     "children": [
+      "wait:child-wait",
+      "waitForCallback:child-callback-op"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-context-with-callback > end:End",
+    "start:Start > waitForCallback:parent-callback-op",
+    "waitForCallback:parent-callback-op > runInChildContext:child-context-with-callback"
+   ]
+  },
+  "examples/wait-callback-error-instance-failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:failure-test",
+    "wait:post-failure-wait",
+    "step:check-error-type",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:failure-test",
+    "step:check-error-type > end:End",
+    "wait:post-failure-wait > step:check-error-type",
+    "waitForCallback:failure-test > wait:post-failure-wait"
+   ]
+  },
+  "examples/wait-callback-error-instance-submitter/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:submitter-test",
+    "step:check-error-type",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:submitter-test",
+    "step:check-error-type > end:End",
+    "waitForCallback:submitter-test > step:check-error-type"
+   ]
+  },
+  "examples/wait-callback-error-instance-timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:timeout-test",
+    "wait:post-timeout-wait",
+    "step:check-error-type",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:timeout-test",
+    "step:check-error-type > end:End",
+    "wait:post-timeout-wait > step:check-error-type",
+    "waitForCallback:timeout-test > wait:post-timeout-wait"
+   ]
+  },
+  "examples/wait-callback-failures/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:failure-callback",
+    "condition:err != nil",
+    "condition:errors.As(err, &cbErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &cbErr) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [yes]",
+    "start:Start > waitForCallback:failure-callback",
+    "waitForCallback:failure-callback > condition:err != nil"
+   ]
+  },
+  "examples/wait-callback-heartbeat/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:heartbeat-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:heartbeat-callback",
+    "waitForCallback:heartbeat-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-mixed-ops/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:initial-wait",
+    "step:fetch-user-data",
+    "waitForCallback:wait-for-callback",
+    "wait:final-wait",
+    "step:finalize-processing",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:initial-wait",
+    "step:fetch-user-data > waitForCallback:wait-for-callback",
+    "step:finalize-processing > end:End",
+    "wait:final-wait > step:finalize-processing",
+    "wait:initial-wait > step:fetch-user-data",
+    "waitForCallback:wait-for-callback > wait:final-wait"
+   ]
+  },
+  "examples/wait-callback-multiple-invocations/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-invocation-1",
+    "waitForCallback:first-callback",
+    "step:process-callback-data",
+    "wait:wait-invocation-2",
+    "waitForCallback:second-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-invocation-1",
+    "step:process-callback-data > wait:wait-invocation-2",
+    "wait:wait-invocation-1 > waitForCallback:first-callback",
+    "wait:wait-invocation-2 > waitForCallback:second-callback",
+    "waitForCallback:first-callback > step:process-callback-data",
+    "waitForCallback:second-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-nested/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:outer-callback-op",
+    {
+     "node": "runInChildContext:outer-child-context",
+     "children": [
+      "waitForCallback:inner-callback-op",
+      {
+       "node": "runInChildContext:inner-child-context",
+       "children": [
+        "wait:deep-wait",
+        "waitForCallback:nested-callback-op"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer-child-context > end:End",
+    "start:Start > waitForCallback:outer-callback-op",
+    "waitForCallback:outer-callback-op > runInChildContext:outer-child-context"
+   ]
+  },
+  "examples/wait-callback-quick-completion/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:quick-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:quick-callback",
+    "waitForCallback:quick-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-serdes/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:custom-serdes-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:custom-serdes-callback",
+    "waitForCallback:custom-serdes-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-submitter-failure/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:failing-submitter-callback",
+    "condition:err != nil",
+    "condition:errors.As(err, &cbErr)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &cbErr) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [no]",
+    "condition:errors.As(err, &cbErr) > end:End [yes]",
+    "start:Start > waitForCallback:failing-submitter-callback",
+    "waitForCallback:failing-submitter-callback > condition:err != nil"
+   ]
+  },
+  "examples/wait-callback-submitter-retry/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:retry-submitter-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:retry-submitter-callback",
+    "waitForCallback:retry-submitter-callback > end:End"
+   ]
+  },
+  "examples/wait-callback-timeout/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:timeout-callback",
+    "condition:err != nil",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut)",
+    "end:End"
+   ],
+   "edges": [
+    "condition:err != nil > condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) [yes]",
+    "condition:err != nil > end:End [no]",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) > end:End [no]",
+    "condition:errors.As(err, &cbErr) && errors.Is(cbErr.Err, durable.ErrCallbackTimedOut) > end:End [yes]",
+    "start:Start > waitForCallback:timeout-callback",
+    "waitForCallback:timeout-callback > condition:err != nil"
+   ]
+  },
+  "examples/wait-configurable/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:configurable-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:configurable-wait",
+    "wait:configurable-wait > end:End"
+   ]
+  },
+  "examples/wait-for-condition-backoff/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:export-ready",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:export-ready",
+    "waitForCondition:export-ready > end:End"
+   ]
+  },
+  "examples/wait-for-condition/main.go": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:counter-poll",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:counter-poll",
+    "waitForCondition:counter-poll > end:End"
+   ]
+  },
+  "examples/wait-named/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-2-seconds",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-2-seconds",
+    "wait:wait-2-seconds > end:End"
+   ]
+  },
+  "examples/wait-unawaited/main.go": {
+   "nodes": [
+    "start:Start",
+    "wait:background-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:background-wait",
+    "wait:background-wait > end:End"
+   ]
+  }
+ }
+}

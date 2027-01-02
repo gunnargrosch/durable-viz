@@ -1,0 +1,4201 @@
+{
+ "source": "aws-durable-execution-sdk-rust",
+ "commit": "5121df1485db238013913b8419fd89e7ea88ba80",
+ "handlers": {
+  "conformance/callback/callback_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_heartbeat_success/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_heartbeat_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_replay_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_replay_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_replay_with_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:after-cb",
+    "start:Start > createCallback:name",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "conformance/callback/callback_serdes_happy/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_serdes_numeric/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_step_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > step:notify-external",
+    "start:Start > createCallback:name",
+    "step:notify-external > end:End"
+   ]
+  },
+  "conformance/callback/callback_step_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > step:notify-external",
+    "start:Start > createCallback:name",
+    "step:notify-external > end:End"
+   ]
+  },
+  "conformance/callback/callback_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "conformance/callback/callback_two_parallel/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "conformance/callback/callback_two_parallel_reverse/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "conformance/callback/callback_two_sequential/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:create callback",
+    "createCallback:create callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:create callback > createCallback:create callback",
+    "createCallback:create callback > end:End",
+    "start:Start > createCallback:create callback"
+   ]
+  },
+  "conformance/callback/callback_wait_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_wait_success/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_wait_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > wait:delay",
+    "start:Start > createCallback:name",
+    "wait:delay > end:End"
+   ]
+  },
+  "conformance/callback/callback_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > end:End",
+    "start:Start > createCallback:approval"
+   ]
+  },
+  "conformance/child/child_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "conformance/child/child_custom_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-child > end:End",
+    "start:Start > runInChildContext:serdes-child"
+   ]
+  },
+  "conformance/child/child_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:failing-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:failing-child > end:End",
+    "start:Start > runInChildContext:failing-child"
+   ]
+  },
+  "conformance/child/child_error_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > step:step",
+    "start:Start > runInChildContext:run in child context",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/child/child_error_no_step/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:direct-error",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:direct-error > end:End",
+    "start:Start > runInChildContext:direct-error"
+   ]
+  },
+  "conformance/child/child_interrupted/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "conformance/child/child_large_payload/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > wait:wait",
+    "start:Start > runInChildContext:large-data-processor",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_multiple_steps/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:multi-step",
+     "children": [
+      "step:step",
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:multi-step > end:End",
+    "start:Start > runInChildContext:multi-step"
+   ]
+  },
+  "conformance/child/child_nested/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer",
+     "children": [
+      "step:step",
+      {
+       "node": "runInChildContext:inner",
+       "children": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer > end:End",
+    "start:Start > runInChildContext:outer"
+   ]
+  },
+  "conformance/child/child_null_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:null-child",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:null-child > end:End",
+    "start:Start > runInChildContext:null-child"
+   ]
+  },
+  "conformance/child/child_print_only/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:print-child",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:print-child > wait:wait",
+    "start:Start > runInChildContext:print-child",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_replay/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > wait:wait",
+    "start:Start > runInChildContext:run in child context",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:retry-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:retry-child > end:End",
+    "start:Start > runInChildContext:retry-child"
+   ]
+  },
+  "conformance/child/child_retry_exhaustion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:exhaust-child",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:exhaust-child > end:End",
+    "start:Start > runInChildContext:exhaust-child"
+   ]
+  },
+  "conformance/child/child_step_and_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:mixed-ops",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:mixed-ops > end:End",
+    "start:Start > runInChildContext:mixed-ops"
+   ]
+  },
+  "conformance/child/child_step_wait_after/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:step-wait-child",
+     "children": [
+      "step:step",
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:step-wait-child > step:step",
+    "start:Start > runInChildContext:step-wait-child",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/child/child_wait_replay/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wait-child",
+     "children": [
+      "wait:wait"
+     ]
+    },
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wait-child > step:step",
+    "start:Start > runInChildContext:wait-child",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/child/child_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "conformance/combinator/combinator_join_all/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAllSettled:collect",
+     "branches": [
+      {
+       "branch": "ok",
+       "nodes": [
+        "step:ok"
+       ]
+      },
+      {
+       "branch": "bad",
+       "nodes": [
+        "step:bad"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAllSettled:collect > step:bad",
+    "promiseAllSettled:collect > step:ok",
+    "start:Start > promiseAllSettled:collect",
+    "step:bad > end:End",
+    "step:ok > end:End"
+   ]
+  },
+  "conformance/combinator/combinator_race/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseRace:race",
+     "branches": [
+      {
+       "branch": "left",
+       "nodes": [
+        "step:left"
+       ]
+      },
+      {
+       "branch": "right",
+       "nodes": [
+        "step:right"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseRace:race > step:left",
+    "promiseRace:race > step:right",
+    "start:Start > promiseRace:race",
+    "step:left > end:End",
+    "step:right > end:End"
+   ]
+  },
+  "conformance/combinator/combinator_select_ok/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAny:select",
+     "branches": [
+      {
+       "branch": "bad",
+       "nodes": [
+        "step:bad"
+       ]
+      },
+      {
+       "branch": "ok",
+       "nodes": [
+        "step:ok"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAny:select > step:bad",
+    "promiseAny:select > step:ok",
+    "start:Start > promiseAny:select",
+    "step:bad > end:End",
+    "step:ok > end:End"
+   ]
+  },
+  "conformance/combinator/combinator_try_join_all/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:join",
+     "branches": [
+      {
+       "branch": "one",
+       "nodes": [
+        "step:one"
+       ]
+      },
+      {
+       "branch": "two",
+       "nodes": [
+        "step:two"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:join > step:one",
+    "promiseAll:join > step:two",
+    "start:Start > promiseAll:join",
+    "step:one > end:End",
+    "step:two > end:End"
+   ]
+  },
+  "conformance/general/general_replay_operation_identity/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "condition:ctx.is_replaying()",
+    "step:identity-slot",
+    "wait:identity-slot",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ctx.is_replaying() > step:identity-slot [yes]",
+    "condition:ctx.is_replaying() > wait:identity-slot [no]",
+    "start:Start > condition:ctx.is_replaying()",
+    "step:identity-slot > end:End",
+    "wait:identity-slot > end:End"
+   ]
+  },
+  "conformance/history/history_multi_page/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i in 0..STEP_COUNT",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i in 0..STEP_COUNT > step:step",
+    "loop:loop: i in 0..STEP_COUNT > wait:wait [done]",
+    "start:Start > loop:loop: i in 0..STEP_COUNT",
+    "step:step > loop:loop: i in 0..STEP_COUNT [next] ~back",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_complex_object/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_custom_payload_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_custom_result_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_in_child_context/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "invoke:invoke"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "conformance/invoke/invoke_large_payload/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_multiple_sequential/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "invoke:invoke > invoke:invoke",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_null_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_replay_rethrows/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "condition:result is Err(err)",
+    "condition:matches!(err.kind(), durable::OperationErrorKind::Invoke(_))",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:matches!(err.kind(), durable::OperationErrorKind::Invoke(_)) > end:End [no]",
+    "condition:matches!(err.kind(), durable::OperationErrorKind::Invoke(_)) > wait:wait [yes]",
+    "condition:result is Err(err) > condition:matches!(err.kind(), durable::OperationErrorKind::Invoke(_)) [yes]",
+    "condition:result is Err(err) > end:End [no]",
+    "invoke:invoke > condition:result is Err(err)",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_replay_skips/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_target_fails/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_target_fails_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_then_step/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > step:step",
+    "start:Start > invoke:invoke",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/invoke/invoke_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/invoke_with_tenant_id/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/step_then_invoke/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > step:step",
+    "step:step > invoke:invoke"
+   ]
+  },
+  "conformance/invoke/target_echo/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/target_echo_tenant/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/invoke/target_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > step:step",
+    "start:Start > map:map",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/map/map_concurrent/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:concurrent",
+    "end:End"
+   ],
+   "edges": [
+    "map:concurrent > end:End",
+    "start:Start > map:concurrent"
+   ]
+  },
+  "conformance/map/map_custom_serde/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:serdes",
+    "end:End"
+   ],
+   "edges": [
+    "map:serdes > end:End",
+    "start:Start > map:serdes"
+   ]
+  },
+  "conformance/map/map_empty/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:empty",
+    "end:End"
+   ],
+   "edges": [
+    "map:empty > end:End",
+    "start:Start > map:empty"
+   ]
+  },
+  "conformance/map/map_fail_fast/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:failfast",
+    "end:End"
+   ],
+   "edges": [
+    "map:failfast > end:End",
+    "start:Start > map:failfast"
+   ]
+  },
+  "conformance/map/map_fail_then_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:fail-then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:fail-then-wait > wait:wait",
+    "start:Start > map:fail-then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_flat/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:flat",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:flat > step:step",
+    "start:Start > map:flat",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/map/map_item_index/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:indexed",
+    "end:End"
+   ],
+   "edges": [
+    "map:indexed > end:End",
+    "start:Start > map:indexed"
+   ]
+  },
+  "conformance/map/map_item_namer/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:named-items",
+    "end:End"
+   ],
+   "edges": [
+    "map:named-items > end:End",
+    "start:Start > map:named-items"
+   ]
+  },
+  "conformance/map/map_items_only/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:map",
+    "end:End"
+   ],
+   "edges": [
+    "map:map > end:End",
+    "start:Start > map:map"
+   ]
+  },
+  "conformance/map/map_large_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:large",
+    "end:End"
+   ],
+   "edges": [
+    "map:large > end:End",
+    "start:Start > map:large"
+   ]
+  },
+  "conformance/map/map_min_successful/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:min-successful",
+    "end:End"
+   ],
+   "edges": [
+    "map:min-successful > end:End",
+    "start:Start > map:min-successful"
+   ]
+  },
+  "conformance/map/map_op_serde/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde > end:End",
+    "start:Start > map:op-serde"
+   ]
+  },
+  "conformance/map/map_op_serde_replay/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde-replay",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde-replay > wait:wait",
+    "start:Start > map:op-serde-replay",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_suspend_iteration/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:suspend",
+     "branches": [
+      {
+       "branch": "idx == 0",
+       "nodes": [
+        "condition:idx == 0",
+        "step:step",
+        "wait:wait",
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:idx == 0 > step:step [yes]",
+    "condition:idx == 0 > wait:wait [no]",
+    "map:suspend > condition:idx == 0",
+    "start:Start > map:suspend",
+    "step:step > end:End",
+    "step:step > end:End",
+    "wait:wait > step:step"
+   ]
+  },
+  "conformance/map/map_then_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:then-wait > wait:wait",
+    "start:Start > map:then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/map/map_throw_if_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:throwing",
+    "end:End"
+   ],
+   "edges": [
+    "map:throwing > end:End",
+    "start:Start > map:throwing"
+   ]
+  },
+  "conformance/map/map_tolerated_exceeded/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-exceeded",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-exceeded > end:End",
+    "start:Start > map:tolerated-exceeded"
+   ]
+  },
+  "conformance/map/map_tolerated_pct/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-pct",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-pct > end:End",
+    "start:Start > map:tolerated-pct"
+   ]
+  },
+  "conformance/map/map_tolerated_within/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated > end:End",
+    "start:Start > map:tolerated"
+   ]
+  },
+  "conformance/nondeterminism/nondet_removed/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "condition:!ctx.is_replaying()",
+    "step:load-config",
+    "step:process-data",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!ctx.is_replaying() > step:load-config [yes]",
+    "condition:!ctx.is_replaying() > step:process-data [no]",
+    "start:Start > condition:!ctx.is_replaying()",
+    "step:load-config > step:process-data",
+    "step:process-data > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/nondeterminism/nondet_reordered/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "condition:ctx.is_replaying()",
+    "step:beta",
+    "step:alpha",
+    "step:alpha",
+    "step:beta",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ctx.is_replaying() > step:alpha [no]",
+    "condition:ctx.is_replaying() > step:beta [yes]",
+    "start:Start > condition:ctx.is_replaying()",
+    "step:alpha > step:beta",
+    "step:alpha > wait:wait",
+    "step:beta > step:alpha",
+    "step:beta > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/nondeterminism/nondet_type_changed/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "condition:ctx.is_replaying()",
+    "wait:flip",
+    "step:flip",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:ctx.is_replaying() > step:flip [no]",
+    "condition:ctx.is_replaying() > wait:flip [yes]",
+    "start:Start > condition:ctx.is_replaying()",
+    "step:flip > wait:wait",
+    "wait:flip > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_accessors/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:accessors",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:accessors > step:0",
+    "parallel:accessors > step:1",
+    "parallel:accessors > step:2",
+    "start:Start > parallel:accessors",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_all_fail/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:all-fail",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:all-fail > step:0",
+    "parallel:all-fail > step:1",
+    "parallel:all-fail > step:2",
+    "start:Start > parallel:all-fail",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_bad_concurrency/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:bad-concurrency",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:bad-concurrency > step:0",
+    "parallel:bad-concurrency > step:1",
+    "start:Start > parallel:bad-concurrency",
+    "step:0 > end:End",
+    "step:1 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:step [0]",
+    "parallel:parallel > step:step [1]",
+    "start:Start > parallel:parallel",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_branches_only/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:0",
+    "parallel:parallel > step:1",
+    "start:Start > parallel:parallel",
+    "step:0 > end:End",
+    "step:1 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_combined_config/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:combined",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      },
+      {
+       "branch": "3",
+       "nodes": [
+        "step:3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:combined > step:0",
+    "parallel:combined > step:1",
+    "parallel:combined > step:2",
+    "parallel:combined > step:3",
+    "start:Start > parallel:combined",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End",
+    "step:3 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_concurrent/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:concurrent",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:concurrent > step:0",
+    "parallel:concurrent > step:1",
+    "parallel:concurrent > step:2",
+    "start:Start > parallel:concurrent",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_custom_serde/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:serde",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:serde > step:0",
+    "parallel:serde > step:1",
+    "start:Start > parallel:serde",
+    "step:0 > end:End",
+    "step:1 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_empty/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty > end:End",
+    "start:Start > parallel:empty"
+   ]
+  },
+  "conformance/parallel/parallel_fail_fast/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failfast",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failfast > step:0",
+    "parallel:failfast > step:1",
+    "parallel:failfast > step:2",
+    "start:Start > parallel:failfast",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_flat/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:flat",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:flat > step:step [0]",
+    "parallel:flat > step:step [1]",
+    "start:Start > parallel:flat",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_heterogeneous/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:hetero",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:hetero > step:0",
+    "parallel:hetero > step:1",
+    "parallel:hetero > step:2",
+    "start:Start > parallel:hetero",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_min_not_reached/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-not-reached",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-not-reached > step:0",
+    "parallel:min-not-reached > step:1",
+    "parallel:min-not-reached > step:2",
+    "start:Start > parallel:min-not-reached",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_min_successful/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-successful",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      },
+      {
+       "branch": "3",
+       "nodes": [
+        "step:3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-successful > step:0",
+    "parallel:min-successful > step:1",
+    "parallel:min-successful > step:2",
+    "parallel:min-successful > step:3",
+    "start:Start > parallel:min-successful",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End",
+    "step:3 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_named_branches/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:named",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:named > step:first",
+    "parallel:named > step:second",
+    "start:Start > parallel:named",
+    "step:first > end:End",
+    "step:second > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_nested/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:outer",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        {
+         "node": "parallel:inner",
+         "branches": [
+          {
+           "branch": "0",
+           "nodes": [
+            "step:step"
+           ]
+          },
+          {
+           "branch": "1",
+           "nodes": [
+            "step:step"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:inner > step:step [0]",
+    "parallel:inner > step:step [1]",
+    "parallel:outer > parallel:inner [0]",
+    "start:Start > parallel:outer",
+    "step:step > end:End",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_pct_boundary/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:pct-boundary",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      },
+      {
+       "branch": "3",
+       "nodes": [
+        "step:3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:pct-boundary > step:0",
+    "parallel:pct-boundary > step:1",
+    "parallel:pct-boundary > step:2",
+    "parallel:pct-boundary > step:3",
+    "start:Start > parallel:pct-boundary",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End",
+    "step:3 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_replay_skips_succeeded/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:replay",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:step"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "wait:wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:replay > step:step [0]",
+    "parallel:replay > wait:wait [1]",
+    "start:Start > parallel:replay",
+    "step:step > end:End",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_throw_if_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:throwing",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:throwing > step:0",
+    "parallel:throwing > step:1",
+    "start:Start > parallel:throwing",
+    "step:0 > end:End",
+    "step:1 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_exceeded/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-exceeded",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-exceeded > step:0",
+    "parallel:tolerated-exceeded > step:1",
+    "parallel:tolerated-exceeded > step:2",
+    "start:Start > parallel:tolerated-exceeded",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_pct/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-pct",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      },
+      {
+       "branch": "3",
+       "nodes": [
+        "step:3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-pct > step:0",
+    "parallel:tolerated-pct > step:1",
+    "parallel:tolerated-pct > step:2",
+    "parallel:tolerated-pct > step:3",
+    "start:Start > parallel:tolerated-pct",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End",
+    "step:3 > end:End"
+   ]
+  },
+  "conformance/parallel/parallel_tolerated_within/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      },
+      {
+       "branch": "2",
+       "nodes": [
+        "step:2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated > step:0",
+    "parallel:tolerated > step:1",
+    "parallel:tolerated > step:2",
+    "start:Start > parallel:tolerated",
+    "step:0 > end:End",
+    "step:1 > end:End",
+    "step:2 > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_attempt_hooks_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_attempt_info_shape/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:flaky",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky",
+    "step:flaky > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_change_field_shape/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_error_isolation/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_external_update_on_invoke/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_faulty_and_healthy/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_first_invocation_flag/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_invocation_lifecycle/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_multiple_plugins/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_nested_parent_linkage/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:run in child context",
+     "children": [
+      "step:step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:run in child context > end:End",
+    "start:Start > runInChildContext:run in child context"
+   ]
+  },
+  "conformance/plugin/plugin_operation_change/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_operation_field_shape/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_operation_lifecycle/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_parallel_branch_hooks/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "step:0"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "step:1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:0",
+    "parallel:parallel > step:1",
+    "start:Start > parallel:parallel",
+    "step:0 > end:End",
+    "step:1 > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_replay_flags/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/plugin/plugin_retry_exhaustion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_suspension_invocation_end/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_terminal_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_terminal_payloads/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/plugin/plugin_wait_operation_hooks/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/plugin/plugin_wait_replay_flag/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:waits",
+     "branches": [
+      {
+       "branch": "0",
+       "nodes": [
+        "wait:short"
+       ]
+      },
+      {
+       "branch": "1",
+       "nodes": [
+        "wait:long"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:waits > wait:long [1]",
+    "parallel:waits > wait:short [0]",
+    "start:Start > parallel:waits",
+    "wait:long > end:End",
+    "wait:short > end:End"
+   ]
+  },
+  "conformance/smoke/hello/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "conformance/static_typing/static_typing_typed_branches/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:typed-branches",
+     "branches": [
+      {
+       "branch": "string",
+       "nodes": [
+        "step:string"
+       ]
+      },
+      {
+       "branch": "integer",
+       "nodes": [
+        "step:integer"
+       ]
+      },
+      {
+       "branch": "map",
+       "nodes": [
+        "step:map"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:typed-branches > step:integer",
+    "parallel:typed-branches > step:map",
+    "parallel:typed-branches > step:string",
+    "start:Start > parallel:typed-branches",
+    "step:integer > end:End",
+    "step:map > end:End",
+    "step:string > end:End"
+   ]
+  },
+  "conformance/step/step_and_wait_replay/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_at_most_once_no_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_flaky_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_flaky_step",
+    "step:at_most_once_flaky_step > end:End"
+   ]
+  },
+  "conformance/step/step_at_most_once_with_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_complex_object/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_custom_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_default_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_error_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/step/step_logging/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_nested/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End",
+    "step:step > step:step"
+   ]
+  },
+  "conformance/step/step_null_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_replay_rethrows_failed/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_replay_skips_succeeded/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/step/step_retry_custom_config/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_exhaustion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_non_retryable/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_retry_specific_exception/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_with_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/step/step_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:custom_step_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:custom_step_name",
+    "step:custom_step_name > end:End"
+   ]
+  },
+  "conformance/step/step_with_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/telemetry/telemetry_1_success/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:increment",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:increment",
+    "step:increment > end:End"
+   ]
+  },
+  "conformance/telemetry/telemetry_2_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:charge",
+    "step:charge > end:End"
+   ]
+  },
+  "conformance/telemetry/telemetry_3_result_select/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-user",
+    "step:fetch-user > end:End"
+   ]
+  },
+  "conformance/telemetry/telemetry_4_full_tree_map/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-items",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process-items > step:step",
+    "start:Start > map:process-items",
+    "step:step > end:End"
+   ]
+  },
+  "conformance/wait/wait_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_duration_units/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_long_duration/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "conformance/wait/wait_multiple_sequential/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "conformance/wait/wait_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:custom_wait_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:custom_wait_name",
+    "wait:custom_wait_name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_anonymous/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_explicit_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_external_failure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_failure_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_heartbeat_success/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_heartbeat_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_in_child_context/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wrapper",
+     "children": [
+      "waitForCallback:name"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wrapper > end:End",
+    "start:Start > runInChildContext:wrapper"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_json_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_mixed_ops/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step > waitForCallback:name",
+    "wait:wait > step:step",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_null_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_submitter_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_timeout_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "conformance/wait_for_callback/wfcb_two_sequential/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:first",
+    "waitForCallback:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:first",
+    "waitForCallback:first > waitForCallback:second",
+    "waitForCallback:second > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_check_throws/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_check_throws_caught/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_complex_object/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_custom_initial_state/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_custom_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_fixed_delay/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_immediate/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_max_attempts/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_multiple_sequential/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End",
+    "waitForCondition:wait for condition > waitForCondition:wait for condition"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_null_result/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_then_step/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "step:step > end:End",
+    "waitForCondition:wait for condition > step:step"
+   ]
+  },
+  "conformance/wait_for_condition/wait_for_condition_with_name/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:poll-status",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:poll-status",
+    "waitForCondition:poll-status > end:End"
+   ]
+  },
+  "examples/basics/hello_world/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "examples/basics/multiple_waits/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "examples/basics/step_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "examples/basics/step_default_retry_strategy/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:no-retry-by-default",
+    "step:retry-override",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:no-retry-by-default",
+    "step:no-retry-by-default > step:retry-override",
+    "step:retry-override > end:End"
+   ]
+  },
+  "examples/basics/step_default_semantics/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:create-key",
+    "wait:cool-down",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create-key",
+    "step:charge > end:End",
+    "step:create-key > wait:cool-down",
+    "wait:cool-down > step:charge"
+   ]
+  },
+  "examples/basics/step_named/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:process-data",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process-data",
+    "step:process-data > end:End"
+   ]
+  },
+  "examples/basics/step_with_retry/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:flaky-call",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky-call",
+    "step:flaky-call > end:End"
+   ]
+  },
+  "examples/basics/wait_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "examples/basics/wait_named/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:cooldown",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:cooldown",
+    "wait:cooldown > end:End"
+   ]
+  },
+  "examples/coordination/child_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:greet",
+     "children": [
+      "step:fetch-name",
+      "step:format"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:greet > end:End",
+    "start:Start > runInChildContext:greet"
+   ]
+  },
+  "examples/coordination/child_failing_step/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:checkout",
+     "children": [
+      "step:reserve",
+      "step:charge"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:checkout > end:End",
+    "start:Start > runInChildContext:checkout"
+   ]
+  },
+  "examples/coordination/child_fanout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:gather-fulfillments",
+     "branches": [
+      {
+       "branch": "run in child context",
+       "nodes": [
+        "runInChildContext:run in child context"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:gather-fulfillments > runInChildContext:run in child context",
+    "runInChildContext:run in child context > end:End",
+    "start:Start > promiseAll:gather-fulfillments"
+   ]
+  },
+  "examples/coordination/child_large_data/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-child",
+     "children": [
+      "step:produce-large"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-child > end:End",
+    "start:Start > runInChildContext:large-child"
+   ]
+  },
+  "examples/coordination/child_serdes/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-child",
+     "children": [
+      "step:produce"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-child > end:End",
+    "start:Start > runInChildContext:serdes-child"
+   ]
+  },
+  "examples/coordination/combinator_join_all/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAllSettled:collect",
+     "branches": [
+      {
+       "branch": "good",
+       "nodes": [
+        "step:good"
+       ]
+      },
+      {
+       "branch": "bad",
+       "nodes": [
+        "step:bad"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAllSettled:collect > step:bad",
+    "promiseAllSettled:collect > step:good",
+    "start:Start > promiseAllSettled:collect",
+    "step:bad > end:End",
+    "step:good > end:End"
+   ]
+  },
+  "examples/coordination/combinator_race/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseRace:fastest",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseRace:fastest > step:first",
+    "promiseRace:fastest > step:second",
+    "start:Start > promiseRace:fastest",
+    "step:first > end:End",
+    "step:second > end:End"
+   ]
+  },
+  "examples/coordination/combinator_select_ok/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAny:first-ok",
+     "branches": [
+      {
+       "branch": "primary",
+       "nodes": [
+        "step:primary"
+       ]
+      },
+      {
+       "branch": "fallback",
+       "nodes": [
+        "step:fallback"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAny:first-ok > step:fallback",
+    "promiseAny:first-ok > step:primary",
+    "start:Start > promiseAny:first-ok",
+    "step:fallback > end:End",
+    "step:primary > end:End"
+   ]
+  },
+  "examples/coordination/combinator_try_join_all/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:gather",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:gather > step:a",
+    "promiseAll:gather > step:b",
+    "promiseAll:gather > step:c",
+    "start:Start > promiseAll:gather",
+    "step:a > end:End",
+    "step:b > end:End",
+    "step:c > end:End"
+   ]
+  },
+  "examples/coordination/concurrent_operations/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "a",
+       "nodes": [
+        "step:a"
+       ]
+      },
+      {
+       "branch": "b",
+       "nodes": [
+        "step:b"
+       ]
+      },
+      {
+       "branch": "c",
+       "nodes": [
+        "step:c"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > step:a",
+    "promiseAll:started together > step:b",
+    "promiseAll:started together > step:c",
+    "start:Start > promiseAll:started together",
+    "step:a > end:End",
+    "step:b > end:End",
+    "step:c > end:End"
+   ]
+  },
+  "examples/coordination/map_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-all",
+     "branches": [
+      {
+       "branch": "process",
+       "nodes": [
+        "step:process"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process-all > step:process",
+    "start:Start > map:process-all",
+    "step:process > end:End"
+   ]
+  },
+  "examples/coordination/map_completion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:tolerant-map",
+     "branches": [
+      {
+       "branch": "item == 0",
+       "nodes": [
+        "condition:item == 0",
+        "step:work",
+        "step:work"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:item == 0 > step:work [no]",
+    "condition:item == 0 > step:work [yes]",
+    "map:tolerant-map > condition:item == 0",
+    "start:Start > map:tolerant-map",
+    "step:work > end:End",
+    "step:work > end:End"
+   ]
+  },
+  "examples/coordination/map_concurrency/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:bounded-map",
+     "branches": [
+      {
+       "branch": "square",
+       "nodes": [
+        "step:square"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:bounded-map > step:square",
+    "start:Start > map:bounded-map",
+    "step:square > end:End"
+   ]
+  },
+  "examples/coordination/map_empty/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:empty-map",
+     "branches": [
+      {
+       "branch": "noop",
+       "nodes": [
+        "step:noop"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:empty-map > step:noop",
+    "start:Start > map:empty-map",
+    "step:noop > end:End"
+   ]
+  },
+  "examples/coordination/map_virtual/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:flat-map",
+     "branches": [
+      {
+       "branch": "increment",
+       "nodes": [
+        "step:increment"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:flat-map > step:increment",
+    "start:Start > map:flat-map",
+    "step:increment > end:End"
+   ]
+  },
+  "examples/coordination/parallel_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fan-out",
+     "branches": [
+      {
+       "branch": "double",
+       "nodes": [
+        "step:compute"
+       ]
+      },
+      {
+       "branch": "wait-then-value",
+       "nodes": [
+        "wait:cooldown"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fan-out > step:compute [double]",
+    "parallel:fan-out > wait:cooldown [wait-then-value]",
+    "start:Start > parallel:fan-out",
+    "step:compute > end:End",
+    "wait:cooldown > end:End"
+   ]
+  },
+  "examples/coordination/parallel_completion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:quorum-fan-out",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:work"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:quorum-fan-out > step:work [branch]",
+    "start:Start > parallel:quorum-fan-out",
+    "step:work > end:End"
+   ]
+  },
+  "examples/coordination/parallel_empty/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty-fan-out",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty-fan-out > end:End",
+    "start:Start > parallel:empty-fan-out"
+   ]
+  },
+  "examples/coordination/parallel_heterogeneous/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:fan-out",
+     "branches": [
+      {
+       "branch": "count",
+       "nodes": [
+        "step:count"
+       ]
+      },
+      {
+       "branch": "status",
+       "nodes": [
+        "step:status"
+       ]
+      },
+      {
+       "branch": "big",
+       "nodes": [
+        "step:big"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:fan-out > step:big",
+    "parallel:fan-out > step:count",
+    "parallel:fan-out > step:status",
+    "start:Start > parallel:fan-out",
+    "step:big > end:End",
+    "step:count > end:End",
+    "step:status > end:End"
+   ]
+  },
+  "examples/coordination/parallel_virtual/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:flat-fan-out",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:scale"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:flat-fan-out > step:scale [branch]",
+    "start:Start > parallel:flat-fan-out",
+    "step:scale > end:End"
+   ]
+  },
+  "examples/coordination/spawn_with_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:join!",
+     "branches": [
+      {
+       "branch": "timer",
+       "nodes": [
+        "wait:timer"
+       ]
+      },
+      {
+       "branch": "compute",
+       "nodes": [
+        "step:compute"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:join! > step:compute",
+    "promiseAll:join! > wait:timer",
+    "start:Start > promiseAll:join!",
+    "step:compute > end:End",
+    "wait:timer > end:End"
+   ]
+  },
+  "examples/external/comprehensive/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "wait:cooldown",
+    {
+     "node": "runInChildContext:branch",
+     "children": [
+      "step:compute"
+     ]
+    },
+    "map:scale",
+    "invoke:delegate",
+    "waitForCondition:gate",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:delegate > waitForCondition:gate",
+    "map:scale > invoke:delegate",
+    "runInChildContext:branch > map:scale",
+    "start:Start > step:greet",
+    "step:greet > wait:cooldown",
+    "wait:cooldown > runInChildContext:branch",
+    "waitForCondition:gate > end:End"
+   ]
+  },
+  "examples/external/create_callback_heartbeat/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "examples/external/create_callback_simple/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "examples/external/create_callback_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name > end:End",
+    "start:Start > createCallback:name"
+   ]
+  },
+  "examples/external/error_determinism/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:mint-token",
+    "step:first",
+    "step:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:mint-token",
+    "step:first > step:second",
+    "step:mint-token > step:first",
+    "step:second > end:End"
+   ]
+  },
+  "examples/external/handler_error/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:prepare",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:prepare",
+    "step:prepare > end:End"
+   ]
+  },
+  "examples/external/invoke_simple/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:delegate",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:delegate > end:End",
+    "start:Start > invoke:delegate"
+   ]
+  },
+  "examples/external/invoke_target/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:settle",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:settle",
+    "wait:settle > end:End"
+   ]
+  },
+  "examples/external/invoke_target_tenant/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:settle",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:settle",
+    "wait:settle > end:End"
+   ]
+  },
+  "examples/external/invoke_tenant_id/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "invoke:delegate",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:delegate > end:End",
+    "start:Start > invoke:delegate"
+   ]
+  },
+  "examples/external/large_payload/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:produce-large",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:produce-large",
+    "step:produce-large > end:End"
+   ]
+  },
+  "examples/external/logging_after_wait/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:pause",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:pause",
+    "step:finish > end:End",
+    "wait:pause > step:finish"
+   ]
+  },
+  "examples/external/logging_levels/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:emit-logs",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:emit-logs",
+    "step:emit-logs > end:End"
+   ]
+  },
+  "examples/external/no_replay_execution/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "wait:checkpoint",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:checkpoint",
+    "wait:checkpoint > end:End"
+   ]
+  },
+  "examples/external/optional_results/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:side-effect",
+    "step:maybe-value",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:side-effect",
+    "step:maybe-value > end:End",
+    "step:side-effect > step:maybe-value"
+   ]
+  },
+  "examples/external/retry_exhaustion/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:always-fails",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:always-fails",
+    "step:always-fails > end:End"
+   ]
+  },
+  "examples/external/serde_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:produce",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:produce",
+    "step:produce > end:End"
+   ]
+  },
+  "examples/external/serde_configure/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:produce",
+    "step:count",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:produce",
+    "step:count > end:End",
+    "step:produce > step:count"
+   ]
+  },
+  "examples/external/step_on_pause/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "step:call-partner",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:call-partner",
+    "step:call-partner > end:End"
+   ]
+  },
+  "examples/external/wait_for_callback_basic/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "examples/external/wait_for_callback_submitter/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "examples/external/wait_for_callback_timeout/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:name",
+    "waitForCallback:name > end:End"
+   ]
+  },
+  "examples/external/wait_for_condition/src/main.rs": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:poll-until-ready",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:poll-until-ready",
+    "waitForCondition:poll-until-ready > end:End"
+   ]
+  },
+  "src/builders/callback.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/child.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/combinator.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/invoke.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/map_parallel.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/mod.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/step.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/wait.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/wait_for_condition.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/builders/with_retry.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/callback.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/checkpoint_coalescer.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/child.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/client.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/combinator.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/coordinator.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/driver.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/engine.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/explicit_id_tests.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/future.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/invoke.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/lib.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/observability.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/operation.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/plugin.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/plugin/recorder.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/plugin/scope.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/serdes.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/start.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/step.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/tracing_layer.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/wait.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/wait_for_condition.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "src/with_retry.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "telemetry-exporter/src/lib.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "telemetry-exporter/tests/local_runner.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/batch_completion.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/batch_empty_item_payload.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/batch_item_exact_values.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/batch_item_ids.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/batch_result_views.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/callback_heartbeat_timeout.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/checkpoint_failures.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/combinator_errors.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/combinator_ids.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/combinator_oversized.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/combinator_start_order.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/context_validation.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/custom_transport.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/default_retry_strategy.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/default_text_span_fields.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/filesystem_serdes_preview.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/handler_bounds.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/lifecycle_events.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/live_control.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/local_runner_clock.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/local_runner_invoke.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/nested_runtime.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/no_implicit_subscriber.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/nondeterminism.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/operation_start_order.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/output_type_parameter.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/oversized_batch_replay.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/parallel_mixed.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/plugin.rs": {
+   "nodes": [
+    "start:Start",
+    "createCallback:cb",
+    {
+     "node": "promiseAll:join!",
+     "branches": [
+      {
+       "branch": "x",
+       "nodes": [
+        "step:x"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:cb > promiseAll:join!",
+    "promiseAll:join! > step:x",
+    "start:Start > createCallback:cb",
+    "step:x > end:End"
+   ]
+  },
+  "tests/plugin_frames.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/plugin_log_context.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/propagated_failure_messages.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/raw_task_claim.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/rebuilt_body.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/refresh_scheduler.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/replay_logging.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/replay_mode_regression.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/retry_presets.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/serdes_async.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/serdes_faults.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/serdes_round_trip.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/spawn_lifetime.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/spawn_suspension.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/step_at_least_once_async.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/step_pause.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/task_ownership.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/test_events.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/test_result_records.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  },
+  "tests/token_withdrawal.rs": {
+   "nodes": [
+    "start:Start",
+    "step:s1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:s1",
+    "step:s1 > end:End"
+   ]
+  },
+  "tests/with_retry.rs": {
+   "error": "No durable::run() entry point found in <file>"
+  }
+ }
+}

@@ -1,6 +1,6 @@
 """
-Recording-only handler: try/except around durable steps, which none of the examples
-have. The input's "mode" picks the path. Not part of ../examples.
+Try/except around durable steps. Each except clause is drawn as an error edge from the try
+block. The input's "mode" picks the path.
 """
 
 from aws_durable_execution_sdk_python import DurableContext, durable_execution

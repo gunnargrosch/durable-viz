@@ -1,5 +1,5 @@
-// Recording-only handler: try/catch around durable steps, which none of the examples
-// have. The input's Mode picks the path. Not part of ../examples.
+// Try/catch around durable steps. Each catch clause is drawn as an error edge from the try
+// block. The input's Mode picks the path.
 
 using Amazon.Lambda.Core;
 using Amazon.Lambda.DurableExecution;

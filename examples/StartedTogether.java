@@ -10,8 +10,8 @@ import software.amazon.lambda.durable.config.StepConfig;
 import software.amazon.lambda.durable.retry.RetryStrategies;
 
 /**
- * Recording-only handler: operations started together and awaited one at a time, which
- * none of the examples have. With "fail" set, the started step fails. Not part of ../examples.
+ * Operations started one after another and awaited later, which run at the same time and are
+ * drawn side by side as "started together". With "fail" set, the started step fails.
  */
 public class StartedTogether extends DurableHandler<Map<String, Object>, String> {
     @Override

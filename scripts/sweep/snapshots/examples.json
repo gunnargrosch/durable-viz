@@ -1,0 +1,1439 @@
+{
+ "source": "examples",
+ "handlers": {
+  "OrderBatchLoop.cs": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: var order in batch.Orders",
+    "step:validate-order",
+    "condition:order.Total > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3",
+    "wait:wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Total > 10000 > step:charge-order [no]",
+    "condition:order.Total > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3 > step:send-summary [done]",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3 > wait:wait-for-settlement",
+    "loop:loop: var order in batch.Orders > loop:loop: int attempt = 0; attempt < 3; attempt++ x3 [done]",
+    "loop:loop: var order in batch.Orders > step:validate-order",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: var order in batch.Orders [next] ~back",
+    "step:check-settlement > loop:loop: int attempt = 0; attempt < 3; attempt++ x3 [next] ~back",
+    "step:load-batch > loop:loop: var order in batch.Orders",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order.Total > 10000",
+    "wait:wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "OrderBatchLoop.java": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: Order order : batch.getOrders()",
+    "step:validate-order",
+    "condition:order.getTotal() > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3",
+    "wait:wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.getTotal() > 10000 > step:charge-order [no]",
+    "condition:order.getTotal() > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: Order order : batch.getOrders() > loop:loop: int attempt = 0; attempt < 3; attempt++ x3 [done]",
+    "loop:loop: Order order : batch.getOrders() > step:validate-order",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3 > step:send-summary [done]",
+    "loop:loop: int attempt = 0; attempt < 3; attempt++ x3 > wait:wait-for-settlement",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: Order order : batch.getOrders() [next] ~back",
+    "step:check-settlement > loop:loop: int attempt = 0; attempt < 3; attempt++ x3 [next] ~back",
+    "step:load-batch > loop:loop: Order order : batch.getOrders()",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order.getTotal() > 10000",
+    "wait:wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "OrderProcessor.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    "wait:shipping-delay",
+    "condition:order.Total > 10000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.Approved",
+    "invoke:fulfillment-service",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.Approved > end:End [yes]",
+    "condition:!approval.Approved > invoke:fulfillment-service [no]",
+    "condition:order.Total > 10000 > invoke:fulfillment-service [no]",
+    "condition:order.Total > 10000 > waitForCallback:manager-approval [yes]",
+    "invoke:fulfillment-service > step:send-confirmation",
+    "parallel:prepare-order > step:process-payment",
+    "parallel:prepare-order > step:reserve-inventory",
+    "start:Start > step:validate-order",
+    "step:process-payment > wait:shipping-delay",
+    "step:reserve-inventory > wait:shipping-delay",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "wait:shipping-delay > condition:order.Total > 10000",
+    "waitForCallback:manager-approval > condition:!approval.Approved"
+   ]
+  },
+  "OrderProcessor.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:charge"
+       ]
+      }
+     ]
+    },
+    "wait:shipping-delay",
+    "invoke:fulfillment-service",
+    "condition:order.getTotal() > 10000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.isApproved()",
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.isApproved() > end:End [yes]",
+    "condition:!approval.isApproved() > step:send-confirmation [no]",
+    "condition:order.getTotal() > 10000 > step:send-confirmation [no]",
+    "condition:order.getTotal() > 10000 > waitForCallback:manager-approval [yes]",
+    "invoke:fulfillment-service > condition:order.getTotal() > 10000",
+    "parallel:prepare > step:charge [process-payment]",
+    "parallel:prepare > step:reserve [reserve-inventory]",
+    "start:Start > step:validate-order",
+    "step:charge > wait:shipping-delay",
+    "step:reserve > wait:shipping-delay",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare",
+    "wait:shipping-delay > invoke:fulfillment-service",
+    "waitForCallback:manager-approval > condition:!approval.isApproved()"
+   ]
+  },
+  "OrderProcessorFutures.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "process-item?",
+       "nodes": [
+        "step:process-item?"
+       ]
+      }
+     ]
+    },
+    "invoke:fulfillment-service",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    {
+     "node": "runInChildContext:isolated-logic",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    {
+     "node": "promiseAll:allOf",
+     "branches": [
+      {
+       "branch": "async-validate",
+       "nodes": [
+        "step:async-validate"
+       ]
+      },
+      {
+       "branch": "async-fulfillment",
+       "nodes": [
+        "invoke:async-fulfillment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "promiseRace:anyOf",
+     "branches": [
+      {
+       "branch": "any-fulfillment",
+       "nodes": [
+        "invoke:any-fulfillment"
+       ]
+      }
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:any-fulfillment > step:send-confirmation",
+    "invoke:async-fulfillment > promiseRace:anyOf",
+    "invoke:fulfillment-service > withRetry:retry-fulfillment",
+    "map:batch-process > step:process-item?",
+    "parallel:prepare > step:process-payment",
+    "parallel:prepare > step:reserve-inventory",
+    "promiseAll:allOf > invoke:async-fulfillment",
+    "promiseAll:allOf > step:async-validate",
+    "promiseRace:anyOf > invoke:any-fulfillment",
+    "runInChildContext:isolated-logic > promiseAll:allOf",
+    "start:Start > step:validate-order",
+    "step:async-validate > promiseRace:anyOf",
+    "step:process-item? > invoke:fulfillment-service",
+    "step:process-payment > map:batch-process",
+    "step:reserve-inventory > map:batch-process",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare",
+    "withRetry:retry-fulfillment > runInChildContext:isolated-logic"
+   ]
+  },
+  "OrderProcessorOtel.java": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    "wait:shipping-delay",
+    "waitForCallback:manager-approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:validate-order",
+    "step:validate-order > wait:shipping-delay",
+    "wait:shipping-delay > waitForCallback:manager-approval",
+    "waitForCallback:manager-approval > end:End"
+   ]
+  },
+  "OrderWorkflow.cs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "step:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "wait:warehouse-processing",
+    "condition:order.Total > 5000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.Approved",
+    "step:fulfill-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.Approved > end:End [yes]",
+    "condition:!approval.Approved > step:fulfill-order [no]",
+    "condition:order.Total > 5000 > step:fulfill-order [no]",
+    "condition:order.Total > 5000 > waitForCallback:manager-approval [yes]",
+    "parallel:prepare-order > step:check-inventory",
+    "parallel:prepare-order > step:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:check-inventory > wait:warehouse-processing",
+    "step:fulfill-order > end:End",
+    "step:reserve-payment > wait:warehouse-processing",
+    "step:validate-order > parallel:prepare-order",
+    "wait:warehouse-processing > condition:order.Total > 5000",
+    "waitForCallback:manager-approval > condition:!approval.Approved"
+   ]
+  },
+  "StartedTogether.cs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "cool-down",
+       "nodes": [
+        "wait:cool-down"
+       ]
+      },
+      {
+       "branch": "inventory",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > runInChildContext:inventory",
+    "promiseAll:started together > step:charge-card",
+    "promiseAll:started together > wait:cool-down",
+    "runInChildContext:inventory > step:ship",
+    "start:Start > promiseAll:started together",
+    "step:charge-card > step:ship",
+    "step:ship > end:End",
+    "wait:cool-down > step:ship"
+   ]
+  },
+  "StartedTogether.java": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "cool-down",
+       "nodes": [
+        "wait:cool-down"
+       ]
+      },
+      {
+       "branch": "inventory",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > runInChildContext:inventory",
+    "promiseAll:started together > step:charge-card",
+    "promiseAll:started together > wait:cool-down",
+    "runInChildContext:inventory > step:ship",
+    "start:Start > promiseAll:started together",
+    "step:charge-card > step:ship",
+    "step:ship > end:End",
+    "wait:cool-down > step:ship"
+   ]
+  },
+  "TryBlocks.cs": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve-stock",
+    "step:charge-card",
+    "step:release-stock",
+    "step:record-order",
+    "try:try",
+    "step:notify-customer",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:charge-card > step:record-order",
+    "step:finish > end:End",
+    "step:notify-customer > step:finish",
+    "step:record-order > try:try",
+    "step:release-stock > step:record-order",
+    "step:reserve-stock > step:charge-card",
+    "try:try > end:End [Exception]",
+    "try:try > step:notify-customer",
+    "try:try > step:release-stock [Exception]",
+    "try:try > step:reserve-stock"
+   ]
+  },
+  "TryBlocks.java": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve-stock",
+    "step:charge-card",
+    "step:release-stock",
+    "step:cancel-order",
+    "step:record-order",
+    "try:try",
+    "step:notify-customer",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:cancel-order > step:record-order",
+    "step:charge-card > step:record-order",
+    "step:finish > end:End",
+    "step:notify-customer > step:finish",
+    "step:record-order > try:try",
+    "step:release-stock > step:record-order",
+    "step:reserve-stock > step:charge-card",
+    "try:try > end:End [IllegalStateException]",
+    "try:try > step:cancel-order [Exception]",
+    "try:try > step:notify-customer",
+    "try:try > step:release-stock [IllegalStateException]",
+    "try:try > step:reserve-stock"
+   ]
+  },
+  "agentcore.py": {
+   "nodes": [
+    "start:Start",
+    "agentcore:review",
+    {
+     "node": "agentcore:pipeline",
+     "children": [
+      "agentcore:build",
+      "wait:pause",
+      "agentcore:test"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:pipeline > end:End",
+    "agentcore:review > agentcore:pipeline",
+    "start:Start > agentcore:review"
+   ]
+  },
+  "agentcore.ts": {
+   "nodes": [
+    "start:Start",
+    "agentcore:review",
+    {
+     "node": "agentcore:pipeline",
+     "children": [
+      "agentcore:build",
+      "wait:wait: pause",
+      "agentcore:test"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:pipeline > end:End",
+    "agentcore:review > agentcore:pipeline",
+    "start:Start > agentcore:review"
+   ]
+  },
+  "ai.py": {
+   "nodes": [
+    "start:Start",
+    "step:decider.classify",
+    "step:wants-human",
+    "condition:wants_human",
+    "step:llm.ask",
+    "end:End"
+   ],
+   "edges": [
+    "condition:wants_human > end:End [yes]",
+    "condition:wants_human > step:llm.ask [no]",
+    "start:Start > step:decider.classify",
+    "step:decider.classify > step:wants-human",
+    "step:llm.ask > end:End",
+    "step:wants-human > condition:wants_human"
+   ]
+  },
+  "ai.ts": {
+   "nodes": [
+    "start:Start",
+    "step:decider.classify",
+    "step:wants-human",
+    "condition:wantsHuman",
+    "step:llm.ask",
+    "end:End"
+   ],
+   "edges": [
+    "condition:wantsHuman > end:End [yes]",
+    "condition:wantsHuman > step:llm.ask [no]",
+    "start:Start > step:decider.classify",
+    "step:decider.classify > step:wants-human",
+    "step:llm.ask > end:End",
+    "step:wants-human > condition:wantsHuman"
+   ]
+  },
+  "microvm.py": {
+   "nodes": [
+    "start:Start",
+    "microvm:build",
+    {
+     "node": "microvm:pipeline",
+     "children": [
+      "microvm:write",
+      "wait:pause",
+      "microvm:read"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "microvm:build > microvm:pipeline",
+    "microvm:pipeline > end:End",
+    "start:Start > microvm:build"
+   ]
+  },
+  "microvm.ts": {
+   "nodes": [
+    "start:Start",
+    "microvm:build",
+    {
+     "node": "microvm:pipeline",
+     "children": [
+      "microvm:write",
+      "wait:wait: pause",
+      "microvm:read"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "microvm:build > microvm:pipeline",
+    "microvm:pipeline > end:End",
+    "start:Start > microvm:build"
+   ]
+  },
+  "order-batch-loop.ts": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: const order of event.orders",
+    "step:validate-order",
+    "condition:order.total > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: let attempt = 0; attempt < 3; attempt++ x3",
+    "wait:wait: wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.total > 10000 > step:charge-order [no]",
+    "condition:order.total > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: const order of event.orders > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [done]",
+    "loop:loop: const order of event.orders > step:validate-order",
+    "loop:loop: let attempt = 0; attempt < 3; attempt++ x3 > step:send-summary [done]",
+    "loop:loop: let attempt = 0; attempt < 3; attempt++ x3 > wait:wait: wait-for-settlement",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: const order of event.orders [next] ~back",
+    "step:check-settlement > loop:loop: let attempt = 0; attempt < 3; attempt++ x3 [next] ~back",
+    "step:load-batch > loop:loop: const order of event.orders",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order.total > 10000",
+    "wait:wait: wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "order-parallel.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:run-checks",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      },
+      {
+       "branch": "screen-fraud",
+       "nodes": [
+        "invoke:screen-fraud"
+       ]
+      },
+      {
+       "branch": "quote-shipping",
+       "nodes": [
+        "invoke:quote-shipping"
+       ]
+      }
+     ]
+    },
+    "step:confirm-order",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > step:confirm-order",
+    "invoke:quote-shipping > step:confirm-order",
+    "invoke:reserve-payment > step:confirm-order",
+    "invoke:screen-fraud > step:confirm-order",
+    "parallel:run-checks > invoke:check-inventory",
+    "parallel:run-checks > invoke:quote-shipping",
+    "parallel:run-checks > invoke:reserve-payment",
+    "parallel:run-checks > invoke:screen-fraud",
+    "start:Start > step:validate-order",
+    "step:confirm-order > end:End",
+    "step:validate-order > parallel:run-checks"
+   ]
+  },
+  "order-workflow-config.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "invoke:fulfillment-service",
+    {
+     "node": "runInChildContext:isolated-logic",
+     "children": [
+      "step:inner-step"
+     ]
+    },
+    "step:prepare-fulfillment",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:check-inventory > map:batch-process",
+    "invoke:fulfillment-service > runInChildContext:isolated-logic",
+    "invoke:reserve-payment > map:batch-process",
+    "map:batch-process > step:process-? [each item]",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "runInChildContext:isolated-logic > step:prepare-fulfillment",
+    "start:Start > step:validate-order",
+    "step:prepare-fulfillment > withRetry:retry-fulfillment",
+    "step:process-? > invoke:fulfillment-service",
+    "step:send-confirmation > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "withRetry:retry-fulfillment > step:send-confirmation"
+   ]
+  },
+  "order-workflow.ts": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "invoke:check-inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "invoke:reserve-payment"
+       ]
+      }
+     ]
+    },
+    "step:review-results",
+    "condition:event.total > 5000",
+    "waitForCallback:manager-approval",
+    "condition:!approval.approved",
+    "step:fulfill-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:!approval.approved > end:End [yes]",
+    "condition:!approval.approved > step:fulfill-order [no]",
+    "condition:event.total > 5000 > step:fulfill-order [no]",
+    "condition:event.total > 5000 > waitForCallback:manager-approval [yes]",
+    "invoke:check-inventory > step:review-results",
+    "invoke:reserve-payment > step:review-results",
+    "parallel:prepare-order > invoke:check-inventory",
+    "parallel:prepare-order > invoke:reserve-payment",
+    "start:Start > step:validate-order",
+    "step:fulfill-order > end:End",
+    "step:review-results > condition:event.total > 5000",
+    "step:validate-order > parallel:prepare-order",
+    "waitForCallback:manager-approval > condition:!approval.approved"
+   ]
+  },
+  "order_batch_loop.go": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: _, order := range batch.Orders",
+    "step:validate-order",
+    "condition:order.Total > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: attempt := 0; attempt < 3; attempt++ x3",
+    "wait:wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.Total > 10000 > step:charge-order [no]",
+    "condition:order.Total > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: _, order := range batch.Orders > loop:loop: attempt := 0; attempt < 3; attempt++ x3 [done]",
+    "loop:loop: _, order := range batch.Orders > step:validate-order",
+    "loop:loop: attempt := 0; attempt < 3; attempt++ x3 > step:send-summary [done]",
+    "loop:loop: attempt := 0; attempt < 3; attempt++ x3 > wait:wait-for-settlement",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: _, order := range batch.Orders [next] ~back",
+    "step:check-settlement > loop:loop: attempt := 0; attempt < 3; attempt++ x3 [next] ~back",
+    "step:load-batch > loop:loop: _, order := range batch.Orders",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order.Total > 10000",
+    "wait:wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "order_batch_loop.py": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: order in event[\"orders\"]",
+    "step:validate-order",
+    "condition:order[\"total\"] > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: attempt in range(3) x3",
+    "wait:wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order[\"total\"] > 10000 > step:charge-order [no]",
+    "condition:order[\"total\"] > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: attempt in range(3) x3 > step:send-summary [done]",
+    "loop:loop: attempt in range(3) x3 > wait:wait-for-settlement",
+    "loop:loop: order in event[\"orders\"] > loop:loop: attempt in range(3) x3 [done]",
+    "loop:loop: order in event[\"orders\"] > step:validate-order",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: order in event[\"orders\"] [next] ~back",
+    "step:check-settlement > loop:loop: attempt in range(3) x3 [next] ~back",
+    "step:load-batch > loop:loop: order in event[\"orders\"]",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order[\"total\"] > 10000",
+    "wait:wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "order_batch_loop.rs": {
+   "nodes": [
+    "start:Start",
+    "step:load-batch",
+    "loop:loop: order in batch.orders.iter()",
+    "step:validate-order",
+    "condition:order.total > 10000",
+    "waitForCallback:manager-approval",
+    "step:charge-order",
+    "loop:loop: _attempt in 0..3 x3",
+    "wait:wait-for-settlement",
+    "step:check-settlement",
+    "step:send-summary",
+    "end:End"
+   ],
+   "edges": [
+    "condition:order.total > 10000 > step:charge-order [no]",
+    "condition:order.total > 10000 > waitForCallback:manager-approval [yes]",
+    "loop:loop: _attempt in 0..3 x3 > step:send-summary [done]",
+    "loop:loop: _attempt in 0..3 x3 > wait:wait-for-settlement",
+    "loop:loop: order in batch.orders.iter() > loop:loop: _attempt in 0..3 x3 [done]",
+    "loop:loop: order in batch.orders.iter() > step:validate-order",
+    "start:Start > step:load-batch",
+    "step:charge-order > loop:loop: order in batch.orders.iter() [next] ~back",
+    "step:check-settlement > loop:loop: _attempt in 0..3 x3 [next] ~back",
+    "step:load-batch > loop:loop: order in batch.orders.iter()",
+    "step:send-summary > end:End",
+    "step:validate-order > condition:order.total > 10000",
+    "wait:wait-for-settlement > step:check-settlement",
+    "waitForCallback:manager-approval > step:charge-order"
+   ]
+  },
+  "order_parallel_mixed.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:load-order",
+     "branches": [
+      {
+       "branch": "load-profile",
+       "nodes": [
+        "step:load-profile"
+       ]
+      },
+      {
+       "branch": "count-orders",
+       "nodes": [
+        "step:count-orders"
+       ]
+      },
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "wait:inventory-delay",
+        "step:reserve-inventory"
+       ]
+      }
+     ]
+    },
+    "waitForCallback:manager-approval",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:load-order > step:count-orders",
+    "parallel:load-order > step:load-profile",
+    "parallel:load-order > wait:inventory-delay [reserve-inventory]",
+    "start:Start > parallel:load-order",
+    "step:count-orders > waitForCallback:manager-approval",
+    "step:load-profile > waitForCallback:manager-approval",
+    "step:reserve-inventory > waitForCallback:manager-approval",
+    "wait:inventory-delay > step:reserve-inventory",
+    "waitForCallback:manager-approval > end:End"
+   ]
+  },
+  "order_parallel_mixed.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:load-order",
+     "branches": [
+      {
+       "branch": "load-profile",
+       "nodes": [
+        "step:load-profile"
+       ]
+      },
+      {
+       "branch": "count-orders",
+       "nodes": [
+        "step:count-orders"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:load-order > step:count-orders",
+    "parallel:load-order > step:load-profile",
+    "start:Start > parallel:load-order",
+    "step:count-orders > end:End",
+    "step:load-profile > end:End"
+   ]
+  },
+  "order_processor.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    "step:process_payment",
+    "wait:warehouse_delay",
+    "condition:event[\"amount\"] > 10000",
+    "createCallback:manager_approval",
+    "invoke:invoke_fulfillment",
+    "step:send_confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"amount\"] > 10000 > createCallback:manager_approval [yes]",
+    "condition:event[\"amount\"] > 10000 > invoke:invoke_fulfillment [no]",
+    "createCallback:manager_approval > invoke:invoke_fulfillment",
+    "invoke:invoke_fulfillment > step:send_confirmation",
+    "start:Start > step:validate_order",
+    "step:process_payment > wait:warehouse_delay",
+    "step:send_confirmation > end:End",
+    "step:validate_order > step:process_payment",
+    "wait:warehouse_delay > condition:event[\"amount\"] > 10000"
+   ]
+  },
+  "order_processor_otel.py": {
+   "nodes": [
+    "start:Start",
+    "step:load-order",
+    "waitForCallback:manager-approval",
+    "step:publish-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load-order",
+    "step:load-order > waitForCallback:manager-approval",
+    "step:publish-order > end:End",
+    "waitForCallback:manager-approval > step:publish-order"
+   ]
+  },
+  "order_processor_with_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:validate_order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "reserve-inventory",
+       "nodes": [
+        "step:reserve-inventory"
+       ]
+      },
+      {
+       "branch": "process-payment",
+       "nodes": [
+        "step:process-payment"
+       ]
+      }
+     ]
+    },
+    "condition:orders",
+    {
+     "node": "map:batch-process",
+     "branches": [
+      {
+       "branch": "process-?",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "invoke:invoke_fulfillment",
+    "step:prepare-fulfillment",
+    {
+     "node": "withRetry:retry-fulfillment",
+     "children": [
+      "step:fulfillment-attempt-?"
+     ]
+    },
+    "step:send-confirmation",
+    "end:End"
+   ],
+   "edges": [
+    "condition:orders > invoke:invoke_fulfillment [no]",
+    "condition:orders > map:batch-process [yes]",
+    "invoke:invoke_fulfillment > step:prepare-fulfillment",
+    "map:batch-process > step:process-?",
+    "parallel:prepare-order > step:process-payment",
+    "parallel:prepare-order > step:reserve-inventory",
+    "start:Start > step:validate_order",
+    "step:prepare-fulfillment > withRetry:retry-fulfillment",
+    "step:process-? > invoke:invoke_fulfillment",
+    "step:process-payment > condition:orders",
+    "step:reserve-inventory > condition:orders",
+    "step:send-confirmation > end:End",
+    "step:validate_order > parallel:prepare-order",
+    "withRetry:retry-fulfillment > step:send-confirmation"
+   ]
+  },
+  "order_workflow.go": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-shipment",
+     "branches": [
+      {
+       "branch": "generate-label",
+       "nodes": [
+        "step:label"
+       ]
+      },
+      {
+       "branch": "generate-tracking",
+       "nodes": [
+        "step:tracking"
+       ]
+      }
+     ]
+    },
+    "wait:cooling-off",
+    "condition:event.RequireApproval",
+    "waitForCallback:manager-approval",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event.RequireApproval > end:End [no]",
+    "condition:event.RequireApproval > waitForCallback:manager-approval [yes]",
+    "parallel:prepare-shipment > step:label [generate-label]",
+    "parallel:prepare-shipment > step:tracking [generate-tracking]",
+    "start:Start > step:validate-order",
+    "step:label > wait:cooling-off",
+    "step:tracking > wait:cooling-off",
+    "step:validate-order > parallel:prepare-shipment",
+    "wait:cooling-off > condition:event.RequireApproval",
+    "waitForCallback:manager-approval > end:End"
+   ]
+  },
+  "order_workflow.rs": {
+   "nodes": [
+    "start:Start",
+    "step:validate-order",
+    {
+     "node": "parallel:prepare-order",
+     "branches": [
+      {
+       "branch": "check-inventory",
+       "nodes": [
+        "step:inventory"
+       ]
+      },
+      {
+       "branch": "reserve-payment",
+       "nodes": [
+        "step:payment"
+       ]
+      }
+     ]
+    },
+    "wait:warehouse-processing",
+    "waitForCallback:manager-approval",
+    "condition:validated.is_some()",
+    "step:ship-order",
+    "end:End"
+   ],
+   "edges": [
+    "condition:validated.is_some() > end:End [no]",
+    "condition:validated.is_some() > step:ship-order [yes]",
+    "parallel:prepare-order > step:inventory [check-inventory]",
+    "parallel:prepare-order > step:payment [reserve-payment]",
+    "start:Start > step:validate-order",
+    "step:inventory > wait:warehouse-processing",
+    "step:payment > wait:warehouse-processing",
+    "step:ship-order > end:End",
+    "step:validate-order > parallel:prepare-order",
+    "wait:warehouse-processing > waitForCallback:manager-approval",
+    "waitForCallback:manager-approval > condition:validated.is_some()"
+   ]
+  },
+  "order_workflow_config.go": {
+   "nodes": [
+    "start:Start",
+    "step:charge-payment",
+    "invoke:notify-customer",
+    {
+     "node": "map:reserve-inventory",
+     "branches": [
+      {
+       "branch": "each item",
+       "nodes": [
+        "step:reserve-item"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "runInChildContext:settlement",
+     "children": [
+      "step:close-ledger"
+     ]
+    },
+    "withRetry:flaky-sync",
+    "waitForCondition:await-shipment",
+    {
+     "node": "promiseAll:await-all",
+     "branches": [
+      {
+       "branch": "charge-async",
+       "nodes": [
+        "step:charge-async"
+       ]
+      },
+      {
+       "branch": "notify-async",
+       "nodes": [
+        "invoke:notify-async"
+       ]
+      }
+     ]
+    },
+    "promiseAny:await-any",
+    "promiseRace:await-race",
+    "promiseAllSettled:await-settled",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:notify-async > promiseAny:await-any",
+    "invoke:notify-customer > map:reserve-inventory",
+    "map:reserve-inventory > step:reserve-item [each item]",
+    "promiseAll:await-all > invoke:notify-async",
+    "promiseAll:await-all > step:charge-async",
+    "promiseAllSettled:await-settled > end:End",
+    "promiseAny:await-any > promiseRace:await-race",
+    "promiseRace:await-race > promiseAllSettled:await-settled",
+    "runInChildContext:settlement > withRetry:flaky-sync",
+    "start:Start > step:charge-payment",
+    "step:charge-async > promiseAny:await-any",
+    "step:charge-payment > invoke:notify-customer",
+    "step:reserve-item > runInChildContext:settlement",
+    "waitForCondition:await-shipment > promiseAll:await-all",
+    "withRetry:flaky-sync > waitForCondition:await-shipment"
+   ]
+  },
+  "order_workflow_config.rs": {
+   "nodes": [
+    "start:Start",
+    "step:charge-payment",
+    "map:process-items",
+    "invoke:delegate-fulfillment",
+    {
+     "node": "runInChildContext:child-branch",
+     "children": [
+      "step:compute"
+     ]
+    },
+    "withRetry:retry-block",
+    "waitForCondition:poll-gate",
+    "createCallback:manager-approval",
+    {
+     "node": "promiseRace:fastest-candidate",
+     "branches": [
+      {
+       "branch": "candidate-a",
+       "nodes": [
+        "step:candidate-a"
+       ]
+      },
+      {
+       "branch": "candidate-b",
+       "nodes": [
+        "step:candidate-b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:manager-approval > promiseRace:fastest-candidate",
+    "invoke:delegate-fulfillment > runInChildContext:child-branch",
+    "map:process-items > invoke:delegate-fulfillment",
+    "promiseRace:fastest-candidate > step:candidate-a",
+    "promiseRace:fastest-candidate > step:candidate-b",
+    "runInChildContext:child-branch > withRetry:retry-block",
+    "start:Start > step:charge-payment",
+    "step:candidate-a > end:End",
+    "step:candidate-b > end:End",
+    "step:charge-payment > map:process-items",
+    "waitForCondition:poll-gate > createCallback:manager-approval",
+    "withRetry:retry-block > waitForCondition:poll-gate"
+   ]
+  },
+  "order_workflow_otel.ts": {
+   "nodes": [
+    "start:Start",
+    "step:load-order",
+    "waitForCallback:manager-approval",
+    "step:publish-order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:load-order",
+    "step:load-order > waitForCallback:manager-approval",
+    "step:publish-order > end:End",
+    "waitForCallback:manager-approval > step:publish-order"
+   ]
+  },
+  "started-together.ts": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "wait: cool-down",
+       "nodes": [
+        "wait:wait: cool-down"
+       ]
+      },
+      {
+       "branch": "inventory",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > runInChildContext:inventory",
+    "promiseAll:started together > step:charge-card",
+    "promiseAll:started together > wait:wait: cool-down",
+    "runInChildContext:inventory > step:ship",
+    "start:Start > promiseAll:started together",
+    "step:charge-card > step:ship",
+    "step:ship > end:End",
+    "wait:wait: cool-down > step:ship"
+   ]
+  },
+  "started_together.go": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "cool-down",
+       "nodes": [
+        "wait:cool-down"
+       ]
+      },
+      {
+       "branch": "inventory",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > runInChildContext:inventory",
+    "promiseAll:started together > step:charge-card",
+    "promiseAll:started together > wait:cool-down",
+    "runInChildContext:inventory > step:ship",
+    "start:Start > promiseAll:started together",
+    "step:charge-card > step:ship",
+    "step:ship > end:End",
+    "wait:cool-down > step:ship"
+   ]
+  },
+  "started_together.rs": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "promiseAll:started together",
+     "branches": [
+      {
+       "branch": "charge-card",
+       "nodes": [
+        "step:charge-card"
+       ]
+      },
+      {
+       "branch": "cool-down",
+       "nodes": [
+        "wait:cool-down"
+       ]
+      },
+      {
+       "branch": "inventory",
+       "nodes": [
+        {
+         "node": "runInChildContext:inventory",
+         "children": [
+          "step:reserve-items"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "step:ship",
+    "end:End"
+   ],
+   "edges": [
+    "promiseAll:started together > runInChildContext:inventory",
+    "promiseAll:started together > step:charge-card",
+    "promiseAll:started together > wait:cool-down",
+    "runInChildContext:inventory > step:ship",
+    "start:Start > promiseAll:started together",
+    "step:charge-card > step:ship",
+    "step:ship > end:End",
+    "wait:cool-down > step:ship"
+   ]
+  },
+  "try-blocks.ts": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve-stock",
+    "step:charge-card",
+    "step:release-stock",
+    "step:record-order",
+    "try:try",
+    "step:notify-customer",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:charge-card > step:record-order",
+    "step:finish > end:End",
+    "step:notify-customer > step:finish",
+    "step:record-order > try:try",
+    "step:release-stock > step:record-order",
+    "step:reserve-stock > step:charge-card",
+    "try:try > end:End [error]",
+    "try:try > step:notify-customer",
+    "try:try > step:release-stock [error]",
+    "try:try > step:reserve-stock"
+   ]
+  },
+  "try_blocks.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:reserve-stock",
+    "step:charge-card",
+    "step:release-stock",
+    "step:cancel-order",
+    "step:record-order",
+    "try:try",
+    "step:notify-customer",
+    "step:finish",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:cancel-order > step:record-order",
+    "step:charge-card > step:record-order",
+    "step:finish > end:End",
+    "step:notify-customer > step:finish",
+    "step:record-order > try:try",
+    "step:release-stock > step:record-order",
+    "step:reserve-stock > step:charge-card",
+    "try:try > end:End [StepError]",
+    "try:try > step:cancel-order [error]",
+    "try:try > step:notify-customer",
+    "try:try > step:release-stock [StepError]",
+    "try:try > step:reserve-stock"
+   ]
+  }
+ }
+}

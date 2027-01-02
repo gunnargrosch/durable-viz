@@ -1,0 +1,19 @@
+{
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:11/durable-execution/order-2001-1798840791/aa56fcbf-7276-3acf-9589-933dfeb690d0",
+    "DurableExecutionName": "order-2001-1798840791",
+    "FunctionArn": "arn:aws:lambda:eu-north-1:123456789012:function:order-workflow:11",
+    "InputPayload": "{\"orderId\":\"2001\",\"customerId\":\"cust-42\",\"items\":[\"keyboard\"],\"total\":129,\"paymentMethod\":\"pm_card_visa\"}",
+    "Result": "{\"status\":\"completed\",\"orderId\":\"2001\",\"shipment\":{\"shipped\":true,\"trackingId\":\"TRK-2001\"}}",
+    "StartTimestamp": "2027-01-01T22:59:52.550000+01:00",
+    "Status": "SUCCEEDED",
+    "EndTimestamp": "2027-01-01T22:59:54.996000+01:00",
+    "Version": "11",
+    "TraceHeader": {
+        "XAmznTraceId": "Root=1-6b3821d8-66aa816053452cc500bd7cc7;Parent=39781d6a40b8d11c;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+        "RetentionPeriodInDays": 7,
+        "ExecutionTimeout": 86400
+    }
+}

@@ -1,0 +1,266 @@
+{
+    "Events": [
+        {
+            "EventType": "ExecutionStarted",
+            "EventId": 1,
+            "Id": "faeac49c-9f4f-3c77-aed7-f8084fa5b369",
+            "Name": "order-1001",
+            "EventTimestamp": "2027-01-01T22:45:03.099000+01:00",
+            "ExecutionStartedDetails": {
+                "Input": {
+                    "Payload": "{\"orderId\":\"1001\",\"items\":[\"keyboard\"],\"total\":129,\"paymentMethod\":\"pm_card_visa\"}",
+                    "Truncated": false
+                },
+                "ExecutionTimeout": 86400
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 2,
+            "Id": "c4ca4238a0b92382",
+            "Name": "validate-order",
+            "EventTimestamp": "2027-01-01T22:45:04.862000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 3,
+            "Id": "c4ca4238a0b92382",
+            "Name": "validate-order",
+            "EventTimestamp": "2027-01-01T22:45:04.862000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"orderId\":\"1001\",\"items\":[\"keyboard\"],\"total\":129,\"paymentMethod\":\"pm_card_visa\",\"validated\":true,\"timestamp\":\"2027-01-01T21:45:03.472Z\"}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "Parallel",
+            "EventId": 4,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "prepare-order",
+            "EventTimestamp": "2027-01-01T22:45:05.045000+01:00",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 5,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:05.045000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 6,
+            "Id": "3c46a0407be60a1f",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:05.045000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 7,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:05.045000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "order-inventory",
+                "Input": {
+                    "Payload": "{\"items\":[\"keyboard\"]}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 8,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:05.045000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "order-payment",
+                "Input": {
+                    "Payload": "{\"items\":[\"keyboard\"]}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 9,
+            "EventTimestamp": "2027-01-01T22:45:05.079000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:03.168000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:05.073000+01:00",
+                "RequestId": "003fdc14-7af2-42db-b867-a6f2b3f9539b"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 10,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:05.279000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"inStock\":true,\"items\":[\"keyboard\"]}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 11,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:05.283000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"reserved\":true,\"amount\":129}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 15,
+            "Id": "eccbc87e4b5ce2fe",
+            "Name": "fulfill-order",
+            "EventTimestamp": "2027-01-01T22:45:05.399000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 13,
+            "Id": "3c46a0407be60a1f",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:05.399000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"reserved\":true,\"amount\":129}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 12,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:05.399000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"inStock\":true,\"items\":[\"keyboard\"]}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 16,
+            "Id": "eccbc87e4b5ce2fe",
+            "Name": "fulfill-order",
+            "EventTimestamp": "2027-01-01T22:45:05.399000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"shipped\":true,\"trackingId\":\"TRK-1001\"}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "Parallel",
+            "EventId": 14,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "prepare-order",
+            "EventTimestamp": "2027-01-01T22:45:05.399000+01:00",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"all\":[{\"result\":{\"inStock\":true,\"items\":[\"keyboard\"]},\"index\":0,\"status\":\"SUCCEEDED\"},{\"result\":{\"reserved\":true,\"amount\":129},\"index\":1,\"status\":\"SUCCEEDED\"}],\"completionReason\":\"ALL_COMPLETED\"}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 17,
+            "Id": "a87ff679a2f3e71d",
+            "Name": "send-confirmation",
+            "EventTimestamp": "2027-01-01T22:45:05.428000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 18,
+            "Id": "a87ff679a2f3e71d",
+            "Name": "send-confirmation",
+            "EventTimestamp": "2027-01-01T22:45:05.428000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"sent\":true}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 19,
+            "EventTimestamp": "2027-01-01T22:45:05.459000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:05.328000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:05.455000+01:00",
+                "RequestId": "5f0580f4-9f6f-4952-b2a0-54b5811c608b"
+            }
+        },
+        {
+            "EventType": "ExecutionSucceeded",
+            "EventId": 20,
+            "Id": "faeac49c-9f4f-3c77-aed7-f8084fa5b369",
+            "Name": "order-1001",
+            "EventTimestamp": "2027-01-01T22:45:05.459000+01:00",
+            "ExecutionSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"status\":\"completed\",\"orderId\":\"1001\",\"shipment\":{\"shipped\":true,\"trackingId\":\"TRK-1001\"}}",
+                    "Truncated": false
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,24 @@
+{
+ "source": "aws-lambda-durable-functions-callback",
+ "commit": "a03486ab9506ccadd296bdcc84d8813c00d0e976",
+ "handlers": {
+  "main/lambda-durable-function.py": {
+   "nodes": [
+    "start:Start",
+    "step:prepare-document",
+    "createCallback:approval_callback",
+    "step:send-document",
+    "condition:line 47",
+    "end:End"
+   ],
+   "edges": [
+    "condition:line 47 > end:End [no]",
+    "condition:line 47 > end:End [yes]",
+    "createCallback:approval_callback > step:send-document",
+    "start:Start > step:prepare-document",
+    "step:prepare-document > createCallback:approval_callback",
+    "step:send-document > condition:line 47"
+   ]
+  }
+ }
+}

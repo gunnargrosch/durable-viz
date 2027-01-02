@@ -1,0 +1,6169 @@
+{
+ "source": "aws-durable-execution-sdk-python",
+ "commit": "f850356472b6f81b0e132a89361808dc9a87d1e8",
+ "handlers": {
+  ".github/tests/otel_lifecycle_compatibility_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_10_wait_for_callback.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:otel-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:otel-callback",
+    "waitForCallback:otel-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_11_chained_invoke.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:otel-invoke",
+    "waitForCallback:otel-invoke-replay-barrier",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:otel-invoke > waitForCallback:otel-invoke-replay-barrier",
+    "start:Start > invoke:otel-invoke",
+    "waitForCallback:otel-invoke-replay-barrier > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_12_child_context_failure.py": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:otel-failed-child-context",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:otel-failed-child-context > end:End",
+    "start:Start > runInChildContext:otel-failed-child-context"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_13_parallel_failure.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:otel-failed-parallel",
+     "branches": [
+      {
+       "branch": "otel-failed-parallel-branch",
+       "nodes": [
+        "step:fail_parallel_branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:otel-failed-parallel > step:fail_parallel_branch [otel-failed-parallel-branch]",
+    "start:Start > parallel:otel-failed-parallel",
+    "step:fail_parallel_branch > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_14_map_failure.py": {
+   "nodes": [
+    "start:Start",
+    "map:otel-failed-map",
+    "end:End"
+   ],
+   "edges": [
+    "map:otel-failed-map > end:End",
+    "start:Start > map:otel-failed-map"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_15_wait_interrupted.py": {
+   "nodes": [
+    "start:Start",
+    "wait:otel-interrupted-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:otel-interrupted-wait",
+    "wait:otel-interrupted-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_16_wait_for_condition_failure.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:otel-failed-condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:otel-failed-condition",
+    "waitForCondition:otel-failed-condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_17_wait_for_callback_failure.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:otel-failed-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:otel-failed-callback",
+    "waitForCallback:otel-failed-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_18_chained_invoke_failure.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:otel-failed-invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:otel-failed-invoke > end:End",
+    "start:Start > invoke:otel-failed-invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_19_execution_failure.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_1_success.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-success",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-success",
+    "step:otel-success > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_20_virtual_context.py": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:otel-virtual-context",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:otel-virtual-context > end:End",
+    "start:Start > runInChildContext:otel-virtual-context"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_21_completed_step_replay.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-before-wait",
+    "wait:otel-replay-wait",
+    "step:otel-after-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-before-wait",
+    "step:otel-after-wait > end:End",
+    "step:otel-before-wait > wait:otel-replay-wait",
+    "wait:otel-replay-wait > step:otel-after-wait"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_22_user_function_context.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-context-step",
+    {
+     "node": "runInChildContext:otel-context-child",
+     "children": [
+      "step:otel-context-child-step"
+     ]
+    },
+    {
+     "node": "parallel:otel-context-parallel",
+     "branches": [
+      {
+       "branch": "otel-context-branch-a",
+       "nodes": [
+        "step:otel-context-branch-step-a"
+       ]
+      },
+      {
+       "branch": "otel-context-branch-b",
+       "nodes": [
+        "step:otel-context-branch-step-b"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "map:otel-context-map",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "wait:otel-context-resume",
+    "end:End"
+   ],
+   "edges": [
+    "map:otel-context-map > step:step",
+    "parallel:otel-context-parallel > step:otel-context-branch-step-a [otel-context-branch-a]",
+    "parallel:otel-context-parallel > step:otel-context-branch-step-b [otel-context-branch-b]",
+    "runInChildContext:otel-context-child > parallel:otel-context-parallel",
+    "start:Start > step:otel-context-step",
+    "step:otel-context-branch-step-a > map:otel-context-map",
+    "step:otel-context-branch-step-b > map:otel-context-map",
+    "step:otel-context-step > runInChildContext:otel-context-child",
+    "step:step > wait:otel-context-resume",
+    "wait:otel-context-resume > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_23_callback_function_context.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-context-retry-step",
+    "waitForCondition:otel-context-condition",
+    "waitForCallback:otel-context-callback",
+    "try:try",
+    "withRetry:otel-context-with-retry",
+    "condition:error.message != HELPER_FAILURE",
+    "runInChildContext:otel-context-virtual",
+    "end:End"
+   ],
+   "edges": [
+    "condition:error.message != HELPER_FAILURE > end:End [yes]",
+    "condition:error.message != HELPER_FAILURE > runInChildContext:otel-context-virtual [no]",
+    "runInChildContext:otel-context-virtual > end:End",
+    "start:Start > step:otel-context-retry-step",
+    "step:otel-context-retry-step > waitForCondition:otel-context-condition",
+    "try:try > condition:error.message != HELPER_FAILURE [ChildContextError]",
+    "try:try > withRetry:otel-context-with-retry",
+    "waitForCallback:otel-context-callback > try:try",
+    "waitForCondition:otel-context-condition > waitForCallback:otel-context-callback",
+    "withRetry:otel-context-with-retry > runInChildContext:otel-context-virtual"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_24_invocation_retry_status.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-before-invocation-retry",
+    "condition:not entered_replay",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not entered_replay > end:End [no]",
+    "condition:not entered_replay > end:End [yes]",
+    "start:Start > step:otel-before-invocation-retry",
+    "step:otel-before-invocation-retry > condition:not entered_replay"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_25_caught_callback_failure_replay.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:otel-failed-callback",
+    "step:otel-failed-callback-observed",
+    "waitForCallback:otel-failed-callback-barrier-one",
+    "waitForCallback:otel-failed-callback-barrier-two",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:otel-failed-callback-observed > waitForCallback:otel-failed-callback-barrier-one",
+    "try:try > step:otel-failed-callback-observed [CallbackExternalError]",
+    "try:try > waitForCallback:otel-failed-callback",
+    "waitForCallback:otel-failed-callback > step:otel-failed-callback-observed",
+    "waitForCallback:otel-failed-callback-barrier-one > waitForCallback:otel-failed-callback-barrier-two",
+    "waitForCallback:otel-failed-callback-barrier-two > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_26_external_callback_completion_replay.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:otel-external-target",
+    "step:otel-external-target-observed",
+    "waitForCallback:otel-external-barrier-one",
+    "waitForCallback:otel-external-barrier-two",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:otel-external-target > step:otel-external-target-observed",
+    "start:Start > createCallback:otel-external-target",
+    "step:otel-external-target-observed > waitForCallback:otel-external-barrier-one",
+    "waitForCallback:otel-external-barrier-one > waitForCallback:otel-external-barrier-two",
+    "waitForCallback:otel-external-barrier-two > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_27_chained_invoke_suspend.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:otel-suspended-invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:otel-suspended-invoke > end:End",
+    "start:Start > invoke:otel-suspended-invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_2_wait_resume.py": {
+   "nodes": [
+    "start:Start",
+    "wait:otel-wait",
+    "step:otel-after-resume",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:otel-wait",
+    "step:otel-after-resume > end:End",
+    "wait:otel-wait > step:otel-after-resume"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_3_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-retry",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-retry",
+    "step:otel-retry > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_4_terminal_failure.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-terminal-failure",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-terminal-failure",
+    "step:otel-terminal-failure > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_5_child_context.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:otel-child-context",
+     "children": [
+      "step:otel-child-step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:otel-child-context > end:End",
+    "start:Start > runInChildContext:otel-child-context"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_6_parallel.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:otel-parallel",
+     "branches": [
+      {
+       "branch": "otel-parallel-branch-a",
+       "nodes": [
+        "step:otel-parallel-step-a"
+       ]
+      },
+      {
+       "branch": "otel-parallel-branch-b",
+       "nodes": [
+        "step:otel-parallel-step-b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:otel-parallel > step:otel-parallel-step-a [otel-parallel-branch-a]",
+    "parallel:otel-parallel > step:otel-parallel-step-b [otel-parallel-branch-b]",
+    "start:Start > parallel:otel-parallel",
+    "step:otel-parallel-step-a > end:End",
+    "step:otel-parallel-step-b > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_7_map.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:otel-map",
+     "branches": [
+      {
+       "branch": "otel-map-step-?",
+       "nodes": [
+        "step:otel-map-step-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:otel-map > step:otel-map-step-?",
+    "start:Start > map:otel-map",
+    "step:otel-map-step-? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_8_handled_failure.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-handled-failure",
+    "step:otel-recovery-step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-handled-failure",
+    "step:otel-handled-failure > step:otel-recovery-step",
+    "step:otel-recovery-step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_9_wait_for_condition.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:otel-condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:otel-condition",
+    "waitForCondition:otel-condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_long_running_1_wait.py": {
+   "nodes": [
+    "start:Start",
+    "wait:otel-long-wait",
+    "step:otel-after-long-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:otel-long-wait",
+    "step:otel-after-long-wait > end:End",
+    "wait:otel-long-wait > step:otel-after-long-wait"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_long_running_2_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:otel-long-retry",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:otel-long-retry",
+    "step:otel-long-retry > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_long_running_3_callback.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:otel-long-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:otel-long-callback",
+    "waitForCallback:otel-long-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/src/otel_long_running_4_chained_invoke.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:otel-long-invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:otel-long-invoke > end:End",
+    "start:Start > invoke:otel-long-invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/tests/test_callback_function_context.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-otel/tests/test_caught_callback_failure_replay.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-telemetry/src/telemetry_1_success.py": {
+   "nodes": [
+    "start:Start",
+    "step:increment",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:increment",
+    "step:increment > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-telemetry/src/telemetry_2_failure.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:charge > end:End",
+    "try:try > end:End [StepError]",
+    "try:try > step:charge"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-telemetry/src/telemetry_3_result_select.py": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-user",
+    "step:fetch-user > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests-telemetry/src/telemetry_4_full_tree_map.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process-items",
+     "branches": [
+      {
+       "branch": "greet-?",
+       "nodes": [
+        "step:greet-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process-items > step:greet-?",
+    "start:Start > map:process-items",
+    "step:greet-? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_basic.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_failure.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_heartbeat_success.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_heartbeat_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_replay_failure.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:after-cb",
+    "start:Start > createCallback:event",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_replay_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:after-cb",
+    "start:Start > createCallback:event",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_replay_with_wait.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:after-cb",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:after-cb",
+    "start:Start > createCallback:event",
+    "wait:after-cb > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_serdes_happy.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_serdes_numeric.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_step_failure.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > step:notify-external",
+    "start:Start > createCallback:event",
+    "step:notify-external > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_step_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "step:notify-external",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > step:notify-external",
+    "start:Start > createCallback:event",
+    "step:notify-external > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > end:End",
+    "start:Start > createCallback:event"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_two_parallel.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name_a",
+    "createCallback:name_b",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name_a > createCallback:name_b",
+    "createCallback:name_b > end:End",
+    "start:Start > createCallback:name_a"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_two_parallel_reverse.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name_a",
+    "createCallback:name_b",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name_a > createCallback:name_b",
+    "createCallback:name_b > end:End",
+    "start:Start > createCallback:name_a"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_two_sequential.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:name_a",
+    "createCallback:name_b",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:name_a > createCallback:name_b",
+    "createCallback:name_b > end:End",
+    "start:Start > createCallback:name_a"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_wait_failure.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:delay",
+    "start:Start > createCallback:event",
+    "wait:delay > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_wait_success.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:delay",
+    "start:Start > createCallback:event",
+    "wait:delay > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_wait_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:event",
+    "wait:delay",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:event > wait:delay",
+    "start:Start > createCallback:event",
+    "wait:delay > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/callback/callback_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:approval > end:End",
+    "start:Start > createCallback:approval"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_basic.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child_operation",
+     "children": [
+      "step:child_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child_operation > end:End",
+    "start:Start > runInChildContext:child_operation"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_custom_serdes.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:serdes-child",
+     "children": [
+      "step:return_input"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:serdes-child > end:End",
+    "start:Start > runInChildContext:serdes-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_error.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:failing-child",
+     "children": [
+      "step:failing_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:failing-child > end:End",
+    "start:Start > runInChildContext:failing-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_error_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "runInChildContext:failing_child",
+     "children": [
+      "step:failing_step"
+     ]
+    },
+    "step:recovery_step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:failing_child > step:recovery_step",
+    "start:Start > try:try",
+    "step:recovery_step > end:End",
+    "try:try > runInChildContext:failing_child",
+    "try:try > step:recovery_step [Exception]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_error_no_step.py": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:direct-error",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:direct-error > end:End",
+    "start:Start > runInChildContext:direct-error"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_interrupted.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:interrupted_child",
+     "children": [
+      "step:crashable_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:interrupted_child > end:End",
+    "start:Start > runInChildContext:interrupted_child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_large_payload.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "step:generate_data"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > wait:wait",
+    "start:Start > runInChildContext:large-data-processor",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_multiple_steps.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:multi-step",
+     "children": [
+      "step:first_step",
+      "step:second_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:multi-step > end:End",
+    "start:Start > runInChildContext:multi-step"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_nested.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:outer",
+     "children": [
+      "step:outer_step",
+      {
+       "node": "runInChildContext:inner",
+       "children": [
+        "step:inner_step"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer > end:End",
+    "start:Start > runInChildContext:outer"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_null_result.py": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:null-child",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:null-child > end:End",
+    "start:Start > runInChildContext:null-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_print_only.py": {
+   "nodes": [
+    "start:Start",
+    "runInChildContext:print-child",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:print-child > wait:wait",
+    "start:Start > runInChildContext:print-child",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_replay.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:cached_child",
+     "children": [
+      "step:compute_step"
+     ]
+    },
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:cached_child > wait:wait",
+    "start:Start > runInChildContext:cached_child",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_retry.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:retry-child",
+     "children": [
+      "step:unreliable_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:retry-child > end:End",
+    "start:Start > runInChildContext:retry-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_retry_exhaustion.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:exhaust-child",
+     "children": [
+      "step:always_fail"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:exhaust-child > end:End",
+    "start:Start > runInChildContext:exhaust-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_step_and_wait.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:mixed-ops",
+     "children": [
+      "step:compute_step",
+      "wait:wait"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:mixed-ops > end:End",
+    "start:Start > runInChildContext:mixed-ops"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_step_wait_after.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:step-wait-child",
+     "children": [
+      "step:inner_step",
+      "wait:wait"
+     ]
+    },
+    "step:outer_step",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:step-wait-child > step:outer_step",
+    "start:Start > runInChildContext:step-wait-child",
+    "step:outer_step > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_wait_replay.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wait-child",
+     "children": [
+      "wait:wait"
+     ]
+    },
+    "step:after_child_step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wait-child > step:after_child_step",
+    "start:Start > runInChildContext:wait-child",
+    "step:after_child_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/child/child_with_name.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child_operation",
+     "children": [
+      "step:child_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child_operation > end:End",
+    "start:Start > runInChildContext:child_operation"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/general/replay_operation_identity.py": {
+   "nodes": [
+    "start:Start",
+    "condition:context.is_replaying()",
+    "step:identity-slot",
+    "wait:identity-slot",
+    "end:End"
+   ],
+   "edges": [
+    "condition:context.is_replaying() > step:identity-slot [yes]",
+    "condition:context.is_replaying() > wait:identity-slot [no]",
+    "start:Start > condition:context.is_replaying()",
+    "step:identity-slot > end:End",
+    "wait:identity-slot > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_basic.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_complex_object.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_custom_payload_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_custom_result_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_in_child_context.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:invoke_in_child",
+     "children": [
+      "invoke:invoke"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:invoke_in_child > end:End",
+    "start:Start > runInChildContext:invoke_in_child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_large_payload.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_multiple_sequential.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "invoke:invoke > invoke:invoke",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_null_result.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_replay_rethrows.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > try:try",
+    "try:try > invoke:invoke",
+    "try:try > wait:wait [Exception]",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_replay_skips.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "start:Start > invoke:invoke",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_target_fails.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_target_fails_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_then_step.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "step:process_result",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > step:process_result",
+    "start:Start > invoke:invoke",
+    "step:process_result > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_timeout_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/invoke_with_tenant_id.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/step_then_invoke.py": {
+   "nodes": [
+    "start:Start",
+    "step:compute_payload",
+    "invoke:invoke",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > end:End",
+    "start:Start > step:compute_payload",
+    "step:compute_payload > invoke:invoke"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/target_echo.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/target_error.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/target_non_durable.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/invoke/target_slow.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_basic.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "greet",
+       "nodes": [
+        "step:greet"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > step:greet",
+    "start:Start > map:map",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_concurrent.py": {
+   "nodes": [
+    "start:Start",
+    "map:concurrent",
+    "end:End"
+   ],
+   "edges": [
+    "map:concurrent > end:End",
+    "start:Start > map:concurrent"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_custom_serde.py": {
+   "nodes": [
+    "start:Start",
+    "map:serdes",
+    "end:End"
+   ],
+   "edges": [
+    "map:serdes > end:End",
+    "start:Start > map:serdes"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_empty.py": {
+   "nodes": [
+    "start:Start",
+    "map:empty",
+    "end:End"
+   ],
+   "edges": [
+    "map:empty > end:End",
+    "start:Start > map:empty"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_fail_fast.py": {
+   "nodes": [
+    "start:Start",
+    "map:failfast",
+    "end:End"
+   ],
+   "edges": [
+    "map:failfast > end:End",
+    "start:Start > map:failfast"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_fail_then_wait.py": {
+   "nodes": [
+    "start:Start",
+    "map:fail-then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:fail-then-wait > wait:wait",
+    "start:Start > map:fail-then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_flat.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:flat",
+     "branches": [
+      {
+       "branch": "return_value",
+       "nodes": [
+        "step:return_value"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:flat > step:return_value",
+    "start:Start > map:flat",
+    "step:return_value > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_item_index.py": {
+   "nodes": [
+    "start:Start",
+    "map:indexed",
+    "end:End"
+   ],
+   "edges": [
+    "map:indexed > end:End",
+    "start:Start > map:indexed"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_item_namer.py": {
+   "nodes": [
+    "start:Start",
+    "map:named-items",
+    "end:End"
+   ],
+   "edges": [
+    "map:named-items > end:End",
+    "start:Start > map:named-items"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_items_only.py": {
+   "nodes": [
+    "start:Start",
+    "map:map",
+    "end:End"
+   ],
+   "edges": [
+    "map:map > end:End",
+    "start:Start > map:map"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_large_result.py": {
+   "nodes": [
+    "start:Start",
+    "map:large",
+    "end:End"
+   ],
+   "edges": [
+    "map:large > end:End",
+    "start:Start > map:large"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_min_successful.py": {
+   "nodes": [
+    "start:Start",
+    "map:min-successful",
+    "end:End"
+   ],
+   "edges": [
+    "map:min-successful > end:End",
+    "start:Start > map:min-successful"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_op_serde.py": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde > end:End",
+    "start:Start > map:op-serde"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_op_serde_replay.py": {
+   "nodes": [
+    "start:Start",
+    "map:op-serde-replay",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:op-serde-replay > wait:wait",
+    "start:Start > map:op-serde-replay",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_suspend_iteration.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:suspend",
+     "branches": [
+      {
+       "branch": "index == 1",
+       "nodes": [
+        "condition:index == 1",
+        "wait:wait",
+        "step:return_value"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "condition:index == 1 > step:return_value [no]",
+    "condition:index == 1 > wait:wait [yes]",
+    "map:suspend > condition:index == 1",
+    "start:Start > map:suspend",
+    "step:return_value > end:End",
+    "wait:wait > step:return_value"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_then_wait.py": {
+   "nodes": [
+    "start:Start",
+    "map:then-wait",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "map:then-wait > wait:wait",
+    "start:Start > map:then-wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_throw_if_error.py": {
+   "nodes": [
+    "start:Start",
+    "map:throwing",
+    "end:End"
+   ],
+   "edges": [
+    "map:throwing > end:End",
+    "start:Start > map:throwing"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_tolerated_exceeded.py": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-exceeded",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-exceeded > end:End",
+    "start:Start > map:tolerated-exceeded"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_tolerated_pct.py": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated-pct",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated-pct > end:End",
+    "start:Start > map:tolerated-pct"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/map/map_tolerated_within.py": {
+   "nodes": [
+    "start:Start",
+    "map:tolerated",
+    "end:End"
+   ],
+   "edges": [
+    "map:tolerated > end:End",
+    "start:Start > map:tolerated"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_accessors.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:accessors",
+     "branches": [
+      {
+       "branch": "ok0",
+       "nodes": [
+        "step:ok0"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:accessors > step:branch_fail",
+    "parallel:accessors > step:ok0",
+    "parallel:accessors > step:ok2",
+    "start:Start > parallel:accessors",
+    "step:branch_fail > end:End",
+    "step:ok0 > end:End",
+    "step:ok2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_all_fail.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:all-fail",
+     "branches": [
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:all-fail > step:branch_fail",
+    "parallel:all-fail > step:branch_fail",
+    "parallel:all-fail > step:branch_fail",
+    "start:Start > parallel:all-fail",
+    "step:branch_fail > end:End",
+    "step:branch_fail > end:End",
+    "step:branch_fail > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_bad_concurrency.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:bad-concurrency",
+     "branches": [
+      {
+       "branch": "branch_a",
+       "nodes": [
+        "step:branch_a"
+       ]
+      },
+      {
+       "branch": "branch_b",
+       "nodes": [
+        "step:branch_b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:bad-concurrency > step:branch_a",
+    "parallel:bad-concurrency > step:branch_b",
+    "start:Start > parallel:bad-concurrency",
+    "step:branch_a > end:End",
+    "step:branch_b > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_basic.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:return_value"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:return_value"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:return_value [branch0]",
+    "parallel:parallel > step:return_value [branch1]",
+    "start:Start > parallel:parallel",
+    "step:return_value > end:End",
+    "step:return_value > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_branches_only.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:branch0",
+    "parallel:parallel > step:branch1",
+    "start:Start > parallel:parallel",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_combined_config.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:combined",
+     "branches": [
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      },
+      {
+       "branch": "ok3",
+       "nodes": [
+        "step:ok3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:combined > step:branch_fail",
+    "parallel:combined > step:branch_fail",
+    "parallel:combined > step:ok2",
+    "parallel:combined > step:ok3",
+    "start:Start > parallel:combined",
+    "step:branch_fail > end:End",
+    "step:branch_fail > end:End",
+    "step:ok2 > end:End",
+    "step:ok3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_concurrent.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:concurrent",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:concurrent > step:branch0",
+    "parallel:concurrent > step:branch1",
+    "parallel:concurrent > step:branch2",
+    "start:Start > parallel:concurrent",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_custom_serde.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:serde",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:serde > step:branch0",
+    "parallel:serde > step:branch1",
+    "start:Start > parallel:serde",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_empty.py": {
+   "nodes": [
+    "start:Start",
+    "parallel:empty",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:empty > end:End",
+    "start:Start > parallel:empty"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_fail_fast.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:failfast",
+     "branches": [
+      {
+       "branch": "branch_ok",
+       "nodes": [
+        "step:branch_ok"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "branch_never",
+       "nodes": [
+        "step:branch_never"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:failfast > step:branch_fail",
+    "parallel:failfast > step:branch_never",
+    "parallel:failfast > step:branch_ok",
+    "start:Start > parallel:failfast",
+    "step:branch_fail > end:End",
+    "step:branch_never > end:End",
+    "step:branch_ok > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_flat.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:flat",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:return_value"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:return_value"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:flat > step:return_value [branch0]",
+    "parallel:flat > step:return_value [branch1]",
+    "start:Start > parallel:flat",
+    "step:return_value > end:End",
+    "step:return_value > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_heterogeneous.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:hetero",
+     "branches": [
+      {
+       "branch": "branch_string",
+       "nodes": [
+        "step:branch_string"
+       ]
+      },
+      {
+       "branch": "branch_number",
+       "nodes": [
+        "step:branch_number"
+       ]
+      },
+      {
+       "branch": "branch_object",
+       "nodes": [
+        "step:branch_object"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:hetero > step:branch_number",
+    "parallel:hetero > step:branch_object",
+    "parallel:hetero > step:branch_string",
+    "start:Start > parallel:hetero",
+    "step:branch_number > end:End",
+    "step:branch_object > end:End",
+    "step:branch_string > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_min_not_reached.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-not-reached",
+     "branches": [
+      {
+       "branch": "ok0",
+       "nodes": [
+        "step:ok0"
+       ]
+      },
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-not-reached > step:branch_fail",
+    "parallel:min-not-reached > step:ok0",
+    "parallel:min-not-reached > step:ok2",
+    "start:Start > parallel:min-not-reached",
+    "step:branch_fail > end:End",
+    "step:ok0 > end:End",
+    "step:ok2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_min_successful.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:min-successful",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      },
+      {
+       "branch": "branch3",
+       "nodes": [
+        "step:branch3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:min-successful > step:branch0",
+    "parallel:min-successful > step:branch1",
+    "parallel:min-successful > step:branch2",
+    "parallel:min-successful > step:branch3",
+    "start:Start > parallel:min-successful",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End",
+    "step:branch3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_named_branches.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:named",
+     "branches": [
+      {
+       "branch": "first",
+       "nodes": [
+        "step:first_branch"
+       ]
+      },
+      {
+       "branch": "second",
+       "nodes": [
+        "step:second_branch"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:named > step:first_branch [first]",
+    "parallel:named > step:second_branch [second]",
+    "start:Start > parallel:named",
+    "step:first_branch > end:End",
+    "step:second_branch > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_nested.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:outer",
+     "branches": [
+      {
+       "branch": "branch_a",
+       "nodes": [
+        {
+         "node": "parallel:inner",
+         "branches": [
+          {
+           "branch": "inner0",
+           "nodes": [
+            "step:ret"
+           ]
+          },
+          {
+           "branch": "inner1",
+           "nodes": [
+            "step:ret"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:inner > step:ret [inner0]",
+    "parallel:inner > step:ret [inner1]",
+    "parallel:outer > parallel:inner [branch_a]",
+    "start:Start > parallel:outer",
+    "step:ret > end:End",
+    "step:ret > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_pct_boundary.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:pct-boundary",
+     "branches": [
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "ok1",
+       "nodes": [
+        "step:ok1"
+       ]
+      },
+      {
+       "branch": "ok2",
+       "nodes": [
+        "step:ok2"
+       ]
+      },
+      {
+       "branch": "ok3",
+       "nodes": [
+        "step:ok3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:pct-boundary > step:branch_fail",
+    "parallel:pct-boundary > step:ok1",
+    "parallel:pct-boundary > step:ok2",
+    "parallel:pct-boundary > step:ok3",
+    "start:Start > parallel:pct-boundary",
+    "step:branch_fail > end:End",
+    "step:ok1 > end:End",
+    "step:ok2 > end:End",
+    "step:ok3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_replay_skips_succeeded.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:replay",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:ret_b0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "wait:wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:replay > step:ret_b0 [branch0]",
+    "parallel:replay > wait:wait [branch1]",
+    "start:Start > parallel:replay",
+    "step:ret_b0 > end:End",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_throw_if_error.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:throwing",
+     "branches": [
+      {
+       "branch": "branch_fail",
+       "nodes": [
+        "step:branch_fail"
+       ]
+      },
+      {
+       "branch": "branch_never",
+       "nodes": [
+        "step:branch_never"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:throwing > step:branch_fail",
+    "parallel:throwing > step:branch_never",
+    "start:Start > parallel:throwing",
+    "step:branch_fail > end:End",
+    "step:branch_never > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_tolerated_exceeded.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-exceeded",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-exceeded > step:branch0",
+    "parallel:tolerated-exceeded > step:branch1",
+    "parallel:tolerated-exceeded > step:branch2",
+    "start:Start > parallel:tolerated-exceeded",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_tolerated_pct.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated-pct",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      },
+      {
+       "branch": "branch3",
+       "nodes": [
+        "step:branch3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated-pct > step:branch0",
+    "parallel:tolerated-pct > step:branch1",
+    "parallel:tolerated-pct > step:branch2",
+    "parallel:tolerated-pct > step:branch3",
+    "start:Start > parallel:tolerated-pct",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End",
+    "step:branch3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/parallel/parallel_tolerated_within.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:tolerated",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:tolerated > step:branch0",
+    "parallel:tolerated > step:branch1",
+    "parallel:tolerated > step:branch2",
+    "start:Start > parallel:tolerated",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_attempt_hooks_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:unreliable_operation",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:unreliable_operation",
+    "step:unreliable_operation > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_attempt_info_shape.py": {
+   "nodes": [
+    "start:Start",
+    "step:flaky",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky",
+    "step:flaky > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_context_info_shape.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:ctx",
+     "branches": [
+      {
+       "branch": "branch-a",
+       "nodes": [
+        "step:inner",
+        "wait:wait"
+       ]
+      },
+      {
+       "branch": "branch-b",
+       "nodes": [
+        "step:branch_b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:ctx > step:branch_b [branch-b]",
+    "parallel:ctx > step:inner [branch-a]",
+    "start:Start > parallel:ctx",
+    "step:branch_b > end:End",
+    "step:inner > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_error_isolation.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_external_update_on_invoke.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_faulty_and_healthy.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_first_invocation_flag.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_invocation_info_shape.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_invocation_lifecycle.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_multiple_plugins.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_nested_parent_linkage.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child_operation",
+     "children": [
+      "step:greet"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child_operation > end:End",
+    "start:Start > runInChildContext:child_operation"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_operation_change.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_operation_change_shape.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_operation_info_shape.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_operation_lifecycle.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_parallel_branch_hooks.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch0",
+       "nodes": [
+        "step:branch0"
+       ]
+      },
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel > step:branch0",
+    "parallel:parallel > step:branch1",
+    "start:Start > parallel:parallel",
+    "step:branch0 > end:End",
+    "step:branch1 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_replay_flags.py": {
+   "nodes": [
+    "start:Start",
+    "step:step_a",
+    "step:step_b",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_a",
+    "step:step_a > step:step_b",
+    "step:step_b > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_retry_exhaustion.py": {
+   "nodes": [
+    "start:Start",
+    "step:always_fail",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:always_fail",
+    "step:always_fail > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_suspension_invocation_end.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_terminal_failure.py": {
+   "nodes": [
+    "start:Start",
+    "step:failing_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:failing_step",
+    "step:failing_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_terminal_payloads.py": {
+   "nodes": [
+    "start:Start",
+    "step:step_a",
+    "step:step_b",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_a",
+    "step:step_a > step:step_b",
+    "step:step_b > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_wait_operation_hooks.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/plugin/plugin_wait_replay_flag.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:waits",
+     "branches": [
+      {
+       "branch": "wait_short",
+       "nodes": [
+        "wait:short"
+       ]
+      },
+      {
+       "branch": "wait_long",
+       "nodes": [
+        "wait:long"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:waits > wait:long [wait_long]",
+    "parallel:waits > wait:short [wait_short]",
+    "start:Start > parallel:waits",
+    "wait:long > end:End",
+    "wait:short > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_and_wait_replay.py": {
+   "nodes": [
+    "start:Start",
+    "step:compute",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:compute",
+    "step:compute > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_at_most_once_no_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_flaky_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_flaky_step",
+    "step:at_most_once_flaky_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_at_most_once_with_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_step",
+    "step:at_most_once_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_basic.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_complex_object.py": {
+   "nodes": [
+    "start:Start",
+    "step:build_response",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:build_response",
+    "step:build_response > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_custom_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "step:return_input",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:return_input",
+    "step:return_input > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_default_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:unreliable",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:unreliable",
+    "step:unreliable > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_error_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:failing_step",
+    "step:fallback_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:failing_step > step:fallback_step",
+    "step:fallback_step > end:End",
+    "try:try > step:failing_step",
+    "try:try > step:fallback_step [Exception]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_logging.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_nested.py": {
+   "nodes": [
+    "start:Start",
+    "step:step_one",
+    "step:step_two",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_one",
+    "step:step_one > step:step_two",
+    "step:step_two > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_null_result.py": {
+   "nodes": [
+    "start:Start",
+    "step:do_nothing",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:do_nothing",
+    "step:do_nothing > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_replay_rethrows_failed.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:failing_with_log",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:failing_with_log > wait:wait",
+    "try:try > step:failing_with_log",
+    "try:try > wait:wait [Exception]",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_replay_skips_succeeded.py": {
+   "nodes": [
+    "start:Start",
+    "step:compute_with_log",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:compute_with_log",
+    "step:compute_with_log > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_retry_custom_config.py": {
+   "nodes": [
+    "start:Start",
+    "step:flaky",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky",
+    "step:flaky > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_retry_exhaustion.py": {
+   "nodes": [
+    "start:Start",
+    "step:always_fail",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:always_fail",
+    "step:always_fail > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_retry_non_retryable.py": {
+   "nodes": [
+    "start:Start",
+    "step:throw_transient",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:throw_transient",
+    "step:throw_transient > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_retry_specific_exception.py": {
+   "nodes": [
+    "start:Start",
+    "step:transient_on_first",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:transient_on_first",
+    "step:transient_on_first > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_with_error.py": {
+   "nodes": [
+    "start:Start",
+    "step:failing_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:failing_step",
+    "step:failing_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "step:custom_step_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:custom_step_name",
+    "step:custom_step_name > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/step/step_with_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:unreliable_operation",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:unreliable_operation",
+    "step:unreliable_operation > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait/wait_basic.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait/wait_duration_units.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait/wait_long_duration.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait/wait_multiple_sequential.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait/wait_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "wait:custom_wait_name",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:custom_wait_name",
+    "wait:custom_wait_name > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_anonymous.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_basic.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_explicit_name.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:approval",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:approval",
+    "waitForCallback:approval > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_external_failure.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_failure_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_heartbeat_then_success.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_heartbeat_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_in_child_context.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:wrapper",
+     "children": [
+      "waitForCallback:name"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:wrapper > end:End",
+    "start:Start > runInChildContext:wrapper"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_json_result.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_mixed_ops.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "step:step",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "step:step > waitForCallback:event",
+    "wait:wait > step:step",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_null_result.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_submitter_retry_exhaustion.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_timeout_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:event",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCallback:event",
+    "waitForCallback:event > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_callback/wait_for_callback_two_sequential.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:first",
+    "waitForCallback:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:first",
+    "waitForCallback:first > waitForCallback:second",
+    "waitForCallback:second > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_basic.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_check_throws.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_check_throws_caught.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_complex_object.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_custom_initial_state.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_custom_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_fixed_delay.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_immediate.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_max_attempts.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_multiple_sequential.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End",
+    "waitForCondition:wait for condition > waitForCondition:wait for condition"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_null_result.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_then_step.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "step:multiply",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "step:multiply > end:End",
+    "waitForCondition:wait for condition > step:multiply"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/handlers/wait_for_condition/wait_for_condition_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:poll-status",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:poll-status",
+    "waitForCondition:poll-status > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-conformance-tests/tests/e2e/test_plugin_invocation_lifecycle.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/agentcore/agentcore_run_job.py": {
+   "nodes": [
+    "start:Start",
+    "agentcore:count-words",
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:count-words > end:End",
+    "start:Start > agentcore:count-words"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/agentcore/agentcore_session.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "agentcore:count-session",
+     "children": [
+      "agentcore:count-first",
+      "wait:pause",
+      "agentcore:count-second"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:count-session > end:End",
+    "start:Start > agentcore:count-session"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/block_example/block_example.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:parent_block",
+     "children": [
+      "step:nested_step",
+      {
+       "node": "runInChildContext:nested_block",
+       "children": [
+        "wait:wait"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:parent_block > end:End",
+    "start:Start > runInChildContext:parent_block"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_concurrency.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_callbacks",
+     "branches": [
+      {
+       "branch": "callback_branch_1",
+       "nodes": [
+        "createCallback:api-call-1"
+       ]
+      },
+      {
+       "branch": "callback_branch_2",
+       "nodes": [
+        "createCallback:api-call-2"
+       ]
+      },
+      {
+       "branch": "callback_branch_3",
+       "nodes": [
+        "createCallback:api-call-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:api-call-1 > end:End",
+    "createCallback:api-call-2 > end:End",
+    "createCallback:api-call-3 > end:End",
+    "parallel:parallel_callbacks > createCallback:api-call-1 [callback_branch_1]",
+    "parallel:parallel_callbacks > createCallback:api-call-2 [callback_branch_2]",
+    "parallel:parallel_callbacks > createCallback:api-call-3 [callback_branch_3]",
+    "start:Start > parallel:parallel_callbacks"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_heartbeat.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:heartbeat_callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:heartbeat_callback > end:End",
+    "start:Start > createCallback:heartbeat_callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_mixed_ops.py": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-data",
+    "createCallback:process-user",
+    "wait:initial-wait",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:process-user > wait:initial-wait",
+    "start:Start > step:fetch-data",
+    "step:fetch-data > createCallback:process-user",
+    "wait:initial-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:custom-serdes-callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:custom-serdes-callback > end:End",
+    "start:Start > createCallback:custom-serdes-callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_simple.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:example_callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:example_callback > end:End",
+    "start:Start > createCallback:example_callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/callback/callback_with_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "createCallback:timeout_callback",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:timeout_callback > end:End",
+    "start:Start > createCallback:timeout_callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/comprehensive_operations/comprehensive_operations.py": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "wait:wait",
+    {
+     "node": "map:map-numbers",
+     "branches": [
+      {
+       "branch": "map-step-?",
+       "nodes": [
+        "step:map-step-?"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "fruit-step-1",
+       "nodes": [
+        "step:fruit-step-1"
+       ]
+      },
+      {
+       "branch": "fruit-step-2",
+       "nodes": [
+        "step:fruit-step-2"
+       ]
+      },
+      {
+       "branch": "fruit-step-3",
+       "nodes": [
+        "step:fruit-step-3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map-numbers > step:map-step-?",
+    "parallel:parallel > step:fruit-step-1",
+    "parallel:parallel > step:fruit-step-2",
+    "parallel:parallel > step:fruit-step-3",
+    "start:Start > step:step1",
+    "step:fruit-step-1 > end:End",
+    "step:fruit-step-2 > end:End",
+    "step:fruit-step-3 > end:End",
+    "step:map-step-? > parallel:parallel",
+    "step:step1 > wait:wait",
+    "wait:wait > map:map-numbers"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/comprehensive_operations/many_operations.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: index in range(TOP_LEVEL_STEP_COUNT)",
+    "step:many-step-?",
+    "loop:loop: group_index in range(CHILD_CONTEXT_COUNT)",
+    {
+     "node": "runInChildContext:child-context-?",
+     "children": [
+      "loop:loop: step_index in range(steps_per_context)",
+      "step:child-?-step-?"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: group_index in range(CHILD_CONTEXT_COUNT) > end:End [done]",
+    "loop:loop: group_index in range(CHILD_CONTEXT_COUNT) > runInChildContext:child-context-?",
+    "loop:loop: index in range(TOP_LEVEL_STEP_COUNT) > loop:loop: group_index in range(CHILD_CONTEXT_COUNT) [done]",
+    "loop:loop: index in range(TOP_LEVEL_STEP_COUNT) > step:many-step-?",
+    "runInChildContext:child-context-? > loop:loop: group_index in range(CHILD_CONTEXT_COUNT) [next] ~back",
+    "start:Start > loop:loop: index in range(TOP_LEVEL_STEP_COUNT)",
+    "step:many-step-? > loop:loop: index in range(TOP_LEVEL_STEP_COUNT) [next] ~back"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/error_handling/catch_typed_step_error.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:charge-card",
+    "wait:post-failure-cooldown",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:charge-card > wait:post-failure-cooldown",
+    "try:try > step:charge-card",
+    "try:try > wait:post-failure-cooldown [StepError]",
+    "wait:post-failure-cooldown > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/filesystem_serdes/filesystem_serdes_basic.py": {
+   "nodes": [
+    "start:Start",
+    "step:generate_data",
+    "step:process_data",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:generate_data",
+    "step:generate_data > step:process_data",
+    "step:process_data > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/filesystem_serdes/filesystem_serdes_overflow.py": {
+   "nodes": [
+    "start:Start",
+    "step:small_step",
+    "step:large_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:small_step",
+    "step:large_step > end:End",
+    "step:small_step > step:large_step"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/filesystem_serdes/filesystem_serdes_preview.py": {
+   "nodes": [
+    "start:Start",
+    "step:process_order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process_order",
+    "step:process_order > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/handler_error/handler_error.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/hello_world.py": {
+   "nodes": [
+    "start:Start",
+    "step:step_1",
+    "wait:wait",
+    "step:step_2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_1",
+    "step:step_1 > wait:wait",
+    "step:step_2 > end:End",
+    "wait:wait > step:step_2"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/logger_example/logger_example.py": {
+   "nodes": [
+    "start:Start",
+    "step:process_data",
+    "step:my_step",
+    {
+     "node": "runInChildContext:child_workflow",
+     "children": [
+      "step:child_step"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child_workflow > end:End",
+    "start:Start > step:process_data",
+    "step:my_step > runInChildContext:child_workflow",
+    "step:process_data > step:my_step"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/logger_example/replay_logging.py": {
+   "nodes": [
+    "start:Start",
+    "step:prepare",
+    "wait:cooldown",
+    {
+     "node": "runInChildContext:audit",
+     "children": [
+      "wait:audit_cooldown",
+      "step:record_audit"
+     ]
+    },
+    "step:finalize",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:audit > step:finalize",
+    "start:Start > step:prepare",
+    "step:finalize > end:End",
+    "step:prepare > wait:cooldown",
+    "wait:cooldown > runInChildContext:audit"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/logger_example/replay_logging_concurrent.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:concurrent_branches",
+     "branches": [
+      {
+       "branch": "_make_branch",
+       "nodes": [
+        "wait:?_wait",
+        "step:?_finalize"
+       ]
+      },
+      {
+       "branch": "_make_branch",
+       "nodes": [
+        "wait:?_wait",
+        "step:?_finalize"
+       ]
+      },
+      {
+       "branch": "_make_branch",
+       "nodes": [
+        "wait:?_wait",
+        "step:?_finalize"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:concurrent_branches > wait:?_wait [_make_branch]",
+    "parallel:concurrent_branches > wait:?_wait [_make_branch]",
+    "parallel:concurrent_branches > wait:?_wait [_make_branch]",
+    "start:Start > parallel:concurrent_branches",
+    "step:?_finalize > end:End",
+    "step:?_finalize > end:End",
+    "step:?_finalize > end:End",
+    "wait:?_wait > step:?_finalize",
+    "wait:?_wait > step:?_finalize",
+    "wait:?_wait > step:?_finalize"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_completion.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:completion-config-items",
+     "branches": [
+      {
+       "branch": "process-item-?",
+       "nodes": [
+        "step:process-item-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:completion-config-items > step:process-item-?",
+    "start:Start > map:completion-config-items",
+    "step:process-item-? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_operations.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_operation",
+     "branches": [
+      {
+       "branch": "map_item_?",
+       "nodes": [
+        "step:map_item_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_operation > step:map_item_?",
+    "start:Start > map:map_operation",
+    "step:map_item_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_operations_flat.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_operation",
+     "branches": [
+      {
+       "branch": "map_item_?",
+       "nodes": [
+        "step:map_item_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_operation > step:map_item_?",
+    "start:Start > map:map_operation",
+    "step:map_item_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_batch_serdes.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_with_batch_serdes",
+     "branches": [
+      {
+       "branch": "double_?",
+       "nodes": [
+        "step:double_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_with_batch_serdes > step:double_?",
+    "start:Start > map:map_with_batch_serdes",
+    "step:double_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_custom_serdes.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_with_custom_serdes",
+     "branches": [
+      {
+       "branch": "process_?",
+       "nodes": [
+        "step:process_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_with_custom_serdes > step:process_?",
+    "start:Start > map:map_with_custom_serdes",
+    "step:process_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_failure_tolerance.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_with_tolerance",
+     "branches": [
+      {
+       "branch": "item_?",
+       "nodes": [
+        "step:item_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_with_tolerance > step:item_?",
+    "start:Start > map:map_with_tolerance",
+    "step:item_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_item_namer.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:process_orders",
+     "branches": [
+      {
+       "branch": "process_?",
+       "nodes": [
+        "step:process_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:process_orders > step:process_?",
+    "start:Start > map:process_orders",
+    "step:process_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_large_scale.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:large-scale-map",
+     "branches": [
+      {
+       "branch": "step",
+       "nodes": [
+        "step:step"
+       ]
+      }
+     ]
+    },
+    "wait:wait1",
+    "wait:wait2",
+    "end:End"
+   ],
+   "edges": [
+    "map:large-scale-map > step:step",
+    "start:Start > map:large-scale-map",
+    "step:step > wait:wait1",
+    "wait:wait1 > wait:wait2",
+    "wait:wait2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_max_concurrency.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_with_concurrency",
+     "branches": [
+      {
+       "branch": "process_?",
+       "nodes": [
+        "step:process_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_with_concurrency > step:process_?",
+    "start:Start > map:map_with_concurrency",
+    "step:process_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_min_successful.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_min_successful",
+     "branches": [
+      {
+       "branch": "item_?",
+       "nodes": [
+        "step:item_?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_min_successful > step:item_?",
+    "start:Start > map:map_min_successful",
+    "step:item_? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/map/map_with_should_complete.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:map_should_complete",
+     "branches": [
+      {
+       "branch": "process-?",
+       "nodes": [
+        "step:process-?"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map_should_complete > step:process-?",
+    "start:Start > map:map_should_complete",
+    "step:process-? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/microvm/microvm_run_job.py": {
+   "nodes": [
+    "start:Start",
+    "microvm:count-words",
+    "end:End"
+   ],
+   "edges": [
+    "microvm:count-words > end:End",
+    "start:Start > microvm:count-words"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/microvm/microvm_session.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "microvm:file-session",
+     "children": [
+      "microvm:write",
+      "wait:pause",
+      "microvm:read"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "microvm:file-session > end:End",
+    "start:Start > microvm:file-session"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/microvm/microvm_session_suspend.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "microvm:suspend-session",
+     "children": [
+      "microvm:write",
+      "createCallback:gate",
+      "microvm:read"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "microvm:suspend-session > end:End",
+    "start:Start > microvm:suspend-session"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/microvm/microvm_session_suspend_after.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "microvm:suspend-after-session",
+     "children": [
+      "microvm:write",
+      "createCallback:gate",
+      "microvm:read"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "microvm:suspend-after-session > end:End",
+    "start:Start > microvm:suspend-after-session"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/no_replay_execution/no_replay_execution.py": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user-1",
+    "step:fetch-user-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:fetch-user-1",
+    "step:fetch-user-1 > step:fetch-user-2",
+    "step:fetch-user-2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/none_results/none_results.py": {
+   "nodes": [
+    "start:Start",
+    "step:fetch-user",
+    "runInChildContext:parent",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:parent > wait:wait",
+    "start:Start > step:fetch-user",
+    "step:fetch-user > runInChildContext:parent",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/otel/otel_logger_example.py": {
+   "nodes": [
+    "start:Start",
+    "step:top-greet",
+    {
+     "node": "runInChildContext:child-context",
+     "children": [
+      "step:child-greet"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-context > end:End",
+    "start:Start > step:top-greet",
+    "step:top-greet > runInChildContext:child-context"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_operation",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "wait_in_task3",
+       "nodes": [
+        "wait:wait_in_task3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_operation > step:task1",
+    "parallel:parallel_operation > step:task2",
+    "parallel:parallel_operation > wait:wait_in_task3",
+    "start:Start > parallel:parallel_operation",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "wait:wait_in_task3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_first_successful.py": {
+   "nodes": [
+    "start:Start",
+    "parallel:first_successful_parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:first_successful_parallel > end:End",
+    "start:Start > parallel:first_successful_parallel"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_flat.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_operation",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "wait_in_task3",
+       "nodes": [
+        "wait:wait_in_task3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_operation > step:task1",
+    "parallel:parallel_operation > step:task2",
+    "parallel:parallel_operation > wait:wait_in_task3",
+    "start:Start > parallel:parallel_operation",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "wait:wait_in_task3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_batch_serdes.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_with_batch_serdes",
+     "branches": [
+      {
+       "branch": "branch1",
+       "nodes": [
+        "step:branch1"
+       ]
+      },
+      {
+       "branch": "branch2",
+       "nodes": [
+        "step:branch2"
+       ]
+      },
+      {
+       "branch": "branch3",
+       "nodes": [
+        "step:branch3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_with_batch_serdes > step:branch1",
+    "parallel:parallel_with_batch_serdes > step:branch2",
+    "parallel:parallel_with_batch_serdes > step:branch3",
+    "start:Start > parallel:parallel_with_batch_serdes",
+    "step:branch1 > end:End",
+    "step:branch2 > end:End",
+    "step:branch3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_custom_serdes.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_with_custom_serdes",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "task3",
+       "nodes": [
+        "step:task3"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_with_custom_serdes > step:task1",
+    "parallel:parallel_with_custom_serdes > step:task2",
+    "parallel:parallel_with_custom_serdes > step:task3",
+    "start:Start > parallel:parallel_with_custom_serdes",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "step:task3 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_failure_tolerance.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_with_tolerance",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "task3",
+       "nodes": [
+        "step:task3"
+       ]
+      },
+      {
+       "branch": "task4",
+       "nodes": [
+        "step:task4"
+       ]
+      },
+      {
+       "branch": "task5",
+       "nodes": [
+        "step:task5"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_with_tolerance > step:task1",
+    "parallel:parallel_with_tolerance > step:task2",
+    "parallel:parallel_with_tolerance > step:task3",
+    "parallel:parallel_with_tolerance > step:task4",
+    "parallel:parallel_with_tolerance > step:task5",
+    "start:Start > parallel:parallel_with_tolerance",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "step:task3 > end:End",
+    "step:task4 > end:End",
+    "step:task5 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_max_concurrency.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_with_concurrency",
+     "branches": [
+      {
+       "branch": "task1",
+       "nodes": [
+        "step:task1"
+       ]
+      },
+      {
+       "branch": "task2",
+       "nodes": [
+        "step:task2"
+       ]
+      },
+      {
+       "branch": "task3",
+       "nodes": [
+        "step:task3"
+       ]
+      },
+      {
+       "branch": "task4",
+       "nodes": [
+        "step:task4"
+       ]
+      },
+      {
+       "branch": "task5",
+       "nodes": [
+        "step:task5"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_with_concurrency > step:task1",
+    "parallel:parallel_with_concurrency > step:task2",
+    "parallel:parallel_with_concurrency > step:task3",
+    "parallel:parallel_with_concurrency > step:task4",
+    "parallel:parallel_with_concurrency > step:task5",
+    "start:Start > parallel:parallel_with_concurrency",
+    "step:task1 > end:End",
+    "step:task2 > end:End",
+    "step:task3 > end:End",
+    "step:task4 > end:End",
+    "step:task5 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_named_branches.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:load_all_data",
+     "branches": [
+      {
+       "branch": "fetch-user-data",
+       "nodes": [
+        "step:load_user"
+       ]
+      },
+      {
+       "branch": "fetch-orders",
+       "nodes": [
+        "step:load_orders"
+       ]
+      },
+      {
+       "branch": "fetch_preferences",
+       "nodes": [
+        "step:load_prefs"
+       ]
+      },
+      {
+       "branch": "load_metrics",
+       "nodes": [
+        "step:load_metrics"
+       ]
+      },
+      {
+       "branch": "load_config",
+       "nodes": [
+        "step:load_config"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:load_all_data > step:load_config",
+    "parallel:load_all_data > step:load_metrics",
+    "parallel:load_all_data > step:load_orders [fetch-orders]",
+    "parallel:load_all_data > step:load_prefs [fetch_preferences]",
+    "parallel:load_all_data > step:load_user [fetch-user-data]",
+    "start:Start > parallel:load_all_data",
+    "step:load_config > end:End",
+    "step:load_metrics > end:End",
+    "step:load_orders > end:End",
+    "step:load_prefs > end:End",
+    "step:load_user > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_should_complete.py": {
+   "nodes": [
+    "start:Start",
+    "parallel:quorum-branches",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:quorum-branches > end:End",
+    "start:Start > parallel:quorum-branches"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/parallel/parallel_with_wait.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:parallel_waits",
+     "branches": [
+      {
+       "branch": "wait_1_second",
+       "nodes": [
+        "wait:wait_1_second"
+       ]
+      },
+      {
+       "branch": "wait_2_seconds",
+       "nodes": [
+        "wait:wait_2_seconds"
+       ]
+      },
+      {
+       "branch": "wait_5_seconds",
+       "nodes": [
+        "wait:wait_5_seconds"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:parallel_waits > wait:wait_1_second",
+    "parallel:parallel_waits > wait:wait_2_seconds",
+    "parallel:parallel_waits > wait:wait_5_seconds",
+    "start:Start > parallel:parallel_waits",
+    "wait:wait_1_second > end:End",
+    "wait:wait_2_seconds > end:End",
+    "wait:wait_5_seconds > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/plugin/execution_with_otel.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: i in range(3) x3",
+    {
+     "node": "runInChildContext:context-?",
+     "children": [
+      "step:step-?",
+      "wait:wait-?"
+     ]
+    },
+    "step:final-step",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: i in range(3) x3 > runInChildContext:context-?",
+    "loop:loop: i in range(3) x3 > step:final-step [done]",
+    "runInChildContext:context-? > loop:loop: i in range(3) x3 [next] ~back",
+    "start:Start > loop:loop: i in range(3) x3",
+    "step:final-step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/plugin/execution_with_plugin.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:add-6-and-4",
+     "children": [
+      "step:add-a-and-b"
+     ]
+    },
+    "step:add-result-to-2",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:add-6-and-4 > step:add-result-to-2",
+    "start:Start > runInChildContext:add-6-and-4",
+    "step:add-result-to-2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/plugin/execution_with_wait_plugin.py": {
+   "nodes": [
+    "start:Start",
+    "wait:plugin-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:plugin-wait",
+    "wait:plugin-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/run_in_child_context/run_in_child_context.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:child_operation",
+     "children": [
+      "step:multiply"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child_operation > end:End",
+    "start:Start > runInChildContext:child_operation"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/run_in_child_context/run_in_child_context_large_data.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:large-data-processor",
+     "children": [
+      "loop:loop: i in range(1, 6) x5",
+      "step:generate-data-?"
+     ]
+    },
+    "wait:post-processing-wait",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:large-data-processor > wait:post-processing-wait",
+    "start:Start > runInChildContext:large-data-processor",
+    "wait:post-processing-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/run_in_child_context/run_in_child_context_step_failure.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "runInChildContext:child-with-failure",
+     "children": [
+      "step:failing-step"
+     ]
+    },
+    "wait:wait-after-failure",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-with-failure > wait:wait-after-failure",
+    "start:Start > try:try",
+    "try:try > runInChildContext:child-with-failure",
+    "try:try > wait:wait-after-failure [Exception]",
+    "wait:wait-after-failure > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/serdes_roundtrip/serdes_roundtrip.py": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "runInChildContext:child",
+    "runInChildContext:virtual-child",
+    "runInChildContext:large-child",
+    "waitForCondition:wait-for-condition",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child > runInChildContext:virtual-child",
+    "runInChildContext:large-child > waitForCondition:wait-for-condition",
+    "runInChildContext:virtual-child > runInChildContext:large-child",
+    "start:Start > step:step",
+    "step:step > runInChildContext:child",
+    "waitForCondition:wait-for-condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/simple_execution/simple_execution.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step.py": {
+   "nodes": [
+    "start:Start",
+    "step:add_numbers",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:add_numbers",
+    "step:add_numbers > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_default_retry_strategy.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:no-retry-by-default",
+    "step:retry-override",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:no-retry-by-default > step:retry-override",
+    "step:retry-override > end:End",
+    "try:try > step:no-retry-by-default",
+    "try:try > step:retry-override [StepError]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_no_name.py": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step",
+    "step:step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_semantics_async_default.py": {
+   "nodes": [
+    "start:Start",
+    "step:create_order_id",
+    "step:charge",
+    "wait:settle",
+    "step:send_receipt",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:create_order_id",
+    "step:charge > wait:settle",
+    "step:create_order_id > step:charge",
+    "step:send_receipt > end:End",
+    "wait:settle > step:send_receipt"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_semantics_at_most_once.py": {
+   "nodes": [
+    "start:Start",
+    "step:at_most_once_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:at_most_once_step",
+    "step:at_most_once_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_with_exponential_backoff.py": {
+   "nodes": [
+    "start:Start",
+    "step:retry_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:retry_step",
+    "step:retry_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "step:custom_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:custom_step",
+    "step:custom_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_with_on_pause.py": {
+   "nodes": [
+    "start:Start",
+    "step:call_partner_api",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:call_partner_api",
+    "step:call_partner_api > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_with_pause_every.py": {
+   "nodes": [
+    "start:Start",
+    "step:call_partner_api",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:call_partner_api",
+    "step:call_partner_api > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/step_with_retry.py": {
+   "nodes": [
+    "start:Start",
+    "step:unreliable_operation",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:unreliable_operation",
+    "step:unreliable_operation > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/step/steps_with_retry.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "loop:loop: poll_count < max_polls",
+    "step:get_item_poll_?",
+    "condition:get_response",
+    "wait:wait",
+    "condition:not item",
+    "end:End"
+   ],
+   "edges": [
+    "condition:get_response > condition:not item [yes]",
+    "condition:get_response > wait:wait [no]",
+    "condition:not item > end:End [no]",
+    "condition:not item > end:End [yes]",
+    "loop:loop: poll_count < max_polls > condition:not item [done]",
+    "loop:loop: poll_count < max_polls > step:get_item_poll_?",
+    "start:Start > try:try",
+    "step:get_item_poll_? > condition:get_response",
+    "try:try > end:End [RuntimeError]",
+    "try:try > loop:loop: poll_count < max_polls",
+    "wait:wait > loop:loop: poll_count < max_polls [next] ~back"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait/multiple_wait.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-1",
+    "wait:wait-2",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-1",
+    "wait:wait-1 > wait:wait-2",
+    "wait:wait-2 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait/wait.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait/wait_with_name.py": {
+   "nodes": [
+    "start:Start",
+    "wait:custom_wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:custom_wait",
+    "wait:custom_wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:external_call",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:external_call",
+    "waitForCallback:external_call > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_anonymous.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_child.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:parent-callback-op",
+    {
+     "node": "runInChildContext:child-context-with-callback",
+     "children": [
+      "wait:child-wait",
+      "waitForCallback:child-callback-op"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:child-context-with-callback > end:End",
+    "start:Start > waitForCallback:parent-callback-op",
+    "waitForCallback:parent-callback-op > runInChildContext:child-context-with-callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_heartbeat.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_mixed_ops.py": {
+   "nodes": [
+    "start:Start",
+    "wait:initial-wait",
+    "step:fetch-user-data",
+    "waitForCallback:wait-for-callback",
+    "wait:final-wait",
+    "step:finalize-processing",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:initial-wait",
+    "step:fetch-user-data > waitForCallback:wait-for-callback",
+    "step:finalize-processing > end:End",
+    "wait:final-wait > step:finalize-processing",
+    "wait:initial-wait > step:fetch-user-data",
+    "waitForCallback:wait-for-callback > wait:final-wait"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_multiple_invocations.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait-invocation-1",
+    "waitForCallback:first-callback",
+    "step:process-callback-data",
+    "wait:wait-invocation-2",
+    "waitForCallback:second-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait-invocation-1",
+    "step:process-callback-data > wait:wait-invocation-2",
+    "wait:wait-invocation-1 > waitForCallback:first-callback",
+    "wait:wait-invocation-2 > waitForCallback:second-callback",
+    "waitForCallback:first-callback > step:process-callback-data",
+    "waitForCallback:second-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_nested.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:outer-callback-op",
+    {
+     "node": "runInChildContext:outer-child-context",
+     "children": [
+      "waitForCallback:inner-callback-op",
+      {
+       "node": "runInChildContext:inner-child-context",
+       "children": [
+        "wait:deep-wait",
+        "waitForCallback:nested-callback-op"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:outer-child-context > end:End",
+    "start:Start > waitForCallback:outer-callback-op",
+    "waitForCallback:outer-callback-op > runInChildContext:outer-child-context"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_serdes.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:custom-serdes-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:custom-serdes-callback",
+    "waitForCallback:custom-serdes-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_submitter_failure.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCallback:retry-submitter-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCallback:retry-submitter-callback",
+    "waitForCallback:retry-submitter-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_submitter_failure_catchable.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:failing-submitter-callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCallback:failing-submitter-callback",
+    "waitForCallback:failing-submitter-callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_callback/wait_for_callback_timeout.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "waitForCallback:wait for callback",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "try:try > end:End [Exception]",
+    "try:try > waitForCallback:wait for callback",
+    "waitForCallback:wait for callback > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/wait_for_condition/wait_for_condition.py": {
+   "nodes": [
+    "start:Start",
+    "waitForCondition:wait for condition",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > waitForCondition:wait for condition",
+    "waitForCondition:wait for condition > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-examples/src/with_retry/with_retry_callback.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "withRetry:callback-with-retry",
+     "children": [
+      "waitForCallback:external-call-attempt-?"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > withRetry:callback-with-retry",
+    "withRetry:callback-with-retry > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/ai/_shared.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/ai/decider.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/ai/llm.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/compute/agentcore/operation.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/compute/agentcore/session.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/compute/microvm/operation.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/src/aws_durable_execution_sdk_python_extensions/compute/microvm/session.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/ai/decider_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:decider.check",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > try:try",
+    "step:decider.check > end:End",
+    "try:try > end:End [DeciderError]",
+    "try:try > step:decider.check"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/agentcore/agentcore_operation_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "agentcore:review",
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:review > end:End",
+    "start:Start > try:try",
+    "try:try > agentcore:review",
+    "try:try > end:End [AgentcoreError]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/agentcore/agentcore_session_composed_test.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "agentcore:review",
+     "children": [
+      "agentcore:agentcore job"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:review > end:End",
+    "start:Start > agentcore:review"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/agentcore/agentcore_session_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "agentcore:review",
+     "children": [
+      "agentcore:build"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:review > end:End",
+    "start:Start > try:try",
+    "try:try > agentcore:review",
+    "try:try > end:End [ChildContextError]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/agentcore/agentcore_worker_composed_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "agentcore:review",
+    "end:End"
+   ],
+   "edges": [
+    "agentcore:review > end:End",
+    "start:Start > try:try",
+    "try:try > agentcore:review",
+    "try:try > end:End [AgentcoreError]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/microvm/operation_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "microvm:build",
+    "end:End"
+   ],
+   "edges": [
+    "microvm:build > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [MicrovmError]",
+    "try:try > microvm:build"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/microvm/request_ids_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "condition:kind == \"microvm\"",
+    "microvm:job",
+    "microvm:pipeline",
+    "wait:replay",
+    "end:End"
+   ],
+   "edges": [
+    "condition:kind == \"microvm\" > microvm:job [yes]",
+    "condition:kind == \"microvm\" > microvm:pipeline [no]",
+    "microvm:job > wait:replay",
+    "microvm:pipeline > wait:replay",
+    "start:Start > try:try",
+    "try:try > condition:kind == \"microvm\"",
+    "try:try > wait:replay [MicrovmError]",
+    "wait:replay > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/microvm/session_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "microvm:pipeline",
+    "end:End"
+   ],
+   "edges": [
+    "microvm:pipeline > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [ChildContextError]",
+    "try:try > end:End [MicrovmError]",
+    "try:try > microvm:pipeline"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/compute/microvm/worker_composed_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "microvm:build",
+    "end:End"
+   ],
+   "edges": [
+    "microvm:build > end:End",
+    "start:Start > try:try",
+    "try:try > end:End [MicrovmError]",
+    "try:try > microvm:build"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-extensions/tests/conftest.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/src/aws_durable_execution_sdk_python_otel/plugin_factory.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_branch_context_int.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "map:mapped",
+     "branches": [
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save"
+       ]
+      },
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save"
+       ]
+      }
+     ]
+    },
+    "condition:resume",
+    "wait:resume",
+    "end:End"
+   ],
+   "edges": [
+    "condition:resume > end:End [no]",
+    "condition:resume > wait:resume [yes]",
+    "map:mapped > step:save",
+    "parallel:parallel > step:save",
+    "parallel:parallel > step:save",
+    "start:Start > map:mapped",
+    "step:save > condition:resume",
+    "step:save > condition:resume",
+    "step:save > parallel:parallel",
+    "wait:resume > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_concurrent_log_correlation_int.py": {
+   "nodes": [
+    "start:Start",
+    "step:after-log-?",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:after-log-?",
+    "step:after-log-? > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_fallback_root_lifecycle.py": {
+   "nodes": [
+    "start:Start",
+    "step:completed-step",
+    "wait:wait",
+    "condition:outcome == \"failure\"",
+    "end:End"
+   ],
+   "edges": [
+    "condition:outcome == \"failure\" > end:End [no]",
+    "condition:outcome == \"failure\" > end:End [yes]",
+    "start:Start > step:completed-step",
+    "step:completed-step > wait:wait",
+    "wait:wait > condition:outcome == \"failure\""
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_invocation_wait_resume_int.py": {
+   "nodes": [
+    "start:Start",
+    "wait:otel-wait",
+    "step:otel-after-resume",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:otel-wait",
+    "step:otel-after-resume > end:End",
+    "wait:otel-wait > step:otel-after-resume"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_invoke_checkpoint_propagation.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:invoke-group",
+     "branches": [
+      {
+       "branch": "branch_a",
+       "nodes": [
+        "invoke:invoke-a"
+       ]
+      },
+      {
+       "branch": "branch_b",
+       "nodes": [
+        "invoke:invoke-b"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-a > end:End",
+    "invoke:invoke-b > end:End",
+    "parallel:invoke-group > invoke:invoke-a [branch_a]",
+    "parallel:invoke-group > invoke:invoke-b [branch_b]",
+    "start:Start > parallel:invoke-group"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_partial_callback_error_int.py": {
+   "nodes": [
+    "start:Start",
+    "step:saved-step",
+    "try:try",
+    "waitForCallback:partial-error",
+    "condition:not catch",
+    "end:End"
+   ],
+   "edges": [
+    "condition:not catch > end:End [no]",
+    "condition:not catch > end:End [yes]",
+    "start:Start > step:saved-step",
+    "step:saved-step > try:try",
+    "try:try > condition:not catch [CallbackError]",
+    "try:try > waitForCallback:partial-error",
+    "waitForCallback:partial-error > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_replaced_sampler_invoke.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:invoke-target",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke-target > end:End",
+    "start:Start > invoke:invoke-target"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_terminal_failure_bounds_int.py": {
+   "nodes": [
+    "start:Start",
+    "step:saved-step",
+    "try:try",
+    "condition:failure_kind == \"invoke\"",
+    "invoke:caught-failure",
+    "runInChildContext:caught-failure",
+    "condition:resume",
+    "wait:replay-wait",
+    "end:End"
+   ],
+   "edges": [
+    "condition:failure_kind == \"invoke\" > invoke:caught-failure [yes]",
+    "condition:failure_kind == \"invoke\" > runInChildContext:caught-failure [no]",
+    "condition:resume > end:End [no]",
+    "condition:resume > wait:replay-wait [yes]",
+    "invoke:caught-failure > end:End",
+    "runInChildContext:caught-failure > end:End",
+    "start:Start > step:saved-step",
+    "step:saved-step > try:try",
+    "try:try > condition:failure_kind == \"invoke\"",
+    "try:try > condition:resume [ChildContextError, InvokeError]",
+    "wait:replay-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-otel/tests/e2e/test_view_registration.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-telemetry-exporter/src/aws_durable_execution_sdk_python_telemetry_exporter/plugin.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-telemetry-exporter/tests/e2e/exporters_lifecycle_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "loop:loop: name in _STEP_NAMES",
+    "step:_step_returning",
+    "end:End"
+   ],
+   "edges": [
+    "loop:loop: name in _STEP_NAMES > end:End [done]",
+    "loop:loop: name in _STEP_NAMES > step:_step_returning",
+    "start:Start > loop:loop: name in _STEP_NAMES",
+    "step:_step_returning > loop:loop: name in _STEP_NAMES [next] ~back"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-telemetry-exporter/tests/e2e/wait_suspend_resume_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "wait:pause",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > wait:pause",
+    "wait:pause > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/src/aws_durable_execution_sdk_python_testing/runner.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/basic_success_path_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:one",
+    "wait:wait",
+    {
+     "node": "runInChildContext:two",
+     "children": [
+      "step:two_1",
+      "step:two_2"
+     ]
+    },
+    "step:three",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:two > step:three",
+    "start:Start > step:one",
+    "step:one > wait:wait",
+    "step:three > end:End",
+    "wait:wait > runInChildContext:two"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/callback_updated_operations_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:saved",
+    "try:try",
+    "createCallback:target",
+    "step:observed",
+    "end:End"
+   ],
+   "edges": [
+    "createCallback:target > step:observed",
+    "start:Start > step:saved",
+    "step:observed > end:End",
+    "step:saved > try:try",
+    "try:try > createCallback:target",
+    "try:try > step:observed [CallbackError]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/chained_invoke_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/child_context_failure_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    {
+     "node": "runInChildContext:failing-child",
+     "children": [
+      "step:failing_step"
+     ]
+    },
+    "step:recovery_step",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:failing-child > step:recovery_step",
+    "start:Start > try:try",
+    "step:recovery_step > end:End",
+    "try:try > runInChildContext:failing-child",
+    "try:try > step:recovery_step [Exception]"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/empty_callback_error_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:saved-step",
+    "createCallback:failed-callback",
+    "condition:on CallbackError",
+    "end:End"
+   ],
+   "edges": [
+    "condition:on CallbackError > end:End [no]",
+    "condition:on CallbackError > end:End [yes]",
+    "createCallback:failed-callback > condition:on CallbackError",
+    "start:Start > step:saved-step",
+    "step:saved-step > createCallback:failed-callback"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/pause_resume_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:step1",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step1",
+    "step:step1 > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/step_pause_every_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:flaky",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:flaky",
+    "step:flaky > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/store_backed_lifecycle_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:one",
+    "wait:wait",
+    {
+     "node": "runInChildContext:two",
+     "children": [
+      "step:two_1",
+      "step:two_2"
+     ]
+    },
+    "step:three",
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:two > step:three",
+    "start:Start > step:one",
+    "step:one > wait:wait",
+    "step:three > end:End",
+    "wait:wait > runInChildContext:two"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/updated_operation_ids_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:A",
+    "condition:len(attempts) == 1",
+    "end:End"
+   ],
+   "edges": [
+    "condition:len(attempts) == 1 > end:End [no]",
+    "condition:len(attempts) == 1 > end:End [yes]",
+    "start:Start > step:A",
+    "step:A > condition:len(attempts) == 1"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/wait_inline_completion_test.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "parallel:test-parallel",
+     "branches": [
+      {
+       "branch": "branch_a",
+       "nodes": [
+        "wait:wait"
+       ]
+      },
+      {
+       "branch": "branch_b",
+       "nodes": [
+        "step:do_work"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "parallel:test-parallel > step:do_work [branch_b]",
+    "parallel:test-parallel > wait:wait [branch_a]",
+    "start:Start > parallel:test-parallel",
+    "step:do_work > end:End",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/e2e/wait_suspend_replay_test.py": {
+   "nodes": [
+    "start:Start",
+    "wait:suspend-wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:suspend-wait",
+    "wait:suspend-wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/runner_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python-testing/tests/skip_time_test.py": {
+   "nodes": [
+    "start:Start",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:wait",
+    "wait:wait > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/__init__.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/concurrency/executor.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/config.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/context.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/execution.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/logger.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/operation/callback.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/operation/map.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/operation/parallel.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/retries.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/state.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/src/aws_durable_execution_sdk_python/types.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/concurrency_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/context_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/batch_result_none_replay_test.py": {
+   "nodes": [
+    "start:Start",
+    "condition:event[\"kind\"] == \"map\"",
+    "map:none-result-map",
+    {
+     "node": "parallel:none-result-parallel",
+     "branches": [
+      {
+       "branch": "_parallel_branch",
+       "nodes": [
+        "step:_parallel_branch"
+       ]
+      },
+      {
+       "branch": "_parallel_branch",
+       "nodes": [
+        "step:_parallel_branch"
+       ]
+      },
+      {
+       "branch": "_parallel_branch",
+       "nodes": [
+        "step:_parallel_branch"
+       ]
+      },
+      {
+       "branch": "_parallel_branch",
+       "nodes": [
+        "step:_parallel_branch"
+       ]
+      }
+     ]
+    },
+    "wait:after-batch",
+    "end:End"
+   ],
+   "edges": [
+    "condition:event[\"kind\"] == \"map\" > map:none-result-map [yes]",
+    "condition:event[\"kind\"] == \"map\" > parallel:none-result-parallel [no]",
+    "map:none-result-map > wait:after-batch",
+    "parallel:none-result-parallel > step:_parallel_branch",
+    "parallel:none-result-parallel > step:_parallel_branch",
+    "parallel:none-result-parallel > step:_parallel_branch",
+    "parallel:none-result-parallel > step:_parallel_branch",
+    "start:Start > condition:event[\"kind\"] == \"map\"",
+    "step:_parallel_branch > wait:after-batch",
+    "step:_parallel_branch > wait:after-batch",
+    "step:_parallel_branch > wait:after-batch",
+    "step:_parallel_branch > wait:after-batch",
+    "wait:after-batch > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/branch_worker_context_test.py": {
+   "nodes": [
+    "start:Start",
+    "condition:kind == \"map\"",
+    {
+     "node": "map:mapped",
+     "branches": [
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save",
+        "wait:branch-wait"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save",
+        "wait:branch-wait"
+       ]
+      },
+      {
+       "branch": "save",
+       "nodes": [
+        "step:save",
+        "wait:branch-wait"
+       ]
+      }
+     ]
+    },
+    "wait:after-batch",
+    "end:End"
+   ],
+   "edges": [
+    "condition:kind == \"map\" > map:mapped [yes]",
+    "condition:kind == \"map\" > parallel:parallel [no]",
+    "map:mapped > step:save",
+    "parallel:parallel > step:save",
+    "parallel:parallel > step:save",
+    "start:Start > condition:kind == \"map\"",
+    "step:save > wait:branch-wait",
+    "step:save > wait:branch-wait",
+    "step:save > wait:branch-wait",
+    "wait:after-batch > end:End",
+    "wait:branch-wait > wait:after-batch",
+    "wait:branch-wait > wait:after-batch",
+    "wait:branch-wait > wait:after-batch"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/checkpoint_response_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:my_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:my_step",
+    "step:my_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/custom_serdes_roundtrip_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:process_order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process_order",
+    "step:process_order > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/custom_subtype_int_test.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:saga",
+     "children": [
+      "step:charge",
+      "createCallback:approval",
+      "wait:settle"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:saga > end:End",
+    "start:Start > runInChildContext:saga"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/default_retry_strategy_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "try:try",
+    "step:name",
+    {
+     "node": "runInChildContext:child-context",
+     "children": [
+      "try:try",
+      "step:name"
+     ]
+    },
+    "try:try",
+    "step:name",
+    {
+     "node": "map:map",
+     "branches": [
+      {
+       "branch": "try",
+       "nodes": [
+        "try:try",
+        "step:name"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "try",
+       "nodes": [
+        "try:try",
+        "step:name"
+       ]
+      },
+      {
+       "branch": "try",
+       "nodes": [
+        "try:try",
+        "step:name"
+       ]
+      }
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "map:map > try:try",
+    "parallel:parallel > try:try",
+    "parallel:parallel > try:try",
+    "runInChildContext:child-context > try:try",
+    "start:Start > try:try",
+    "step:name > end:End",
+    "step:name > end:End",
+    "step:name > map:map",
+    "step:name > parallel:parallel",
+    "step:name > runInChildContext:child-context",
+    "try:try > end:End [StepError]",
+    "try:try > end:End [StepError]",
+    "try:try > end:End [StepError]",
+    "try:try > end:End [StepError]",
+    "try:try > parallel:parallel [StepError]",
+    "try:try > step:name",
+    "try:try > step:name",
+    "try:try > step:name",
+    "try:try > step:name",
+    "try:try > step:name"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/default_step_semantics_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:name",
+    {
+     "node": "runInChildContext:group",
+     "children": [
+      "step:name"
+     ]
+    },
+    {
+     "node": "map:items",
+     "branches": [
+      {
+       "branch": "name",
+       "nodes": [
+        "step:name"
+       ]
+      }
+     ]
+    },
+    "wait:pause",
+    "step:name",
+    "end:End"
+   ],
+   "edges": [
+    "map:items > step:name",
+    "runInChildContext:group > map:items",
+    "start:Start > step:name",
+    "step:name > end:End",
+    "step:name > runInChildContext:group",
+    "step:name > wait:pause",
+    "wait:pause > step:name"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/error_hierarchy_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:charge",
+    "step:charge > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/execution_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:step_with_args",
+    "step:step_no_args",
+    "step:step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:step_with_args",
+    "step:step > end:End",
+    "step:step_no_args > step:step",
+    "step:step_with_args > step:step_no_args"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/explicit_id_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "wait:tail",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > wait:tail",
+    "wait:tail > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/factory_registration_cleanup_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/factory_registration_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/filesystem_serdes_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:process_order",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:process_order",
+    "step:process_order > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/handler_context_propagation_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/handler_invocation_context_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:before-wait",
+    "wait:resume",
+    "condition:fail_after_resume",
+    "end:End"
+   ],
+   "edges": [
+    "condition:fail_after_resume > end:End [no]",
+    "condition:fail_after_resume > end:End [yes]",
+    "start:Start > step:before-wait",
+    "step:before-wait > wait:resume",
+    "wait:resume > condition:fail_after_resume"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/invoke_propagation_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "invoke:call-child",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:call-child > end:End",
+    "start:Start > invoke:call-child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/large_step_result_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:big_step",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:big_step",
+    "step:big_step > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_error_snapshot_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:charge",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:charge",
+    "step:charge > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_hook_contract_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:first",
+    "step:second",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:first",
+    "step:first > step:second",
+    "step:second > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_invocation_operations_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:greet",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:greet",
+    "step:greet > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_invocation_payload_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_operation_type_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:step",
+    "waitForCondition:condition",
+    "runInChildContext:child",
+    "map:map",
+    {
+     "node": "parallel:parallel",
+     "branches": [
+      {
+       "branch": "branch",
+       "nodes": [
+        "step:branch"
+       ]
+      }
+     ]
+    },
+    "waitForCallback:callback",
+    "invoke:invoke",
+    "wait:wait",
+    "end:End"
+   ],
+   "edges": [
+    "invoke:invoke > wait:wait",
+    "map:map > parallel:parallel",
+    "parallel:parallel > step:branch",
+    "runInChildContext:child > map:map",
+    "start:Start > step:step",
+    "step:branch > waitForCallback:callback",
+    "step:step > waitForCondition:condition",
+    "wait:wait > end:End",
+    "waitForCallback:callback > invoke:invoke",
+    "waitForCondition:condition > runInChildContext:child"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/plugin_user_function_lifecycle_int_test.py": {
+   "nodes": [
+    "start:Start",
+    {
+     "node": "runInChildContext:charge",
+     "children": [
+      "wait:wait"
+     ]
+    },
+    "end:End"
+   ],
+   "edges": [
+    "runInChildContext:charge > end:End",
+    "start:Start > runInChildContext:charge"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/e2e/should_complete_suspend_resume_int_test.py": {
+   "nodes": [
+    "start:Start",
+    "parallel:suspend-parallel",
+    "end:End"
+   ],
+   "edges": [
+    "parallel:suspend-parallel > end:End",
+    "start:Start > parallel:suspend-parallel"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/execution_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/factory_registration_test.py": {
+   "nodes": [
+    "start:Start",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/handler_worker_context_test.py": {
+   "nodes": [
+    "start:Start",
+    "condition:outcome == \"failure\"",
+    "condition:outcome == \"retry\"",
+    "condition:outcome == \"pending\"",
+    "end:End"
+   ],
+   "edges": [
+    "condition:outcome == \"failure\" > condition:outcome == \"retry\" [no]",
+    "condition:outcome == \"failure\" > end:End [yes]",
+    "condition:outcome == \"pending\" > end:End [no]",
+    "condition:outcome == \"pending\" > end:End [yes]",
+    "condition:outcome == \"retry\" > condition:outcome == \"pending\" [no]",
+    "condition:outcome == \"retry\" > end:End [yes]",
+    "start:Start > condition:outcome == \"failure\""
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/operation/callback_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/operation/map_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/operation/parallel_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/operation/step_at_least_once_async_test.py": {
+   "nodes": [
+    "start:Start",
+    "step:s",
+    "end:End"
+   ],
+   "edges": [
+    "start:Start > step:s",
+    "step:s > end:End"
+   ]
+  },
+  "packages/aws-durable-execution-sdk-python/tests/operation/step_default_retry_strategy_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/plugin_hook_registry_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/test_helpers.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/types_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  },
+  "packages/aws-durable-execution-sdk-python/tests/with_retry_test.py": {
+   "error": "No @durable_execution handler found in <file>"
+  }
+ }
+}

@@ -155,7 +155,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'try-blocks.ts',
-    extra: true,
     runtime: 'typescript',
     resource: 'TsTryBlocks',
     cases: [
@@ -166,7 +165,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'try_blocks.py',
-    extra: true,
     runtime: 'python',
     resource: 'PyTryBlocks',
     cases: [
@@ -177,7 +175,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'TryBlocks.java',
-    extra: true,
     runtime: 'java',
     resource: 'JavaTryBlocks',
     handler: 'com.example.orders.TryBlocks',
@@ -201,7 +198,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'TryBlocks.cs',
-    extra: true,
     runtime: 'csharp',
     resource: 'CsTryBlocks',
     cases: [
@@ -212,7 +208,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'started-together.ts',
-    extra: true,
     runtime: 'typescript',
     resource: 'TsStartedTogether',
     cases: [
@@ -222,7 +217,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'StartedTogether.java',
-    extra: true,
     runtime: 'java',
     resource: 'JavaStartedTogether',
     handler: 'com.example.orders.StartedTogether',
@@ -233,7 +227,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'started_together.go',
-    extra: true,
     runtime: 'go',
     resource: 'GoStartedTogether',
     cases: [
@@ -243,7 +236,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'StartedTogether.cs',
-    extra: true,
     runtime: 'csharp',
     resource: 'CsStartedTogether',
     cases: [
@@ -253,7 +245,6 @@ export const EXAMPLES: Example[] = [
   },
   {
     file: 'started_together.rs',
-    extra: true,
     runtime: 'rust',
     resource: 'RsStartedTogether',
     cases: [

@@ -8,8 +8,8 @@ import software.amazon.lambda.durable.config.StepConfig;
 import software.amazon.lambda.durable.retry.RetryStrategies;
 
 /**
- * Recording-only handler: try/catch around durable steps, which none of the examples
- * have. The input's "mode" picks the path. Not part of ../examples.
+ * Try/catch around durable steps. Each catch clause is drawn as an error edge from the try
+ * block. The input's "mode" picks the path.
  */
 public class TryBlocks extends DurableHandler<Map<String, Object>, String> {
     @Override

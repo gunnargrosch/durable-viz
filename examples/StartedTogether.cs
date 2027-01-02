@@ -1,5 +1,5 @@
-// Recording-only handler: operations started together and awaited one at a time, which
-// none of the examples have. With Fail set, the started step fails. Not part of ../examples.
+// Operations started one after another and awaited later, which run at the same time and are
+// drawn side by side as "started together". With Fail set, the started step fails.
 
 using Amazon.Lambda.Core;
 using Amazon.Lambda.DurableExecution;

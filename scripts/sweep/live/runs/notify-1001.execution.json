@@ -1,0 +1,19 @@
+{
+    "DurableExecutionArn": "arn:aws:lambda:eu-north-1:123456789012:function:notify-customer:4/durable-execution/notify-1001/33a1ca75-81d7-341b-86c4-5731230d17ff",
+    "DurableExecutionName": "notify-1001",
+    "FunctionArn": "arn:aws:lambda:eu-north-1:123456789012:function:notify-customer:4",
+    "InputPayload": "{\"orderId\":\"1001\",\"trackingId\":\"TRK-1001\"}",
+    "Result": "{\"orderId\":\"1001\",\"delivered\":[\"email\",\"sms\",\"crm\"],\"failed\":[]}",
+    "StartTimestamp": "2027-01-01T22:45:13.814000+01:00",
+    "Status": "SUCCEEDED",
+    "EndTimestamp": "2027-01-01T22:45:16.188000+01:00",
+    "Version": "4",
+    "TraceHeader": {
+        "XAmznTraceId": "Root=1-6b381e69-4274a6541d8a3dae5a6b8a16;Parent=0cb9285d373f10af;Sampled=0"
+    },
+    "ExecutionDataIncluded": true,
+    "DurableConfig": {
+        "RetentionPeriodInDays": 7,
+        "ExecutionTimeout": 3600
+    }
+}

@@ -1,6 +1,6 @@
 /**
- * Recording-only handler: try/catch around durable steps, which none of the examples
- * have. The input's `mode` picks the path. Not part of ../examples.
+ * Try/catch around durable steps. Each catch clause is drawn as an error edge from the try
+ * block. The input's `mode` picks the path.
  */
 
 import { withDurableExecution, type DurableContext } from '@aws/durable-execution-sdk-js'

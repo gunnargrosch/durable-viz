@@ -1,13 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseFile, type RunOverlay, type WorkflowGraph, type WorkflowNode } from '@durable-viz/core'
 import { foldHistory } from './fold.js'
 import { reconcile } from './reconcile.js'
 import type { ExecutionSummary, HistoryEvent } from './types.js'
 
-// DV-41: runs recorded from recording/extra/try-blocks.* and started-together.*, checked by hand
+// DV-41: runs recorded from examples/try-blocks.* and started-together.*, checked by hand
 // against the history. Each test pins the statuses and the edges the overlay takes.
 const repoDir = resolve(import.meta.dirname, '..', '..', '..')
 const historiesDir = resolve(import.meta.dirname, '..', 'test-fixtures', 'histories')
@@ -31,7 +31,7 @@ interface Run {
 
 function load(file: string): Run {
   const fixture = JSON.parse(readFileSync(resolve(historiesDir, file), 'utf-8')) as Fixture
-  const graph = parseFile(resolve(repoDir, 'recording', 'extra', fixture.example))
+  const graph = parseFile([resolve(repoDir, 'examples', fixture.example), resolve(repoDir, 'recording', 'extra', fixture.example)].find((file) => existsSync(file)) as string)
   const overlay = reconcile(graph, foldHistory(fixture.events, fixture.execution))
   const nodes = new Map<string, WorkflowNode>()
   const visit = (list: WorkflowNode[]): void => {

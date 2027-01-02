@@ -1,0 +1,223 @@
+{
+    "Events": [
+        {
+            "EventType": "ExecutionStarted",
+            "EventId": 1,
+            "Id": "6293beb0-7048-324c-ad78-6d44904729a1",
+            "Name": "order-1003",
+            "EventTimestamp": "2027-01-01T22:45:10.208000+01:00",
+            "ExecutionStartedDetails": {
+                "Input": {
+                    "Payload": "{\"orderId\":\"1003\",\"items\":[\"headphones\"],\"total\":249,\"paymentMethod\":\"pm_card_declined\"}",
+                    "Truncated": false
+                },
+                "ExecutionTimeout": 86400
+            }
+        },
+        {
+            "EventType": "StepStarted",
+            "SubType": "Step",
+            "EventId": 2,
+            "Id": "c4ca4238a0b92382",
+            "Name": "validate-order",
+            "EventTimestamp": "2027-01-01T22:45:10.325000+01:00",
+            "StepStartedDetails": {}
+        },
+        {
+            "EventType": "StepSucceeded",
+            "SubType": "Step",
+            "EventId": 3,
+            "Id": "c4ca4238a0b92382",
+            "Name": "validate-order",
+            "EventTimestamp": "2027-01-01T22:45:10.325000+01:00",
+            "StepSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"orderId\":\"1003\",\"items\":[\"headphones\"],\"total\":249,\"paymentMethod\":\"pm_card_declined\",\"validated\":true,\"timestamp\":\"2027-01-01T21:45:10.271Z\"}",
+                    "Truncated": false
+                },
+                "RetryDetails": {
+                    "CurrentAttempt": 1
+                }
+            }
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "Parallel",
+            "EventId": 4,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "prepare-order",
+            "EventTimestamp": "2027-01-01T22:45:10.379000+01:00",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 5,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:10.379000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ContextStarted",
+            "SubType": "ParallelBranch",
+            "EventId": 6,
+            "Id": "3c46a0407be60a1f",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:10.379000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextStartedDetails": {}
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 7,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:10.379000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "order-inventory",
+                "Input": {
+                    "Payload": "{\"items\":[\"headphones\"]}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeStarted",
+            "SubType": "ChainedInvoke",
+            "EventId": 8,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:10.379000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeStartedDetails": {
+                "FunctionName": "order-payment",
+                "Input": {
+                    "Payload": "{\"items\":[\"headphones\"]}",
+                    "Truncated": false
+                },
+                "ExecutedVersion": "$LATEST"
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 9,
+            "EventTimestamp": "2027-01-01T22:45:10.396000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:10.259000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:10.392000+01:00",
+                "RequestId": "b0943fcc-958c-42b8-be0d-44dd7e53e480"
+            }
+        },
+        {
+            "EventType": "ChainedInvokeSucceeded",
+            "SubType": "ChainedInvoke",
+            "EventId": 10,
+            "Id": "de9160b4a2cf6c27",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:10.426000+01:00",
+            "ParentId": "8fbdbf5573b18fae",
+            "ChainedInvokeSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"inStock\":true,\"items\":[\"headphones\"]}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ChainedInvokeFailed",
+            "SubType": "ChainedInvoke",
+            "EventId": 11,
+            "Id": "61e70e07c25ca2dd",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:10.439000+01:00",
+            "ParentId": "3c46a0407be60a1f",
+            "ChainedInvokeFailedDetails": {
+                "Error": {
+                    "Payload": {
+                        "ErrorMessage": "Card declined",
+                        "ErrorType": "Error"
+                    },
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "ParallelBranch",
+            "EventId": 13,
+            "Id": "8fbdbf5573b18fae",
+            "Name": "check-inventory",
+            "EventTimestamp": "2027-01-01T22:45:10.508000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"inStock\":true,\"items\":[\"headphones\"]}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextFailed",
+            "SubType": "ParallelBranch",
+            "EventId": 12,
+            "Id": "3c46a0407be60a1f",
+            "Name": "reserve-payment",
+            "EventTimestamp": "2027-01-01T22:45:10.508000+01:00",
+            "ParentId": "c81e728d9d4c2f63",
+            "ContextFailedDetails": {
+                "Error": {
+                    "Payload": {
+                        "ErrorMessage": "Card declined",
+                        "ErrorType": "InvokeError"
+                    },
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "ContextSucceeded",
+            "SubType": "Parallel",
+            "EventId": 14,
+            "Id": "c81e728d9d4c2f63",
+            "Name": "prepare-order",
+            "EventTimestamp": "2027-01-01T22:45:10.508000+01:00",
+            "ContextSucceededDetails": {
+                "Result": {
+                    "Payload": "{\"all\":[{\"index\":0,\"status\":\"STARTED\"},{\"error\":{\"ErrorType\":\"ChildContextError\",\"ErrorMessage\":\"Card declined\",\"Cause\":{\"ErrorType\":\"InvokeError\",\"ErrorMessage\":\"Card declined\",\"Cause\":{\"ErrorType\":\"InvokeError\",\"ErrorMessage\":\"Card declined\"}}},\"index\":1,\"status\":\"FAILED\"}],\"completionReason\":\"FAILURE_TOLERANCE_EXCEEDED\"}",
+                    "Truncated": false
+                }
+            }
+        },
+        {
+            "EventType": "InvocationCompleted",
+            "EventId": 15,
+            "EventTimestamp": "2027-01-01T22:45:10.525000+01:00",
+            "InvocationCompletedDetails": {
+                "StartTimestamp": "2027-01-01T22:45:10.475000+01:00",
+                "EndTimestamp": "2027-01-01T22:45:10.521000+01:00",
+                "RequestId": "9b7e2a49-6fbd-46d3-8e72-6efd3ce91a49"
+            }
+        },
+        {
+            "EventType": "ExecutionFailed",
+            "EventId": 16,
+            "Id": "6293beb0-7048-324c-ad78-6d44904729a1",
+            "Name": "order-1003",
+            "EventTimestamp": "2027-01-01T22:45:10.525000+01:00",
+            "ExecutionFailedDetails": {
+                "Error": {
+                    "Payload": {
+                        "ErrorMessage": "Card declined",
+                        "ErrorType": "ChildContextError"
+                    },
+                    "Truncated": false
+                }
+            }
+        }
+    ]
+}
