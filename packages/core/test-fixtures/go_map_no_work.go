@@ -12,3 +12,14 @@ func handler(ctx durable.Context, in []string) (any, error) {
 }
 
 func main() { durable.Start(handler) }
+
+// A guard with no durable operation is not a branch either.
+func guarded(ctx durable.Context, in []string) (any, error) {
+	_, err := durable.Map(ctx, "check", in, func(c durable.Context, item string, i int) (string, error) {
+		if item == "fail" {
+			return "", nil
+		}
+		return item, nil
+	})
+	return nil, err
+}

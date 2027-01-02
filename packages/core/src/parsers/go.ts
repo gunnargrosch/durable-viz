@@ -26,7 +26,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -948,7 +948,7 @@ function extractMapBranch(
   }
 
   // An item function with no durable operation has nothing to draw inside the map (DV-40).
-  if (nodes.length === 0) return []
+  if (!hasOperation(nodes)) return []
   return [{ name: 'each item', dynamic: false, nodes }]
 }
 

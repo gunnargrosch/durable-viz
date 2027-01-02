@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { HandlerDefaults, TryCatch, WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, catchCount, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, catchCount, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectPythonOtel } from '../otel.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -1098,7 +1098,7 @@ function extractNodes(
       const lambdaNodes = extractNodes(bodyText, names, helpers, new Set(), source, bodyLine, microvm, microvmHandles)
       const name = explicitName ?? lambdaNodes[0]?.label ?? 'branch'
       // A map item function with no durable operation has nothing to draw inside the map (DV-40).
-      if (lambdaNodes.length === 0 && dynamic) return undefined
+      if (!hasOperation(lambdaNodes) && dynamic) return undefined
       return {
         name,
         dynamic,
@@ -1125,7 +1125,7 @@ function extractNodes(
     const name = dynamic
       ? explicitName ?? branchNodes[0]?.label ?? fnName
       : explicitName ?? def?.decoratorName ?? fnName
-    if (branchNodes.length === 0 && dynamic) return undefined
+    if (!hasOperation(branchNodes) && dynamic) return undefined
     return {
       name,
       dynamic,

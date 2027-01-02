@@ -30,7 +30,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, catchCount, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, catchCount, buildEdges, controlBetween, hasOperation, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -988,7 +988,7 @@ function extractParallelBranches(
       const resolved = resolveBranchFunction(arg, microvm)
       if (!resolved) continue
       const nodes = extractBranchFunctionNodes(resolved.fn, scope)
-      if (nodes.length > 0) {
+      if (hasOperation(nodes)) {
         branches.push({
           name: nodes.find((n) => n.kind === 'microvm')?.label ?? resolved.name ?? 'each item',
           dynamic: true,

@@ -139,6 +139,14 @@ export interface WorkflowNode {
 }
 
 /**
+ * Whether a list of nodes holds a durable operation, not only conditions, loops or tries. A map
+ * whose item function has none draws no branch (DV-40).
+ */
+export function hasOperation(nodes: WorkflowNode[]): boolean {
+  return nodes.some((node) => !['start', 'end', 'condition', 'loop', 'try'].includes(node.kind))
+}
+
+/**
  * Whether a condition, loop or try sits between two operations in a flat node list. An operation
  * started after one of them may not run, or may run more than once, so it doesn't join a group of
  * operations started together before it (DV-3).

@@ -1138,3 +1138,11 @@ describe('GoParser a map over a function with no durable work (DV-40)', () => {
     assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map').map((n) => [n.label, n.branches]), [['score-inline', []], ['score-ref', []]])
   })
 })
+
+describe('GoParser a map whose item function has only a guard (DV-40)', () => {
+  it('draws the map with no branch', () => {
+    const graph = parseEntry('go_map_no_work.go', 'guarded')
+    assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'map', 'end'])
+    assert.deepEqual(graph.nodes[1].branches, [])
+  })
+})

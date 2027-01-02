@@ -1705,3 +1705,11 @@ describe('TypeScriptParser a map over a function with no durable work (DV-40)', 
     assert.deepEqual(graph.nodes.filter((n) => n.kind === 'map').map((n) => [n.label, n.branches]), [['score-inline', []], ['score-ref', []]])
   })
 })
+
+describe('TypeScriptParser a map whose item function has only a guard (DV-40)', () => {
+  it('draws the map with no branch', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_map_guard.ts'))
+    assert.deepEqual(graph.nodes.map((n) => n.kind), ['start', 'map', 'end'])
+    assert.deepEqual(graph.nodes[1].branches, [])
+  })
+})
