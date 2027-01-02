@@ -1977,10 +1977,10 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
       'order.Skip',
       'repair',
       'log',
+      'try(on LoadException)',
       'on LoadException',
       'retry',
       'release-load',
-      'release-load#2',
       'order.Quick',
       'drop',
       'on CheckException',
@@ -2007,7 +2007,7 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
   })
 
   it('leaves a try with only a finally flat when nothing leaves before the end of its block', () => {
-    assert.equal(tries.length, 3)
+    assert.equal(tries.length, 4)
     assert.ok(flow.edges.includes('scan>close'))
     assert.ok(!flow.edges.some((edge) => edge.startsWith('close>End')))
     assert.equal(graph.nodes.find((candidate) => candidate.label === 'close')?.exits, undefined)
@@ -2015,7 +2015,7 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
 
   it('goes through the finally block from a guard that returns in a try with a catch that has work', () => {
     assert.equal(tries[2].finallyCount, 1)
-    for (const edge of ['order.Skip>log:yes', 'order.Skip>log:no', 'repair>log', 'log>End', 'log>on LoadException']) assert.ok(flow.edges.includes(edge), edge)
+    for (const edge of ['order.Skip>log:yes', 'order.Skip>log:no', 'repair>log', 'log>End', 'log>try(on LoadException)']) assert.ok(flow.edges.includes(edge), edge)
   })
 
   it('draws the finally block once when a try with no durable work and every catch end the same way', () => {
@@ -2033,9 +2033,14 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
     assert.ok(flow.edges.includes('order.Quick>on CheckException:no'))
   })
 
-  it('keeps a copy of the finally block on each path only when they leave differently and no try node can carry it', () => {
-    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'release-load').length, 2)
-    for (const edge of ['on LoadException>retry:yes', 'on LoadException>release-load:no', 'release-load>End', 'retry>release-load#2', 'release-load#2>order.Quick']) assert.ok(flow.edges.includes(edge), edge)
+  it('draws the finally block once when the try block returns and the catch carries on, with a try node that has no catches (DV-60)', () => {
+    const tryNode = tries[3]
+    assert.deepEqual(tryNode.catches, [])
+    assert.equal(tryNode.bodyCount, 2)
+    assert.equal(tryNode.finallyCount, 1)
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'release-load').length, 1)
+    assert.equal(graph.nodes.find((candidate) => candidate.label === 'on LoadException')?.elseReturns, true)
+    for (const edge of ['log>try(on LoadException)', 'try(on LoadException)>on LoadException', 'on LoadException>retry:yes', 'on LoadException>release-load:no', 'retry>release-load', 'release-load>End', 'release-load>order.Quick']) assert.ok(flow.edges.includes(edge), edge)
   })
 
   it('has the edges of the whole workflow', () => {
@@ -2061,12 +2066,12 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
       'order.Skip>log:yes',
       'order.Skip>log:no',
       'repair>log',
-      'log>on LoadException',
+      'log>try(on LoadException)',
+      'try(on LoadException)>on LoadException',
       'on LoadException>retry:yes',
       'on LoadException>release-load:no',
-      'retry>release-load#2',
-      'release-load>End',
-      'release-load#2>order.Quick',
+      'retry>release-load',
+      'release-load>order.Quick',
       'order.Quick>drop:yes',
       'order.Quick>on CheckException:no',
       'drop>End',
@@ -2077,6 +2082,7 @@ describe('CSharpParser the finally block is drawn once (DV-60)', () => {
       'release>End',
       'flush>End',
       'log>End',
+      'release-load>End',
     ])
   })
 })
@@ -2288,6 +2294,173 @@ describe('CSharpParser an operation after a mix of &&, || and ?? (DV-53)', () =>
       'order.A && order.B || seven>go:yes',
       'order.A && order.B || seven>End:no',
       'go>End',
+    ])
+  })
+})
+
+describe('CSharpParser a catch-only try draws its finally once, and a finally that ends the run (DV-60, round 3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpFinallyOnce.cs'))
+  const flow = flowEdges(graph)
+  const tries = graph.nodes.filter((candidate) => candidate.kind === 'try')
+  const node = (label: string) => graph.nodes.find((candidate) => candidate.label === label)!
+
+  it('draws every node of the workflow, each finally block once', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'try(on LoadException)',
+      'on LoadException',
+      'retry',
+      'release',
+      'try(on CheckException)',
+      'on CheckException',
+      'reject',
+      'on TimeoutException',
+      'wait-again',
+      'tidy',
+      'loop: var line in order.Lines',
+      'try(on ScanException)',
+      'on ScanException',
+      'flag',
+      'close',
+      'try(charge)',
+      'charge',
+      'void',
+      'audit',
+      'End',
+    ])
+  })
+
+  it('draws a try node with no catches, the on-error conditions and the catch nodes as its block', () => {
+    assert.deepEqual(tries.map((candidate) => [candidate.catches!.length, candidate.bodyCount, candidate.finallyCount]), [
+      [0, 2, 1],
+      [0, 4, 1],
+      [0, 2, 1],
+      [1, 1, 1],
+    ])
+  })
+
+  it('sends a try block that throws through the finally block to the end of the run', () => {
+    assert.equal(node('on LoadException').elseReturns, true)
+    assert.equal(node('on LoadException').elseThrows, true)
+    assert.ok(flow.edges.includes('release>End'))
+  })
+
+  it('sends a try block that returns, and every catch, through one finally block', () => {
+    assert.equal(node('on TimeoutException').elseReturns, true)
+    assert.equal(node('reject').exits, true)
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'tidy').length, 1)
+    assert.ok(flow.edges.includes('tidy>End'))
+    assert.ok(flow.edges.includes('tidy>loop: var line in order.Lines'))
+  })
+
+  it('sends a try block that continues through the finally block back to the loop', () => {
+    assert.equal(node('on ScanException').elseJump, 'continue')
+    assert.equal(graph.nodes.filter((candidate) => candidate.label === 'close').length, 1)
+    assert.ok(flow.edges.includes('close>loop: var line in order.Lines:next~back'))
+  })
+
+  it('ends the run on every path in a finally block that ends with a return', () => {
+    assert.equal(node('audit').exits, true)
+    assert.deepEqual(flow.edges.filter((edge) => edge.startsWith('audit>')), ['audit>End'])
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>try(on LoadException)',
+      'try(on LoadException)>on LoadException',
+      'on LoadException>retry:yes',
+      'on LoadException>release:no',
+      'retry>release',
+      'release>try(on CheckException)',
+      'try(on CheckException)>on CheckException',
+      'on CheckException>reject:yes',
+      'on CheckException>on TimeoutException:no',
+      'reject>tidy',
+      'on TimeoutException>wait-again:yes',
+      'on TimeoutException>tidy:no',
+      'wait-again>tidy',
+      'tidy>loop: var line in order.Lines',
+      'loop: var line in order.Lines>try(on ScanException)',
+      'loop: var line in order.Lines>try(charge):done',
+      'try(on ScanException)>on ScanException',
+      'on ScanException>flag:yes',
+      'on ScanException>close:no',
+      'flag>close',
+      'close>loop: var line in order.Lines:next~back',
+      'try(charge)>charge',
+      'try(charge)>void:PayException',
+      'charge>audit',
+      'void>audit',
+      'audit>End',
+      'release>End',
+      'tidy>End',
+    ])
+  })
+})
+
+describe('CSharpParser Parallel.For and Parallel.ForAsync are loops over a range (DV-62, round 3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpParallelFor.cs'))
+  const flow = flowEdges(graph)
+  const loops = graph.nodes.filter((candidate) => candidate.kind === 'loop')
+
+  it('draws every node of the workflow, and no loop for a callback with no durable work', () => {
+    assert.deepEqual(flow.nodes, ['Start', 'loop: i in 0..3 x3', 'shard', 'loop: n in 0..order.Count', 'pack', 'End'])
+  })
+
+  it('names the loop after the callback parameter and the range, with the count for literal bounds', () => {
+    assert.deepEqual(loops.map((loop) => [loop.loopHeader, loop.bodyCount, loop.iterations]), [
+      ['i in 0..3', 1, 3],
+      ['n in 0..order.Count', 1, undefined],
+    ])
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>loop: i in 0..3 x3',
+      'loop: i in 0..3 x3>shard',
+      'loop: i in 0..3 x3>loop: n in 0..order.Count:done',
+      'shard>loop: i in 0..3 x3:next~back',
+      'loop: n in 0..order.Count>pack',
+      'loop: n in 0..order.Count>End:done',
+      'pack>loop: n in 0..order.Count:next~back',
+    ])
+  })
+})
+
+describe('CSharpParser a ternary in brackets of an && , || or ?? chain needs both conditions (DV-53, round 3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpTernaryInBrackets.cs'))
+  const flow = flowEdges(graph)
+
+  it('draws every node of the workflow', () => {
+    assert.deepEqual(flow.nodes, [
+      'Start',
+      'order.Ok && order.Express',
+      'fast',
+      'order.Ok && not (order.Express)',
+      'slow',
+      'not (order.Waived) && order.Express',
+      'waive',
+      'order.Code is null && not (order.Express)',
+      'code',
+      'End',
+    ])
+  })
+
+  it('has the edges of the whole workflow', () => {
+    assert.deepEqual(flow.edges, [
+      'Start>order.Ok && order.Express',
+      'order.Ok && order.Express>fast:yes',
+      'order.Ok && order.Express>order.Ok && not (order.Express):no',
+      'fast>order.Ok && not (order.Express)',
+      'order.Ok && not (order.Express)>slow:yes',
+      'order.Ok && not (order.Express)>not (order.Waived) && order.Express:no',
+      'slow>not (order.Waived) && order.Express',
+      'not (order.Waived) && order.Express>waive:yes',
+      'not (order.Waived) && order.Express>order.Code is null && not (order.Express):no',
+      'waive>order.Code is null && not (order.Express)',
+      'order.Code is null && not (order.Express)>code:yes',
+      'order.Code is null && not (order.Express)>End:no',
+      'code>End',
     ])
   })
 })

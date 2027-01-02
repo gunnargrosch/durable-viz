@@ -1237,7 +1237,7 @@ function extractNodes(
           continue
         }
         const head = masked.slice(Math.max(0, k - 200), k).trimEnd()
-        if (/\b(?:for|foreach|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)$/.test(head) || /\bdo$/.test(head) || /\.\s*ForEach(?:Async)?\s*\([^{}]*=>$/.test(head)) return true
+        if (/\b(?:for|foreach|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)$/.test(head) || /\bdo$/.test(head) || /\.\s*For(?:Each)?(?:Async)?\s*\([^{}]*=>$/.test(head)) return true
       }
     }
     return false
@@ -1852,6 +1852,8 @@ function extractNodes(
     trueRange: [number, number]
     /** The text that runs when it doesn't, for `cond ? a : b`. */
     falseRange?: [number, number]
+    /** The condition of the false branch, when it is not just the negation of `condition` (inside an outer conditional). */
+    elseCondition?: string
     /** Where the conditional part starts, and where its statement or brackets end. */
     questionPos: number
     end: number
@@ -1927,8 +1929,20 @@ function extractNodes(
       }
       const pair = pairs.filter((candidate) => candidate.question < at).sort((a, b) => a.question - b.question)[0]
       if (pair && at < endBound) {
+        let condition = conditionText(conditionStart(startBound, pair.question), pair.question).replace(/^return\b\s*/, '')
+        let elseCondition: string | undefined
+        // Inside brackets of an outer conditional (`a && (c ? X : y)`), the operation needs that one too.
+        if (startBound > 0 && (masked[startBound - 1] === '(' || masked[startBound - 1] === '[')) {
+          const outer = findConditional(startBound - 1)
+          if (outer) {
+            const outerSide = outer.falseRange && at >= outer.falseRange[0] ? `not (${outer.condition})` : outer.condition
+            elseCondition = `${outerSide} && not (${condition})`
+            condition = `${outerSide} && ${condition}`
+          }
+        }
         return {
-          condition: conditionText(conditionStart(startBound, pair.question), pair.question).replace(/^return\b\s*/, ''),
+          condition,
+          ...(elseCondition ? { elseCondition } : {}),
           trueRange: [pair.question + 1, pair.colon],
           falseRange: [pair.colon + 1, endBound],
           questionPos: pair.question,
@@ -2042,6 +2056,12 @@ function extractNodes(
         // a catch goes through it before the run ends (DV-60).
         const finallyCount = hasFinally ? { finallyCount: finallyNodes.length } : {}
         const endOf = (clause: Clause): BranchEnd => ({ kind: clause.loopJump?.kind ?? 'exit', throws: clause.throws === true })
+        // A finally that ends with `return` or `throw` overrides the path: its last unit ends the run on every path.
+        const finallyEnd = hasFinally && finallyBody ? branchEnd(masked.slice(finallyBody.start, finallyBody.end), loopScope) : undefined
+        const markFinally = (pathEnd?: BranchEnd) => {
+          const end = finallyEnd ?? pathEnd
+          if (end && hasFinally) markRangeEnd(finallyNodes, end.kind, end.throws)
+        }
         if (statement.tryNodes.length === 0) {
           // A try with no durable work inside has no group to draw. A catch that holds durable work
           // stays an "on error" decision so its operations are not lost. A catch that holds none (a
@@ -2058,25 +2078,30 @@ function extractNodes(
             for (const clause of catches) if (allEnd) { clause.returns = false; clause.loopJump = undefined; clause.throws = false }
             nodes.push(...emitClauseChain(catches))
             nodes.push(...finallyNodes)
-            if (blockEnd) markRangeEnd(finallyNodes, blockEnd.kind, blockEnd.throws)
+            if (finallyEnd) markFinally()
+            else if (blockEnd) markRangeEnd(finallyNodes, blockEnd.kind, blockEnd.throws)
           } else {
-            // The try block and the catch clauses leave differently, and there is no try node to carry `finallyCount`:
-            // each path that ends gets its own copy of the finally block (a limit: it shows once per path).
-            const copy = () => (finallyBody ? nodesInRange(finallyBody.start, finallyBody.end) : [])
-            for (const clause of catches) if (clause.returns) clause.nodes = [...clause.nodes, ...copy()]
-            const chain = [...catches]
-            if (blockEnd) {
-              chain.push({
-                kind: 'else',
-                nodes: copy(),
-                returns: true,
-                ...(blockEnd.throws ? { throws: true } : {}),
-                line: absLine,
-                ...(blockEnd.kind !== 'exit' && loopScope ? { loopJump: { kind: blockEnd.kind, scope: loopScope } } : {}),
-              })
+            // The try block and the catch clauses leave differently. With no try block to group, a try node
+            // (`catches: []`) holds the "on error" conditions and the catch nodes as its block, and the
+            // `no` side of the last one is the try block that ran without error. One finally, drawn once (DV-60).
+            const chain = emitClauseChain(catches)
+            const last = [...chain].reverse().find((node) => node.kind === 'condition')
+            if (last && blockEnd) {
+              if (blockEnd.kind === 'exit') {
+                last.elseReturns = true
+                if (blockEnd.throws) last.elseThrows = true
+              } else last.elseJump = blockEnd.kind
             }
-            nodes.push(...emitClauseChain(chain))
-            nodes.push(...finallyNodes)
+            markFinally()
+            nodes.push({
+              id: nextId('try'),
+              kind: 'try',
+              label: 'try',
+              bodyCount: chain.length,
+              catches: [],
+              ...finallyCount,
+              sourceLine: absLine,
+            }, ...chain, ...finallyNodes)
           }
         } else {
           const caught = statement.catches.length > 0
@@ -2097,6 +2122,7 @@ function extractNodes(
           // the end of the block through its finally block; otherwise its block and finally just follow.
           const leaves = caught || (hasFinally && statement.tryNodes.some((node) => node.exits || node.thenExits || node.elseReturns))
           if (blockEnd && leaves) markRangeEnd(statement.tryNodes, blockEnd.kind, blockEnd.throws)
+          markFinally()
           if (leaves) {
             nodes.push({
               id: nextId('try'),
@@ -2113,7 +2139,8 @@ function extractNodes(
           } else {
             // The block runs on into the finally block: an end at the very end of the block ends the run after it.
             const flat = [...statement.tryNodes, ...finallyNodes]
-            if (blockEnd) markRangeEnd(flat, blockEnd.kind, blockEnd.throws)
+            if (finallyEnd) markFinally()
+            else if (blockEnd) markRangeEnd(flat, blockEnd.kind, blockEnd.throws)
             nodes.push(...flat)
           }
         }
@@ -2200,7 +2227,7 @@ function extractNodes(
     }
 
     // items.ForEach(item => ...): a loop over the items, drawn like a foreach (DV-62)
-    const forEach = insideConsumed ? undefined : /\.\s*ForEach(?:Async)?\s*(?:<[^()]*>)?\s*\(/.exec(maskedLines[i])
+    const forEach = insideConsumed ? undefined : /\.\s*(ForEach|For)(?:Async)?\s*(?:<[^()]*>)?\s*\(/.exec(maskedLines[i])
     if (forEach) {
       const open = lineStarts[i] + forEach.index + forEach[0].length - 1
       const close = findCloseParen(masked, open)
@@ -2208,22 +2235,31 @@ function extractNodes(
       // `Parallel.ForEach(items, item => ...)` and `Parallel.ForEachAsync(items, options, async (item, ct) => ...)`:
       // the items are the first argument, the callback the last one.
       const parallel = /^(?:System\.Threading\.Tasks\.)?Parallel$/.test(receiver)
+      // `Parallel.For(0, n, i => ...)` and `Parallel.ForAsync(0, n, async (i, token) => ...)` count from the first
+      // argument up to the second, and are drawn as a loop over that range (DV-62). `For` on anything else is no loop.
+      const counted = forEach[1] === 'For'
       const callArguments = close === -1 ? [] : parseCallArguments(body, masked, open, close)
-      const lambdaArg = (parallel ? callArguments.slice(1) : callArguments).filter((arg) => arg.value.includes('=>')).pop()
-      const source = parallel ? callArguments[0]?.value.replace(/\s+/g, ' ').trim() : receiver
+      const skipped = counted ? 2 : 1
+      const lambdaArg = (parallel ? callArguments.slice(skipped) : callArguments).filter((arg) => arg.value.includes('=>')).pop()
+      const argumentText = (index: number) => callArguments[index]?.value.replace(/\s+/g, ' ').trim() ?? ''
+      const source = counted ? `${argumentText(0)}..${argumentText(1)}` : parallel ? argumentText(0) : receiver
       const lambda = lambdaArg ? parseLambda(masked.slice(lambdaArg.start, lambdaArg.start + lambdaArg.value.length), lambdaArg.start) : undefined
-      if (lambda) {
+      if (lambda && (parallel || !counted) && (!counted || callArguments.length >= 3)) {
         // A return ends one pass of the loop, as a continue does.
         const scope: CSharpScope = { endsPass: true }
         const bodyNodes = extractNodes(body.slice(lambda.bodyStart, lambda.bodyEnd), contextNames, source, lineOfOffset(lambda.bodyStart), resolving, makeOuter(lambda.bodyStart), scope)
         if (bodyNodes.length > 0) {
-          const header = `${lambda.contextName ?? 'item'} in ${source}`
+          const header = `${lambda.contextName ?? (counted ? 'i' : 'item')} in ${source}`
+          const from = /^\d+$/.test(argumentText(0)) ? Number(argumentText(0)) : undefined
+          const to = /^\d+$/.test(argumentText(1)) ? Number(argumentText(1)) : undefined
+          const iterations = counted && from !== undefined && to !== undefined && to > from ? to - from : undefined
           const loopNode: WorkflowNode = {
             id: nextId('loop'),
             kind: 'loop',
-            label: loopLabel(header),
+            label: loopLabel(header, iterations),
             loopHeader: header,
             bodyCount: bodyNodes.length,
+            ...(iterations !== undefined ? { iterations } : {}),
             sourceLine: absLine,
           }
           scope.loop = loopNode
@@ -2261,7 +2297,7 @@ function extractNodes(
           consumedSpans.push({ start: conditional.questionPos, end: conditional.end })
           nodes.push(...emitClauseChain([
             { kind: 'if', condition: conditional.condition, nodes: trueNodes, returns: false, line },
-            ...(conditional.falseRange ? [{ kind: 'else' as const, nodes: falseNodes, returns: false, line }] : []),
+            ...(conditional.falseRange ? [{ kind: 'else' as const, nodes: falseNodes, returns: false, line, ...(conditional.elseCondition ? { condition: conditional.elseCondition } : {}) }] : []),
           ]))
           continue
         }
