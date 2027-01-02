@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { detectJavaOtel } from '../otel.js'
@@ -93,6 +93,22 @@ function skipLiteral(text: string, index: number): number {
     cursor += text[cursor] === '\\' ? 2 : 1
   }
   return Math.min(cursor + 1, text.length)
+}
+
+/** `text` with the inside of every string, text block and char literal blanked, keeping every offset. */
+function maskLiterals(text: string): string {
+  let out = ''
+  let cursor = 0
+  while (cursor < text.length) {
+    const end = skipLiteral(text, cursor)
+    if (end === cursor) {
+      out += text[cursor++]
+    } else {
+      out += text.slice(cursor, end).replace(/[^\n]/g, ' ')
+      cursor = end
+    }
+  }
+  return out
 }
 
 /**
@@ -1032,6 +1048,8 @@ function extractNodes(
   // later allOf / anyOf can take them out of the sequence and into its branches.
   const futureVars = new Map<string, WorkflowNode>()
   const mappedVars = new Map<string, { statementStart: number; nodes: WorkflowNode[] }>()
+  /** Futures assigned to a variable, in source order: where the call starts and where its arguments end. */
+  const futureStarts: { name: string; node: WorkflowNode; offset: number; end: number }[] = []
   const STREAM_MAP = /\.(?:map|mapToObj)\s*\(/
   const MAP_LAMBDA_END = /(\w+)\s*=\s*[^=;]*?\.(?:map|mapToObj)\s*\(\s*(?:\([^()]*\)|\w+)\s*->\s*(?:\{\s*(?:return\s+)?)?$/
 
@@ -1079,6 +1097,7 @@ function extractNodes(
     const direct = /(\w+)\s*=\s*$/.exec(before)
     if (direct && call && /^\s*;/.test(body.slice(call.closeIdx + 1, call.closeIdx + 40))) {
       futureVars.set(direct[1], node)
+      futureStarts.push({ name: direct[1], node, offset: matchOffset, end: call.closeIdx + 1 })
       return
     }
     const mapped = MAP_LAMBDA_END.exec(before)
@@ -1086,6 +1105,64 @@ function extractNodes(
       const existing = mappedVars.get(mapped[1])
       if (existing && existing.statementStart === statementStart) existing.nodes.push(node)
       else mappedVars.set(mapped[1], { statementStart, nodes: [node] })
+    }
+  }
+
+  /**
+   * DV-3: an `*Async` call starts its operation at the call, and `.get()` only waits for it. Two or
+   * more futures started before the first `.get()` of any of them run at the same time, so they are
+   * drawn like a combinator's branches, at the position of the first start. A start counts when
+   * `.get()` is the first use of its variable and sits at the top of this block, not in a branch,
+   * a loop, a try or a lambda. Operations between the starts and the awaits stay in the sequence
+   * after the group.
+   */
+  const groupStartedTogether = (): void => {
+    if (futureStarts.length < 2) return
+    const mask = maskLiterals(body)
+    const depth = new Int32Array(mask.length + 1)
+    for (let k = 0; k < mask.length; k++) {
+      depth[k + 1] = depth[k] + (mask[k] === '{' ? 1 : mask[k] === '}' ? -1 : 0)
+    }
+    const eligible: { node: WorkflowNode; offset: number; awaitAt: number }[] = []
+    for (const start of futureStarts) {
+      // A combinator already took it, or it sits in another block's sequence.
+      if (!nodes.includes(start.node) || depth[start.offset] !== 0) continue
+      const reassigned = futureStarts.find((other) => other.name === start.name && other.offset > start.offset)
+      const limit = reassigned ? reassigned.offset : mask.length
+      const use = new RegExp(`(?<![\\w$.])${start.name}(?![\\w$])(\\s*\\.\\s*get\\s*\\()?`, 'g')
+      use.lastIndex = start.end
+      const first = use.exec(mask)
+      if (!first || first.index >= limit || !first[1] || depth[first.index] !== 0) continue
+      // An expression lambda (`x -> a.get()`) waits when it runs, not here.
+      const statementStart = Math.max(mask.lastIndexOf(';', first.index), mask.lastIndexOf('{', first.index), mask.lastIndexOf('}', first.index))
+      if (mask.slice(statementStart + 1, first.index).includes('->')) continue
+      eligible.push({ node: start.node, offset: start.offset, awaitAt: first.index })
+    }
+    eligible.sort((a, b) => a.offset - b.offset)
+
+    for (let from = 0; from < eligible.length; ) {
+      const group = [eligible[from]]
+      let firstAwait = eligible[from].awaitAt
+      for (let next = from + 1; next < eligible.length && eligible[next].offset < firstAwait && !controlBetween(nodes, group[group.length - 1].node, eligible[next].node); next++) {
+        group.push(eligible[next])
+        firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+      }
+      from += group.length
+      if (group.length < 2) continue
+
+      const members = group.map((entry) => entry.node)
+      const at = nodes.indexOf(members[0])
+      const together: WorkflowNode = {
+        id: nextId('pall'),
+        kind: 'promiseAll',
+        label: 'started together',
+        noOperation: true,
+        startedTogether: true,
+        sourceLine: members[0].sourceLine,
+        branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+      }
+      for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+      nodes.splice(at, 0, together)
     }
   }
 
@@ -1472,6 +1549,7 @@ function extractNodes(
     }
   }
 
+  groupStartedTogether()
   return nodes
 }
 

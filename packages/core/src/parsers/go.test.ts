@@ -1122,3 +1122,12 @@ describe('GoParser operations started together (DV-3)', () => {
     assert.deepEqual(top(graph), ['Start', 'loop: range order.IDs', 'each', 'End'])
   })
 })
+
+describe('GoParser a guard between operations started together (DV-3)', () => {
+  it('starts a new group after a condition, since the operations after it may not run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'go_started_guard.go'))
+    const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
+    assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
+    assert.equal(graph.nodes[2].kind, 'condition')
+  })
+})

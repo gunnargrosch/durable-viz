@@ -12,14 +12,14 @@
  *   ctx.run_in_child_context(body).name("child").virtual_context().await?
  *
  * Combinators are detected too: join_all, try_join_all, select_ok, race, and
- * `tokio::join!` over spawned handles. Each gets one branch per operation it
+ * `tokio::join!` and `tokio::try_join!` over spawned handles. Each gets one branch per operation it
  * waits on, taken from an array or `vec![...]` (inline or in a variable) or
  * from a `.map(...)` over items (one dynamic branch).
  */
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { COMBINATOR_KINDS, applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
 import { basename } from 'node:path'
@@ -1354,8 +1354,9 @@ function extractNodes(
     // as one unit, so the name and config come from this call and no other.
     const call = findCall(i)
 
-    // tokio::join!(a, b) over spawned handles: a combinator that records no operation.
-    const join = /(?<![\w])(?:\w+::)*join!\s*\(/.exec(lines[i])
+    // tokio::join!(a, b) and tokio::try_join!(a, b) over spawned handles: a combinator that records
+    // no operation. try_join! returns at the first error (DV-39).
+    const join = /(?<![\w])(?:\w+::)*(try_)?join!\s*\(/.exec(lines[i])
     if (join && !isConsumed(lineStarts[i] + join.index) && (!call || lineStarts[i] + join.index < call.dotIndex)) {
       const open = lineStarts[i] + join.index + join[0].length - 1
       const close = matchingClose(body, open)
@@ -1373,7 +1374,7 @@ function extractNodes(
           const joined: WorkflowNode = {
             id: nextId('all'),
             kind: 'promiseAll',
-            label: 'join!',
+            label: join[1] ? 'try_join!' : 'join!',
             branches,
             noOperation: true,
             sourceLine: lineAt(open),
@@ -1563,7 +1564,7 @@ function extractNodes(
     const groups: typeof handles[] = []
     let current: typeof handles = []
     for (const handle of handles) {
-      if (current.length > 0 && current.some((member) => member.awaitAt < handle.start)) {
+      if (current.length > 0 && (current.some((member) => member.awaitAt < handle.start) || controlBetween(nodes, current[current.length - 1].node, handle.node))) {
         groups.push(current)
         current = []
       }

@@ -1337,3 +1337,141 @@ describe('CSharpParser try blocks (DV-38)', () => {
     assert.equal(graph.nodes.find((node) => node.label === 'escalate')?.exits, undefined)
   })
 })
+
+describe('CSharpParser operations started together (DV-3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'CSharpStartedTogether.cs'))
+  const groups = graph.nodes.filter((node) => node.startedTogether)
+  const members = (node: WorkflowNode) => node.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((n) => n.label) }))
+
+  it('puts a group where its first operation started and the rest in sequence after it', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start',
+      'started together', 'ship',
+      'started together', 'slow', 'prepare',
+      'quote-c', 'Task.WhenAll',
+      'started together', 'audit',
+      'started together', 'three',
+      'merge',
+      'audit-trail', 'notify', 'ping', 'pong',
+      'End',
+    ])
+    assert.equal(groups.length, 4)
+    for (const node of groups) {
+      assert.equal(node.kind, 'promiseAll')
+      assert.equal(node.noOperation, true)
+      assert.equal(node.label, 'started together')
+    }
+    assert.deepEqual(groups.map((node) => node.sourceLine), [17, 28, 48, 55])
+  })
+
+  it('draws two child contexts started and awaited one at a time as one fan-out', () => {
+    assert.deepEqual(members(groups[0]), [
+      { name: 'payment', dynamic: false, nodes: ['payment'] },
+      { name: 'inventory', dynamic: false, nodes: ['inventory'] },
+    ])
+    assert.deepEqual(groups[0].branches!.map((branch) => branch.nodes[0].kind), ['runInChildContext', 'runInChildContext'])
+    assert.deepEqual(groups[0].branches![0].nodes[0].children!.map((child) => child.label), ['charge-card'])
+  })
+
+  it('draws a step, a wait and an invoke together, in the order they started', () => {
+    assert.deepEqual(members(groups[1]), [
+      { name: 'score', dynamic: false, nodes: ['score'] },
+      { name: 'cool-down', dynamic: false, nodes: ['cool-down'] },
+      { name: 'fraud-check', dynamic: false, nodes: ['fraud-check'] },
+    ])
+    assert.deepEqual(groups[1].branches!.map((branch) => branch.nodes[0].kind), ['step', 'wait', 'invoke'])
+    assert.equal(groups[1].branches![2].nodes[0].target, 'fraud-check')
+  })
+
+  it('keeps one operation started early and awaited late as a plain node', () => {
+    const slow = graph.nodes.find((node) => node.label === 'slow')!
+    assert.equal(slow.kind, 'step')
+    assert.equal(graph.nodes.some((node) => node.branches?.some((branch) => branch.name === 'slow')), false)
+  })
+
+  it('leaves operations passed to a combinator to the combinator', () => {
+    const combinator = graph.nodes.find((node) => node.label === 'Task.WhenAll')!
+    assert.deepEqual(combinator.branches!.map((branch) => branch.name), ['quote-a', 'quote-b'])
+    assert.equal(combinator.startedTogether, undefined)
+    assert.equal(graph.nodes.filter((node) => node.label.startsWith('quote-')).length, 1)
+  })
+
+  it('draws an operation between the starts and the awaits after the group', () => {
+    assert.deepEqual(members(groups[2]), [
+      { name: 'pack', dynamic: false, nodes: ['pack'] },
+      { name: 'label', dynamic: false, nodes: ['label'] },
+    ])
+    assert.equal(graph.nodes[graph.nodes.indexOf(groups[2]) + 1].label, 'audit')
+  })
+
+  it('closes a group at the first await among the starts and leaves a later start plain', () => {
+    assert.deepEqual(members(groups[3]), [
+      { name: 'one', dynamic: false, nodes: ['one'] },
+      { name: 'two', dynamic: false, nodes: ['two'] },
+    ])
+  })
+
+  it('draws a group inside a child context', () => {
+    const child = graph.nodes.find((node) => node.label === 'merge')!
+    assert.deepEqual(child.children!.map((node) => node.label), ['started together'])
+    assert.equal(child.children![0].startedTogether, true)
+    assert.deepEqual(members(child.children![0]), [
+      { name: 'left', dynamic: false, nodes: ['left'] },
+      { name: 'right', dynamic: false, nodes: ['right'] },
+    ])
+  })
+
+  it('leaves operations awaited in a branch or never awaited as they are', () => {
+    for (const label of ['audit-trail', 'notify', 'ping', 'pong']) {
+      assert.equal(graph.nodes.find((node) => node.label === label)?.kind, 'step')
+    }
+  })
+
+  it('has the edges of every group', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> payment',
+      'payment -> ship',
+      'started together -> inventory',
+      'inventory -> ship',
+      'ship -> started together',
+      'started together -> score',
+      'score -> slow',
+      'started together -> cool-down',
+      'cool-down -> slow',
+      'started together -> fraud-check',
+      'fraud-check -> slow',
+      'slow -> prepare',
+      'prepare -> quote-c',
+      'quote-c -> Task.WhenAll',
+      'Task.WhenAll -> quote-a',
+      'quote-a -> started together',
+      'Task.WhenAll -> quote-b',
+      'quote-b -> started together',
+      'started together -> pack',
+      'pack -> audit',
+      'started together -> label',
+      'label -> audit',
+      'audit -> started together',
+      'started together -> one',
+      'one -> three',
+      'started together -> two',
+      'two -> three',
+      'three -> merge',
+      'merge -> audit-trail',
+      'audit-trail -> notify',
+      'notify -> ping',
+      'ping -> pong',
+      'pong -> End',
+    ])
+  })
+})
+
+describe('CSharpParser a guard between operations started together (DV-3)', () => {
+  it('starts a new group after a condition, since the operations after it may not run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'CSharpStartedGuard.cs'))
+    const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
+    assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
+    assert.equal(graph.nodes[2].kind, 'condition')
+  })
+})

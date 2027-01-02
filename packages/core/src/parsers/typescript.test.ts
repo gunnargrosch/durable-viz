@@ -1507,3 +1507,194 @@ ${body}
     })
   })
 })
+
+describe('TypeScriptParser operations started together (DV-3)', () => {
+  const parseEntry = (entry: string) => {
+    const source = readFileSync(resolve(fixturesDir, 'typescript_started_together.ts'), 'utf-8')
+      .replace('withDurableExecution(twoChildren)', `withDurableExecution(${entry})`)
+    const dir = mkdtempSync(resolve(tmpdir(), 'dv-together-'))
+    const file = resolve(dir, 'typescript_started_together.ts')
+    writeFileSync(file, source)
+    try {
+      return parser.parseFile(file)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  type Graph = ReturnType<typeof parseEntry>
+  const top = (graph: Graph) => graph.nodes.map((node) => node.label)
+  const group = (node: WorkflowNode[]) => node.find((n) => n.startedTogether)!
+  const members = (node: WorkflowNode) =>
+    node.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((n) => n.label) }))
+  const edgeLines = (graph: Graph) => {
+    const labels = new Map<string, string>()
+    const walk = (node: WorkflowNode) => {
+      labels.set(node.id, node.label)
+      for (const branch of node.branches ?? []) branch.nodes.forEach(walk)
+      node.children?.forEach(walk)
+    }
+    graph.nodes.forEach(walk)
+    return graph.edges.map((edge) => `${labels.get(edge.from)} -> ${labels.get(edge.to)}${edge.label ? ` [${edge.label}]` : ''}`)
+  }
+
+  it('draws two child contexts started and then awaited one at a time as one fan-out', () => {
+    const graph = parseEntry('twoChildren')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'ship', 'End'])
+    const node = group(graph.nodes)
+    assert.equal(node.kind, 'promiseAll')
+    assert.equal(node.noOperation, true)
+    assert.equal(node.label, 'started together')
+    assert.equal(node.sourceLine, 7)
+    assert.deepEqual(members(node), [
+      { name: 'payment', dynamic: false, nodes: ['payment'] },
+      { name: 'inventory', dynamic: false, nodes: ['inventory'] },
+    ])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['runInChildContext', 'runInChildContext'])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].children?.map((n) => n.label)), [['charge-card'], ['reserve-stock']])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> payment',
+      'payment -> ship',
+      'started together -> inventory',
+      'inventory -> ship',
+      'ship -> End',
+    ])
+  })
+
+  it('draws a step, a wait and an invoke together, awaited in another order', () => {
+    const graph = parseEntry('mixedKinds')
+    assert.deepEqual(top(graph), ['Start', 'validate', 'started together', 'End'])
+    const node = group(graph.nodes)
+    assert.deepEqual(members(node), [
+      { name: 'charge', dynamic: false, nodes: ['charge'] },
+      { name: 'wait: cool-down', dynamic: false, nodes: ['wait: cool-down'] },
+      { name: 'score', dynamic: false, nodes: ['score'] },
+    ])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['step', 'wait', 'invoke'])
+    assert.equal(node.branches![2].nodes[0].target, 'arn:aws:lambda:us-east-1:123456789012:function:scorer')
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> validate',
+      'validate -> started together',
+      'started together -> charge',
+      'charge -> End',
+      'started together -> wait: cool-down',
+      'wait: cool-down -> End',
+      'started together -> score',
+      'score -> End',
+    ])
+  })
+
+  it('leaves one operation started early and awaited late as a plain node', () => {
+    const graph = parseEntry('startedAlone')
+    assert.deepEqual(top(graph), ['Start', 'audit', 'prepare', 'finish', 'End'])
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(edgeLines(graph), ['Start -> audit', 'audit -> prepare', 'prepare -> finish', 'finish -> End'])
+  })
+
+  it('lets a combinator keep the operations it waits on and draws no second group', () => {
+    const graph = parseEntry('withCombinator')
+    assert.deepEqual(top(graph), ['Start', 'third', 'promise.all', 'End'])
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(graph.nodes[2].branches!.map((branch) => branch.name), ['first', 'second'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> third',
+      'third -> promise.all',
+      'promise.all -> first',
+      'first -> End',
+      'promise.all -> second',
+      'second -> End',
+    ])
+    const only = parseEntry('combinatorOnly')
+    assert.deepEqual(top(only), ['Start', 'Promise.all', 'End'])
+    assert.equal(only.nodes.some((node) => node.startedTogether), false)
+  })
+
+  it('draws an operation between the starts and the awaits after the group', () => {
+    const graph = parseEntry('operationInBetween')
+    assert.deepEqual(top(graph), ['Start', 'started together', 'between', 'End'])
+    assert.deepEqual(members(group(graph.nodes)), [
+      { name: 'left', dynamic: false, nodes: ['left'] },
+      { name: 'right', dynamic: false, nodes: ['right'] },
+    ])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> left',
+      'left -> between',
+      'started together -> right',
+      'right -> between',
+      'between -> End',
+    ])
+  })
+
+  it('draws a group inside a child context and inside a parallel branch', () => {
+    const graph = parseEntry('insideChild')
+    assert.deepEqual(top(graph), ['Start', 'outer', 'fan', 'End'])
+    const outer = graph.nodes[1]
+    assert.deepEqual(outer.children!.map((n) => n.label), ['started together'])
+    assert.deepEqual(members(outer.children![0]), [
+      { name: 'inner-a', dynamic: false, nodes: ['inner-a'] },
+      { name: 'inner-b', dynamic: false, nodes: ['inner-b'] },
+    ])
+    const fan = graph.nodes[2]
+    assert.deepEqual(fan.branches![0].nodes.map((n) => n.label), ['started together'])
+    assert.deepEqual(members(fan.branches![0].nodes[0]), [
+      { name: 'branch-c', dynamic: false, nodes: ['branch-c'] },
+      { name: 'branch-d', dynamic: false, nodes: ['branch-d'] },
+    ])
+    assert.deepEqual(fan.branches![1].nodes.map((n) => n.label), ['branch-e'])
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> outer',
+      'outer -> fan',
+      'fan -> started together',
+      'started together -> branch-c',
+      'branch-c -> End',
+      'started together -> branch-d',
+      'branch-d -> End',
+      'fan -> branch-e',
+      'branch-e -> End',
+    ])
+  })
+
+  it('leaves operations never awaited, or awaited in a branch, a callback or a loop, in sequence', () => {
+    const graph = parseEntry('notGrouped')
+    assert.deepEqual(top(graph), ['Start', 'never-awaited', 'awaited-in-if', 'awaited-in-callback', 'awaited-in-loop', 'End'])
+    assert.equal(graph.nodes.some((node) => node.startedTogether), false)
+  })
+
+  it('leaves operations started in a loop into a list, and a helper call, as they are', () => {
+    const list = parseEntry('inLoopIntoList')
+    assert.equal(list.nodes.some((node) => node.startedTogether), false)
+    assert.deepEqual(top(list).slice(-2), ['one', 'End'])
+    const helper = parseEntry('helperStart')
+    assert.deepEqual(top(helper), ['Start', 'from-helper', 'direct-b', 'End'])
+  })
+
+  it('draws a group inside a loop body and inside a try block', () => {
+    const loop = parseEntry('groupInLoop')
+    assert.deepEqual(top(loop), ['Start', 'loop: const id of event.ids', 'started together', 'End'])
+    assert.deepEqual(members(group(loop.nodes)).map((m) => m.name), ['load-a', 'load-b'])
+
+    const tried = parseEntry('groupInTry')
+    assert.deepEqual(top(tried), ['Start', 'try', 'started together', 'recover', 'End'])
+    assert.equal(tried.nodes[1].bodyCount, 1)
+    assert.deepEqual(edgeLines(tried), [
+      'Start -> try',
+      'try -> started together',
+      'try -> recover [error]',
+      'started together -> try-a',
+      'try-a -> End',
+      'started together -> try-b',
+      'try-b -> End',
+      'recover -> End',
+    ])
+  })
+})
+
+describe('TypeScriptParser a guard between operations started together (DV-3)', () => {
+  it('starts a new group after a condition, since the operations after it may not run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'typescript_started_guard.ts'))
+    const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
+    assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
+    assert.equal(graph.nodes[2].kind, 'condition')
+  })
+})

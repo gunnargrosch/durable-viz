@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEdges, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './graph.js'
+import { buildEdges, controlBetween, keepFirstUse, loopLabel, normalizeStepSemantics, type NodeKind, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './graph.js'
 import { renderMermaid } from './renderers/mermaid.js'
 
 function makeNode(id: string, kind: NodeKind = 'step', extra: Partial<WorkflowNode> = {}): WorkflowNode {
@@ -298,5 +298,17 @@ describe('buildEdges with try blocks (DV-38)', () => {
   it('should carry a nested try past the outer catch', () => {
     const nodes = [start, tryNode('outer', 3, [{ label: 'error', count: 1 }]), tryNode('inner', 1, [{ label: 'TimeoutError', count: 1 }]), makeNode('a'), makeNode('ic'), makeNode('oc'), makeNode('after'), end]
     assert.deepEqual(sorted(nodes), ['a>after', 'after>end', 'ic>after', 'inner>a', 'inner>ic:TimeoutError', 'oc>after', 'outer>inner', 'outer>oc:error', 'start>outer'].sort())
+  })
+})
+
+describe('controlBetween (DV-3)', () => {
+  it('finds a condition, loop or try between two operations, in either order', () => {
+    const a = makeNode('a'), b = makeNode('b'), c = makeNode('c')
+    const guard = makeNode('guard', 'condition', { thenExits: true })
+    assert.equal(controlBetween([a, guard, b, c], a, b), true)
+    assert.equal(controlBetween([a, guard, b, c], c, a), true)
+    assert.equal(controlBetween([a, guard, b, c], b, c), false)
+    assert.equal(controlBetween([a, makeNode('loop', 'loop', { bodyCount: 1 }), b], a, b), true)
+    assert.equal(controlBetween([a, b], a, c), false)
   })
 })

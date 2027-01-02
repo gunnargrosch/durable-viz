@@ -27,7 +27,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import { parseCStyleLoopHead, cStyleLoopIterations, doWhileCondition } from './c-style-loops.js'
 import { lastContentLine } from '../source-lines.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -1510,6 +1510,19 @@ function extractNodes(
     }
   }
 
+  // Durable calls held in a variable at the top of this block and not awaited where they start.
+  const taskStarts: TaskStart[] = []
+  const startedTaskName = (callStart: number, openIdx: number): { name: string; end: number } | undefined => {
+    if (braceDepthAt(callStart) !== 0) return undefined
+    const closeIdx = findCloseParen(masked, openIdx)
+    if (closeIdx === -1 || masked[skipSpace(closeIdx + 1)] !== ';') return undefined
+    const boundary = Math.max(masked.lastIndexOf(';', callStart), masked.lastIndexOf('{', callStart), masked.lastIndexOf('}', callStart))
+    const assigned = masked.slice(boundary + 1, callStart).trim()
+      .match(/^(?:(?:[\w.?[\]]+(?:<[^;=()]*>)?)\s+)?(\w+)\s*=$/)
+    if (!assigned || ['return', 'await', 'throw', 'yield'].includes(assigned[1])) return undefined
+    return { name: assigned[1], end: skipSpace(closeIdx + 1) + 1 }
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     const absLine = baseLineOffset + i
@@ -1658,12 +1671,82 @@ function extractNodes(
           ]))
           continue
         }
-        nodes.push(buildPrimitive(event.method!, event.start, event.open))
+        const node = buildPrimitive(event.method!, event.start, event.open)
+        nodes.push(node)
+        const started = startedTaskName(event.start, event.open)
+        if (started) taskStarts.push({ name: started.name, node, offset: event.start, end: started.end })
       }
     }
   }
 
+  groupStartedTogether(nodes, taskStarts, masked)
   return nodes
+}
+
+/** A durable call held in a variable: `offset` is where its call starts in the block, `end` where its statement ends. */
+interface TaskStart {
+  name: string
+  node: WorkflowNode
+  offset: number
+  end: number
+}
+
+/**
+ * DV-3: a durable call starts when it is called, so operations started one after another and
+ * awaited only afterwards run at the same time. They are drawn like the branches of a
+ * combinator. A start is `var t = ctx.StepAsync(...);` at the top of this block, and it counts
+ * when `await t` is the first use of `t` and also sits at the top of this block. Two or more
+ * starts before the first await of any of them make a group, which takes the place of the first
+ * start. Operations between the starts and the awaits stay in the sequence after it.
+ */
+function groupStartedTogether(nodes: WorkflowNode[], starts: TaskStart[], mask: string): void {
+  if (starts.length < 2) return
+  const depth = new Int32Array(mask.length + 1)
+  for (let i = 0; i < mask.length; i++) {
+    depth[i + 1] = depth[i] + (mask[i] === '{' ? 1 : mask[i] === '}' ? -1 : 0)
+  }
+
+  const eligible: Array<{ start: TaskStart; awaitAt: number }> = []
+  for (const start of starts) {
+    // A combinator already took it, or it sits in another block's sequence.
+    if (!nodes.includes(start.node)) continue
+    const reassigned = starts.find((other) => other.name === start.name && other.offset > start.offset)
+    const limit = reassigned ? reassigned.offset : mask.length
+    const use = new RegExp(`(?<![\\w.])${escapeRegExp(start.name)}\\b`, 'g')
+    use.lastIndex = start.end
+    const first = use.exec(mask)
+    // The first use must be `await t`, at the top of this block.
+    if (!first || first.index >= limit || depth[first.index] !== 0) continue
+    const awaitWord = /\bawait\s+$/.exec(mask.slice(Math.max(0, first.index - 20), first.index))
+    if (!awaitWord) continue
+    eligible.push({ start, awaitAt: first.index - awaitWord[0].length })
+  }
+  eligible.sort((a, b) => a.start.offset - b.start.offset)
+
+  for (let from = 0; from < eligible.length; ) {
+    const group = [eligible[from]]
+    let firstAwait = eligible[from].awaitAt
+    for (let next = from + 1; next < eligible.length && eligible[next].start.offset < firstAwait && !controlBetween(nodes, group[group.length - 1].start.node, eligible[next].start.node); next++) {
+      group.push(eligible[next])
+      firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+    }
+    from += group.length
+    if (group.length < 2) continue
+
+    const members = group.map((entry) => entry.start.node)
+    const at = nodes.indexOf(members[0])
+    const together: WorkflowNode = {
+      id: nextId('combinator'),
+      kind: 'promiseAll',
+      label: 'started together',
+      noOperation: true,
+      startedTogether: true,
+      sourceLine: members[0].sourceLine,
+      branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+    }
+    for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+    nodes.splice(at, 0, together)
+  }
 }
 
 /**

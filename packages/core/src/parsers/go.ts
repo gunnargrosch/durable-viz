@@ -26,7 +26,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph } from '../graph.js'
-import { applyHandlerDefaults, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { lastContentLine } from '../source-lines.js'
 import { applyFlowPatches, markLoopJump, type LoopScope } from './flow-patches.js'
@@ -1769,7 +1769,7 @@ function groupStartedTogether(nodes: WorkflowNode[], starts: FutureStart[], mask
   for (let from = 0; from < eligible.length; ) {
     const group = [eligible[from]]
     let firstAwait = eligible[from].awaitAt
-    for (let next = from + 1; next < eligible.length && eligible[next].start.offset < firstAwait; next++) {
+    for (let next = from + 1; next < eligible.length && eligible[next].start.offset < firstAwait && !controlBetween(nodes, group[group.length - 1].start.node, eligible[next].start.node); next++) {
       group.push(eligible[next])
       firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
     }

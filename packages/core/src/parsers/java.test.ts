@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { JavaParser } from './java.js'
 import { buildEdges } from '../graph.js'
+import type { WorkflowNode } from '../graph.js'
 
 const parser = new JavaParser()
 const examplesDir = resolve(import.meta.dirname, '../../../..', 'examples')
@@ -717,7 +718,12 @@ describe('JavaParser published samples (aws-samples/serverless-patterns)', () =>
 
   it('draws the operations of the helper methods a child context calls (DV-4)', () => {
     const graph = parser.parseFile(resolve(published, 'suborchestration/OrderFulfillmentHandler.java'))
-    const children = graph.nodes.filter((n) => n.kind === 'runInChildContext')
+    // The first two are started together (DV-3), so they are the branches of one node.
+    const together = graph.nodes.find((n) => n.startedTogether)!
+    const children = [
+      ...together.branches!.flatMap((branch) => branch.nodes),
+      ...graph.nodes.filter((n) => n.kind === 'runInChildContext'),
+    ]
     assert.deepEqual(children.map((n) => n.label), [
       'payment-workflow', 'inventory-workflow', 'shipping-workflow', 'notification-workflow',
     ])
@@ -1129,5 +1135,148 @@ describe('JavaParser try blocks (DV-38)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('JavaParser operations started together (DV-3)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'JavaStartedTogether.java'))
+  const groups = graph.nodes.filter((node) => node.startedTogether)
+  const members = (node: WorkflowNode) =>
+    node.branches!.map((branch) => ({ name: branch.name, dynamic: branch.dynamic, nodes: branch.nodes.map((n) => n.label) }))
+
+  it('draws the whole handler in order, with a group where operations were started together', () => {
+    assert.deepEqual(graph.nodes.map((node) => node.label), [
+      'Start', 'started together', 'ship',
+      'started together', 'slow', 'prepare', 'extra', 'allOf',
+      'started together', 'between',
+      'inner', 'loop: var line : order.getLines()', 'started together',
+      'audit', 'notify', 'fire', 'forget', 'End',
+    ])
+    assert.equal(groups.length, 4)
+  })
+
+  it('draws two child contexts started and then awaited one at a time as one fan-out', () => {
+    const node = groups[0]
+    assert.equal(node.kind, 'promiseAll')
+    assert.equal(node.noOperation, true)
+    assert.equal(node.label, 'started together')
+    assert.equal(node.sourceLine, 12)
+    assert.deepEqual(members(node), [
+      { name: 'payment', dynamic: false, nodes: ['payment'] },
+      { name: 'inventory', dynamic: false, nodes: ['inventory'] },
+    ])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['runInChildContext', 'runInChildContext'])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].children!.map((n) => n.label)), [['authorize'], ['reserve']])
+  })
+
+  it('draws a step, a wait, an invoke and a callback together, awaited in another order', () => {
+    const node = groups[1]
+    assert.equal(node.sourceLine, 19)
+    assert.deepEqual(members(node), [
+      { name: 'charge', dynamic: false, nodes: ['charge'] },
+      { name: 'cool-down', dynamic: false, nodes: ['cool-down'] },
+      { name: 'score', dynamic: false, nodes: ['score'] },
+      { name: 'approval', dynamic: false, nodes: ['approval'] },
+    ])
+    assert.deepEqual(node.branches!.map((branch) => branch.nodes[0].kind), ['step', 'wait', 'invoke', 'createCallback'])
+    assert.equal(node.branches![2].nodes[0].target, 'scorer')
+  })
+
+  it('keeps one operation started early and awaited late as a plain node', () => {
+    const slow = graph.nodes.find((node) => node.label === 'slow')!
+    assert.equal(slow.kind, 'step')
+    assert.equal(groups.some((node) => node.branches!.some((branch) => branch.name === 'slow')), false)
+  })
+
+  it('draws futures passed to allOf as the combinator and not again as a group', () => {
+    const all = graph.nodes.find((node) => node.label === 'allOf')!
+    assert.deepEqual(members(all), [
+      { name: 'left', dynamic: false, nodes: ['left'] },
+      { name: 'right', dynamic: false, nodes: ['right'] },
+    ])
+    assert.equal(all.startedTogether, undefined)
+    assert.equal(groups.some((node) => node.branches!.some((branch) => ['left', 'right', 'extra'].includes(branch.name))), false)
+    assert.ok(graph.nodes.some((node) => node.label === 'extra' && node.kind === 'step'))
+  })
+
+  it('draws an operation between the starts and the awaits in sequence after the group', () => {
+    const node = groups[2]
+    assert.deepEqual(members(node), [
+      { name: 'first', dynamic: false, nodes: ['first'] },
+      { name: 'second', dynamic: false, nodes: ['second'] },
+    ])
+    const at = graph.nodes.indexOf(node)
+    assert.equal(graph.nodes[at + 1].label, 'between')
+  })
+
+  it('draws a group inside a child context and inside a loop body', () => {
+    const inner = graph.nodes.find((node) => node.label === 'inner')!
+    assert.deepEqual(inner.children!.map((node) => node.label), ['started together'])
+    assert.equal(inner.children![0].startedTogether, true)
+    assert.deepEqual(members(inner.children![0]), [
+      { name: 'inner-one', dynamic: false, nodes: ['inner-one'] },
+      { name: 'inner-two', dynamic: false, nodes: ['inner-two'] },
+    ])
+    assert.deepEqual(members(groups[3]), [
+      { name: 'pick', dynamic: false, nodes: ['pick'] },
+      { name: 'pack', dynamic: false, nodes: ['pack'] },
+    ])
+  })
+
+  it('leaves operations awaited only in a branch, or never awaited, as plain nodes', () => {
+    for (const label of ['audit', 'notify', 'fire', 'forget']) {
+      assert.equal(graph.nodes.find((node) => node.label === label)!.kind, 'step')
+    }
+  })
+
+  it('connects every branch from the group and to the next operation', () => {
+    assert.deepEqual(edgeLines(graph), [
+      'Start -> started together',
+      'started together -> payment',
+      'payment -> ship',
+      'started together -> inventory',
+      'inventory -> ship',
+      'ship -> started together',
+      'started together -> charge',
+      'charge -> slow',
+      'started together -> cool-down',
+      'cool-down -> slow',
+      'started together -> score',
+      'score -> slow',
+      'started together -> approval',
+      'approval -> slow',
+      'slow -> prepare',
+      'prepare -> extra',
+      'extra -> allOf',
+      'allOf -> left',
+      'left -> started together',
+      'allOf -> right',
+      'right -> started together',
+      'started together -> first',
+      'first -> between',
+      'started together -> second',
+      'second -> between',
+      'between -> inner',
+      'inner -> loop: var line : order.getLines()',
+      'loop: var line : order.getLines() -> started together',
+      'loop: var line : order.getLines() -> audit [done]',
+      'started together -> pick',
+      'pick -> loop: var line : order.getLines() [next]',
+      'started together -> pack',
+      'pack -> loop: var line : order.getLines() [next]',
+      'audit -> notify',
+      'notify -> fire',
+      'fire -> forget',
+      'forget -> End',
+    ])
+  })
+})
+
+describe('JavaParser a guard between operations started together (DV-3)', () => {
+  it('starts a new group after a condition, since the operations after it may not run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'JavaStartedGuard.java'))
+    const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
+    assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
+    assert.equal(graph.nodes[2].kind, 'condition')
   })
 })

@@ -939,3 +939,24 @@ describe('RustParser operations started together (DV-3)', () => {
     ])
   })
 })
+
+describe('RustParser tokio::try_join! (DV-39)', () => {
+  const graph = parser.parseFile(resolve(fixturesDir, 'rust_try_join.rs'))
+
+  it('draws try_join! as a combinator with one branch per handle', () => {
+    const joined = graph.nodes.find((n) => n.label === 'try_join!')
+    assert.equal(joined?.kind, 'promiseAll')
+    assert.equal(joined?.noOperation, true)
+    assert.deepEqual(joined?.branches?.map((b) => b.nodes.map((n) => n.label)), [['charge-card'], ['reserve-stock']])
+    assert.deepEqual(graph.nodes.map((n) => n.label), ['Start', 'try_join!', 'confirm-order', 'End'])
+  })
+})
+
+describe('RustParser a guard between operations started together (DV-3)', () => {
+  it('starts a new group after a condition, since the operations after it may not run', () => {
+    const graph = parser.parseFile(resolve(fixturesDir, 'rust_started_guard.rs'))
+    const shape = graph.nodes.map((n) => n.startedTogether ? `together[${n.branches?.map((b) => b.nodes[0].label).join(',')}]` : `${n.kind}:${n.label}`)
+    assert.deepEqual(shape.slice(1, 4), ['step:audit', shape[2], 'together[charge,reserve]'])
+    assert.equal(graph.nodes[2].kind, 'condition')
+  })
+})

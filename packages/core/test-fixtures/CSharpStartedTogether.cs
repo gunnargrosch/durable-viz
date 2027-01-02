@@ -1,0 +1,92 @@
+using Amazon.Lambda.Core;
+using Amazon.Lambda.DurableExecution;
+
+namespace StartedTogether;
+
+// Handwritten fixture for DV-3: a durable call starts when it is called, so operations started one
+// after another and awaited later run at the same time.
+public class Function
+{
+    public Task<DurableExecutionInvocationOutput> Handler(
+        DurableExecutionInvocationInput input, ILambdaContext context)
+        => DurableFunction.WrapAsync<Order, OrderResult>(Workflow, input, context);
+
+    private async Task<OrderResult> Workflow(Order order, IDurableContext ctx)
+    {
+        // Two child contexts started, then awaited one at a time
+        var payment = ctx.RunInChildContextAsync<string>(
+            async (child, _) => await child.StepAsync(async (_, _) => await ChargeAsync(order), name: "charge-card"),
+            name: "payment");
+        var inventory = ctx.RunInChildContextAsync<string>(
+            async (child, _) => await child.StepAsync(async (_, _) => await ReserveAsync(order), name: "reserve-stock"),
+            name: "inventory");
+        var paid = await payment;
+        var reserved = await inventory;
+        await ctx.StepAsync(async (_, _) => await ShipAsync(order), name: "ship");
+
+        // A step, a wait and an invoke, with a typed declaration
+        Task<string> score = ctx.StepAsync(async (_, _) => await ScoreAsync(order), name: "score");
+        var cooldown = ctx.WaitAsync(TimeSpan.FromMinutes(5), name: "cool-down");
+        var verdict = ctx.InvokeAsync<string, string>("fraud-check", order.OrderId, name: "fraud-check");
+        await cooldown;
+        await score;
+        await verdict;
+
+        // One started early and awaited late, alone: a plain node
+        var slow = ctx.StepAsync(async (_, _) => await SlowAsync(order), name: "slow");
+        await ctx.StepAsync(async (_, _) => await PrepareAsync(order), name: "prepare");
+        await slow;
+
+        // Started together, and one of them passed to a combinator: the combinator wins
+        var quoteA = ctx.StepAsync(async (_, _) => await QuoteAsync("a"), name: "quote-a");
+        var quoteB = ctx.StepAsync(async (_, _) => await QuoteAsync("b"), name: "quote-b");
+        var quoteC = ctx.StepAsync(async (_, _) => await QuoteAsync("c"), name: "quote-c");
+        await Task.WhenAll(quoteA, quoteB);
+        await quoteC;
+
+        // An operation between the starts and the awaits stays in the sequence after the group
+        var packing = ctx.StepAsync(async (_, _) => await PackAsync(order), name: "pack");
+        var labelling = ctx.StepAsync(async (_, _) => await LabelAsync(order), name: "label");
+        await ctx.StepAsync(async (_, _) => await AuditAsync(order), name: "audit");
+        await packing;
+        await labelling;
+
+        // A group closes at the first await among the starts: a later start stays plain
+        var first = ctx.StepAsync(async (_, _) => await OneAsync(order), name: "one");
+        var second = ctx.StepAsync(async (_, _) => await TwoAsync(order), name: "two");
+        await first;
+        var third = ctx.StepAsync(async (_, _) => await ThreeAsync(order), name: "three");
+        await second;
+        await third;
+
+        // Inside a child context
+        await ctx.RunInChildContextAsync<string>(
+            async (child, _) =>
+            {
+                var left = child.StepAsync(async (_, _) => await LeftAsync(order), name: "left");
+                var right = child.StepAsync(async (_, _) => await RightAsync(order), name: "right");
+                await left;
+                await right;
+                return "merged";
+            },
+            name: "merge");
+
+        // Awaited inside a branch: left as it is
+        var audit = ctx.StepAsync(async (_, _) => await AuditTrailAsync(order), name: "audit-trail");
+        var notify = ctx.StepAsync(async (_, _) => await NotifyAsync(order), name: "notify");
+        if (order.Express)
+        {
+            await audit;
+        }
+        await notify;
+
+        // Never awaited: left as it is
+        var ping = ctx.StepAsync(async (_, _) => await PingAsync(order), name: "ping");
+        var pong = ctx.StepAsync(async (_, _) => await PongAsync(order), name: "pong");
+
+        return new OrderResult();
+    }
+}
+
+public class Order { public string OrderId { get; set; } = ""; public bool Express { get; set; } }
+public class OrderResult { }

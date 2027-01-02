@@ -138,6 +138,18 @@ export interface WorkflowNode {
   sourceLine?: number
 }
 
+/**
+ * Whether a condition, loop or try sits between two operations in a flat node list. An operation
+ * started after one of them may not run, or may run more than once, so it doesn't join a group of
+ * operations started together before it (DV-3).
+ */
+export function controlBetween(nodes: WorkflowNode[], first: WorkflowNode, second: WorkflowNode): boolean {
+  const from = nodes.indexOf(first)
+  const to = nodes.indexOf(second)
+  if (from < 0 || to < 0) return false
+  return nodes.slice(Math.min(from, to) + 1, Math.max(from, to)).some((node) => node.kind === 'condition' || node.kind === 'loop' || node.kind === 'try')
+}
+
 /** Kinds that wait on operations that are already running: promise.all and its relatives in every SDK. */
 export const COMBINATOR_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(['promiseAll', 'promiseAny', 'promiseRace', 'promiseAllSettled'])
 

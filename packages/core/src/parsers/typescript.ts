@@ -30,7 +30,7 @@ import {
   type TryStatement,
 } from 'ts-morph'
 import type { WorkflowNode, WorkflowBranch, WorkflowGraph, TryCatch } from '../graph.js'
-import { applyHandlerDefaults, catchCount, buildEdges, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
+import { applyHandlerDefaults, catchCount, buildEdges, controlBetween, loopLabel, normalizeStepSemantics, keepFirstUse } from '../graph.js'
 import type { Parser, ParseOptions } from '../parser.js'
 import { detectTypeScriptOtel } from '../otel.js'
 
@@ -1299,6 +1299,13 @@ interface StartedEntry {
   dynamic: boolean
 }
 
+/** A `const x = context.op(...)` statement of one block: where it sits and the node it made. */
+interface StartedStatement {
+  name: string
+  node: WorkflowNode
+  index: number
+}
+
 /** Variables of one block: null marks a declaration that is not a started operation. */
 type StartedScope = Map<string, StartedEntry | null>
 
@@ -1324,6 +1331,7 @@ function extractFromBlock(
   outerScopes: StartedScope[] = [],
 ): WorkflowNode[] {
   const nodes: WorkflowNode[] = []
+  const startedStatements: StartedStatement[] = []
 
   // Variables declared in this block. A declaration that is not a started
   // operation is stored as null so it shadows an outer variable of the same name.
@@ -1830,11 +1838,12 @@ function extractFromBlock(
         Node.isCallExpression(unwrapExpression(initializer)) &&
         nodes.length - countBefore === 1
       ) {
-        started.set(declaration.getName(), {
-          node: nodes[nodes.length - 1],
-          owner: nodes,
-          dynamic: isPlainMapCall(unwrapExpression(initializer), contextNames),
-        })
+        const dynamic = isPlainMapCall(unwrapExpression(initializer), contextNames)
+        started.set(declaration.getName(), { node: nodes[nodes.length - 1], owner: nodes, dynamic })
+        // A node from a helper call sits on another line: only the call's own operation counts as started here.
+        if (!dynamic && nodes[nodes.length - 1].sourceLine === lineOf(unwrapExpression(initializer))) {
+          startedStatements.push({ name: declaration.getName(), node: nodes[nodes.length - 1], index: statements.indexOf(stmt) })
+        }
       } else {
         for (const declared of declarations) {
           const nameNode = declared.getNameNode()
@@ -1844,7 +1853,83 @@ function extractFromBlock(
     }
   }
 
+  groupStartedTogether(nodes, startedStatements, statements)
   return nodes
+}
+
+/**
+ * The statement index where a started operation is awaited, when that is its first use:
+ * `await x`, `const r = await x` or `return await x` at the top of the block, not in a
+ * branch, a loop, a callback or a short-circuit. Undefined for any other first use.
+ */
+function awaitIndexOf(start: StartedStatement, statements: Node[]): number | undefined {
+  for (let j = start.index + 1; j < statements.length; j++) {
+    const stmt = statements[j]
+    const use = stmt.getDescendantsOfKind(SyntaxKind.Identifier).find((id) => {
+      if (id.getText() !== start.name) return false
+      const parent = id.getParent()
+      return !(parent && Node.isPropertyAccessExpression(parent) && parent.getNameNode() === id)
+    })
+    if (!use) continue
+    if (!Node.isExpressionStatement(stmt) && !Node.isVariableStatement(stmt) && !Node.isReturnStatement(stmt)) return undefined
+    let awaited: Node = use
+    while (Node.isParenthesizedExpression(awaited.getParent()!) || Node.isNonNullExpression(awaited.getParent()!)) awaited = awaited.getParent()!
+    if (!Node.isAwaitExpression(awaited.getParent()!)) return undefined
+    for (let up: Node | undefined = awaited.getParent(); up && up !== stmt; up = up.getParent()) {
+      if (
+        Node.isArrowFunction(up) || Node.isFunctionExpression(up) || Node.isFunctionDeclaration(up) ||
+        Node.isMethodDeclaration(up) || Node.isConditionalExpression(up)
+      ) return undefined
+      if (Node.isBinaryExpression(up)) {
+        const op = up.getOperatorToken().getKind()
+        if (op === SyntaxKind.AmpersandAmpersandToken || op === SyntaxKind.BarBarToken || op === SyntaxKind.QuestionQuestionToken) return undefined
+      }
+    }
+    return j
+  }
+  return undefined
+}
+
+/**
+ * DV-3: operations started one after another and awaited only afterwards run at the same time,
+ * so they are drawn like a combinator's branches. Two or more `const x = context.op(...)` starts
+ * before the first await of any of them make a group, which takes the place of the first start.
+ * Operations between the starts and the awaits stay in the sequence after it.
+ */
+function groupStartedTogether(nodes: WorkflowNode[], starts: StartedStatement[], statements: Node[]): void {
+  if (starts.length < 2) return
+  const eligible: Array<{ start: StartedStatement; awaitAt: number }> = []
+  for (const start of starts) {
+    // A combinator already took it
+    if (!nodes.includes(start.node)) continue
+    const awaitAt = awaitIndexOf(start, statements)
+    if (awaitAt !== undefined) eligible.push({ start, awaitAt })
+  }
+
+  for (let from = 0; from < eligible.length; ) {
+    const group = [eligible[from]]
+    let firstAwait = eligible[from].awaitAt
+    for (let next = from + 1; next < eligible.length && eligible[next].start.index < firstAwait && !controlBetween(nodes, group[group.length - 1].start.node, eligible[next].start.node); next++) {
+      group.push(eligible[next])
+      firstAwait = Math.min(firstAwait, eligible[next].awaitAt)
+    }
+    from += group.length
+    if (group.length < 2) continue
+
+    const members = group.map((entry) => entry.start.node)
+    const together: WorkflowNode = {
+      id: nextId('all'),
+      kind: 'promiseAll',
+      label: 'started together',
+      noOperation: true,
+      startedTogether: true,
+      sourceLine: members[0].sourceLine,
+      branches: members.map((member) => ({ name: member.label, dynamic: false, nodes: [member] })),
+    }
+    const at = nodes.indexOf(members[0])
+    for (const member of members) nodes.splice(nodes.indexOf(member), 1)
+    nodes.splice(at, 0, together)
+  }
 }
 
 /** The initializer of an identifier's variable declaration, or the node itself. */
