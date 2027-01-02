@@ -519,3 +519,14 @@ describe('breakable regions that start at the guard, or two at one node (DV-52)'
     assert.ok(describeEdges(buildEdges([start, sw, makeNode('a'), deep, makeNode('more'), makeNode('tail'), end])).includes('b>tail:break'))
   })
 })
+
+describe('a guard at the end of a loop inside a branch that returns', () => {
+  it('should send "no" back to the loop', () => {
+    const cond = makeNode('c', 'condition', { thenCount: 2, thenReturns: true })
+    const guard = makeNode('g', 'condition', { thenExits: true })
+    const loop = makeNode('loop', 'loop', { bodyCount: 1, doneExits: true })
+    const edges = describeEdges(buildEdges([start, cond, loop, guard, makeNode('other'), end]))
+    assert.ok(edges.includes('g>loop:no~back'))
+    assert.ok(edges.includes('loop>end:done'))
+  })
+})

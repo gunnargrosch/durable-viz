@@ -7378,8 +7378,8 @@
     "end:End"
    ],
    "edges": [
-    "condition:\"text\" in block > end:End [no]",
     "condition:\"text\" in block > end:End [yes]",
+    "condition:\"text\" in block > loop:loop: block in output.get(\"content\", []) [no] ~back",
     "condition:\"toolUse\" in block > loop:loop: block in output.get(\"content\", []) [no] ~back",
     "condition:\"toolUse\" in block > runInChildContext:tool:? [yes]",
     "condition:response.get(\"stopReason\") == \"end_turn\" > loop:loop: block in output.get(\"content\", []) [no]",

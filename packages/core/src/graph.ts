@@ -815,7 +815,9 @@ export function buildEdges(nodes: WorkflowNode[]): WorkflowEdge[] {
         pushFlowEdge(current, elseJump, 'no')
       } else if (current.elseReturns) {
         endFrom({ ...current, throws: current.elseThrows === true }, i, 'no')
-      } else if (thenTerminals.has(i) && endNode) {
+      } else if (thenTerminals.has(i) && endNode && !endsLoopInsideBranch(i)) {
+        // At the end of a then-branch that returns, carrying on ends the run too, unless the guard
+        // ends a loop body inside that branch: then the loop goes round again.
         edges.push({ from: current.id, to: endNode.id, label: 'no' })
       } else {
         pushFlowEdge(current, flowAfter(jumpFrom(i), i), 'no')
